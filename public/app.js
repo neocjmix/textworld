@@ -496,7 +496,7 @@ function fitVisualViewport() {
   if (resized && (document.activeElement === input || keyboardVisible)) sampleUntil = now + keyboardViewport.watchMs;
   // Safari can expose intermediate values without dispatching an event, or
   // dispatch only when the slide finishes. Poll only around focus and changes.
-  if (now < sampleUntil && !document.hidden) viewportFrame = requestAnimationFrame(fitVisualViewport);
+  if ((now < sampleUntil || geometry.measuring) && !document.hidden) viewportFrame = requestAnimationFrame(fitVisualViewport);
   if (geometry.controlsHeight !== controlsHeight) {
     controlsHeight = geometry.controlsHeight;
     app.style.setProperty('--controls-height', `${controlsHeight}px`);

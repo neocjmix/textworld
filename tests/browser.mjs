@@ -50,6 +50,7 @@ async function centered(page) {
       inputX: input.x + input.width / 2, inputY: input.y + input.height / 2,
       cursorX: cursor.x + cursor.width / 2, cursorY: cursor.y + cursor.height / 2,
       nativePreview: host.hasAttribute('data-native-preview'),
+      nativeY: host.hasAttribute('data-touch-focus') ? field.y + Math.min(44, field.height * .15) : field.y + field.height * window.textworld.inspect().cursorVerticalFraction,
     };
   });
   assert.ok(Math.abs(geometry.fieldX - geometry.cursorX) <= 1, 'visible cursor must stay at viewport center x');
@@ -58,7 +59,7 @@ async function centered(page) {
   // world address; its whole buffer bounding box is not the spatial cursor.
   if (!geometry.nativePreview) {
     assert.ok(Math.abs(geometry.fieldX - geometry.inputX) <= 1, 'inactive native input anchor must share cursor x');
-    assert.ok(Math.abs(geometry.fieldY - geometry.inputY) <= 1, 'inactive native input anchor must share cursor y');
+    assert.ok(Math.abs(geometry.nativeY - geometry.inputY) <= 1, 'the inactive native host must stay at its keyboard focus position');
   }
 }
 

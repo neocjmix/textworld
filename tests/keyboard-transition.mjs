@@ -39,7 +39,7 @@ async function transition(page, steps, blur) {
       window.dispatchEvent(new Event('resize'));
       await new Promise(done => setTimeout(done, 32));
     }
-    await new Promise(done => setTimeout(done, 1100));
+    await window.afterKeyboardSettles();
     running = false; changes.disconnect();
     const last = window.textworld.inspect();
     function reverse(values) {
@@ -91,7 +91,7 @@ async function lateOpen(page, delivery) {
       visualViewport.dispatchEvent(new Event('scroll'));
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       set('offsetTop', 0); visualViewport.dispatchEvent(new Event('scroll'));
-      await wait(950);
+      await window.afterKeyboardSettles();
       sampling = false;
       const metrics = key => {
         const values = frames.map(f => f[key]), steps = values.slice(1).map((v, i) => v - values[i]);
@@ -169,6 +169,18 @@ try {
     const browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] } : {});
     try {
       const page = await browser.newPage({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } });
+      await page.addInitScript(() => {
+        window.afterKeyboardSettles = async () => {
+          const deadline = performance.now() + 7000;
+          do {
+            await new Promise(requestAnimationFrame);
+            const s = window.textworld.inspect();
+            if (!s.viewportSettling && !s.cameraActive && !s.cursorActive) break;
+            if (performance.now() > deadline) throw Error('keyboard geometry did not settle');
+          } while (true);
+          await new Promise(requestAnimationFrame);
+        };
+      });
       await page.goto(`http://127.0.0.1:${port}/#x=64&y=32`);
       await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
       await checkFirstVisitLogo(page);

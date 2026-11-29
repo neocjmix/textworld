@@ -308,6 +308,7 @@ try {
     const metrics = await page.evaluate(() => {
       const s = window.textworld.inspect(), canvas = document.getElementById('field'), input = document.getElementById('input');
       const box = canvas.getBoundingClientRect(), inputBox = input.getBoundingClientRect();
+      const caret = document.getElementById('cursor').getBoundingClientRect();
       const context = document.createElement('canvas').getContext('2d'); context.font = '18px "Textworld Sarasa"';
       return {
         loaded: document.fonts.check('18px "Textworld Sarasa"', '한글日本中文iWM'),
@@ -315,7 +316,7 @@ try {
         column: box.width / s.viewport.cols, row: box.height / s.viewport.rows,
         input: { fontSize: getComputedStyle(input).fontSize, fontFamily: getComputedStyle(input).fontFamily, lineHeight: getComputedStyle(input).lineHeight, width: inputBox.width, height: inputBox.height, x: inputBox.x, y: inputBox.y },
         viewport: { width: box.width, height: box.height }, paints: window.mapPaints.filter(p => /Textworld Sarasa/.test(p.font)),
-        nativeEditable: input.contentEditable,
+        nativeEditable: input.contentEditable, touchFocus: input.hasAttribute('data-touch-focus'), caretY: caret.y + caret.height / 2,
       };
     });
     assert.equal(metrics.loaded, true); assert.equal(metrics.column, 9); assert.equal(metrics.row, 26);
@@ -327,7 +328,10 @@ try {
     assert.ok(metrics.paints.length > 30); assert.ok(metrics.paints.every(paint => /^18px /.test(paint.font) && paint.argumentCount === 3), 'new glyphs must use natural 18px Sarasa advances without fillText maxWidth');
     assert.equal(metrics.input.x + metrics.input.width / 2, metrics.viewport.width / 2);
     // Chromium layout quantizes CSS positions to 1/64px (e.g. 362.92px).
-    assert.ok(Math.abs(metrics.input.y + metrics.input.height / 2 - metrics.viewport.height * .43) <= 1 / 64);
+    assert.ok(Math.abs(metrics.caretY - metrics.viewport.height * .43) <= 1 / 64);
+    const nativeY = metrics.input.y + metrics.input.height / 2;
+    const expectedHostY = metrics.touchFocus ? Math.min(44, metrics.viewport.height * .15) : metrics.caretY;
+    assert.ok(Math.abs(nativeY - expectedHostY) <= 1 / 64);
     delete metrics.paints; measurements.push(metrics);
     await centered(page);
   }
@@ -375,7 +379,7 @@ try {
     await compose(cdp, '한글 입력'); await nativeDraft(page, '한글 입력', 0, { x: 40, y: 30 });
     await page.screenshot({ path: 'artifacts/standard-cjk-composition-mobile.png' });
     await compose(cdp, ''); await paint(page); assert.equal(app.world.seq, seq);
-    await page.setViewportSize({ width: 390, height: 390 }); await paint(page); await reachableControls(page); await centered(page);
+    await page.setViewportSize({ width: 390, height: 390 }); await paint(page); await centered(page); await reachableControls(page);
     assert.equal(await page.locator('#help-toggle, #zoom-in, #zoom-out').count(), 0);
   }, { x: 40, y: 30, mobile: true, seed: sample });
 

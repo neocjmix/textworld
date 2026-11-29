@@ -22,19 +22,20 @@ test('a first touch with a hardware keyboard does not displace the map', () => {
 
 test('a different keyboard can only invalidate half a cell of early movement', () => {
   const { keyboard, read } = fixture();
-  read(100, 300); read(240, 300);
+  for (const time of [100, 130, 160, 240]) read(time, 300);
   keyboard.blur(400); read(420, 844, { focused: false });
   keyboard.touch(600); keyboard.focus();
   const tentative = read(620, 844);
   assert.equal(tentative.visible, false);
   assert.equal(tentative.anchor, 844 * .43 - 13);
   assert.equal(read(830, 500).anchor, tentative.anchor);
-  assert.equal(read(940, 500).anchor, 444);
+  for (const time of [940, 956]) assert.equal(read(time, 500).anchor, tentative.anchor);
+  assert.equal(read(972, 500).anchor, 444);
 });
 
 test('refocus during dismissal uses the currently visible viewport, and rotation invalidates the old inset', () => {
   const { keyboard, read } = fixture();
-  read(200, 398); read(340, 398);
+  for (const time of [200, 240, 275, 340]) read(time, 398);
   keyboard.blur(350); assert.equal(read(365, 398, { focused: false }).anchor, 844 * .43);
   keyboard.touch(380); keyboard.focus(); assert.equal(read(390, 398).anchor, 342);
   const landscape = { width: 844, layoutHeight: 390 };

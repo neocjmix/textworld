@@ -1,7 +1,7 @@
 // A visualViewport resize can describe one frame of a slide or its final
 // position. Only remember a docked keyboard after observing a settled size.
 export function createKeyboardViewport() {
-  let width = 0, resting = 0, previousHeight = 0, changedAt = 0;
+  let width = 0, resting = 0, previousHeight = 0, changedAt = 0, sameFrames = 0;
   let visible = false, measuredInset = 0, openingUntil = 0, closingUntil = 0;
   const watchMs = 650;
   return {
@@ -18,9 +18,10 @@ export function createKeyboardViewport() {
         resting = visible && pageScale ? Math.max(height, layoutHeight) : height;
         width = w; measuredInset = 0; openingUntil = 0; closingUntil = 0;
       }
-      if (height !== previousHeight || rotated) { previousHeight = height; changedAt = now; }
-      const steady = now - changedAt >= 80;
-      if (pageScale && (height > resting || (!focused && !visible && (!closingUntil || steady)))) resting = height;
+      if (height !== previousHeight || rotated) { previousHeight = height; changedAt = now; sameFrames = 0; }
+      else sameFrames++;
+      const steady = sameFrames >= 3 && now - changedAt >= 80;
+      if (pageScale && (height > resting || (!focused && !visible && closingUntil <= now))) resting = height;
       const loss = resting - height;
       const threshold = visible ? Math.max(60, resting * .09) : Math.max(90, resting * .17);
       visible = (focused || visible) && (pageScale ? docked || loss > threshold : visible);
@@ -49,7 +50,7 @@ export function createKeyboardViewport() {
           anchor = restY;
         }
       }
-      return { anchor, controlsHeight, visible, resting };
+      return { anchor, controlsHeight, visible, resting, measuring: visible && !steady && pageScale };
     },
   };
 }
