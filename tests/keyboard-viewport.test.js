@@ -73,7 +73,7 @@ test('the two recorded iPhone openings never steer or crop the map to a 166 ms l
     const { keyboard, read } = fixture();
     const sample = (time, height, focused = true) => read(time, height, { width: 402, layoutHeight: 714, focused, reduced });
     sample(0, 714, false);
-    for (const [start, steps] of [[100, [95, 179, 345]], [2100, [84, 180, 346]]]) {
+    for (const [start, steps] of [[100, [95, 179, 345]], [2100, [95, 179, 345]], [4100, [84, 180, 346]]]) {
       keyboard.touch(start);
       for (let t = 0; t < 1100; t += 1000 / 60) {
         const raw = t < steps[0] ? 714 : t >= steps[1] && t < steps[2] ? 178 : 406;

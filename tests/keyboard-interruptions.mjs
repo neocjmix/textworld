@@ -19,8 +19,9 @@ async function replayPhoneOpenings(page, engine) {
   await page.goto(url + '/#x=16&y=8');
   await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
   for (const [name, steps] of [
-    ['first', [[95, 406], [179, 178], [345, 406]]],
-    ['reopen', [[84, 406], [180, 178], [346, 406]]],
+    ['cold', [[95, 406], [179, 178], [345, 406]]],
+    ['first-recorded-reopen', [[95, 406], [179, 178], [345, 406]]],
+    ['second-recorded-reopen', [[84, 406], [180, 178], [346, 406]]],
     ['persistent', [[84, 406], [180, 178]]],
   ]) {
     await page.evaluate(steps => {
@@ -28,7 +29,10 @@ async function replayPhoneOpenings(page, engine) {
       const caret = document.querySelector('#cursor'), gps = document.querySelector('#gps');
       window.phoneTrace = new Promise((resolve, reject) => host.addEventListener('focus', () => {
         const start = performance.now(), first = window.textworld.inspect(), row = 26 * first.zoom;
+        let delivered = 0, lastResize = 0, compactReported = 0;
         for (const [after, height] of steps) setTimeout(() => {
+          lastResize = performance.now() - start; delivered++;
+          if (height === 178) compactReported = lastResize;
           Object.defineProperty(visualViewport, 'height', { configurable: true, value: height });
           visualViewport.dispatchEvent(new Event('resize'));
         }, after);
@@ -38,11 +42,12 @@ async function replayPhoneOpenings(page, engine) {
           const c = caret.getBoundingClientRect(), f = field.getBoundingClientRect(), h = host.getBoundingClientRect();
           frames.push({ time, raw: visualViewport.height, height: f.height, caret: c.top + c.height / 2, hostBottom: h.bottom,
             cell: f.top + (first.cursor.y + .5 - state.camera.y) * row, gps: gps.getBoundingClientRect().bottom });
-          if (time < steps.at(-1)[0] + 100 || state.cameraActive || state.viewportSettling || state.cursorActive) {
+          if (delivered < steps.length || time < lastResize + 100 || state.cameraActive || state.viewportSettling || state.cursorActive) {
             if (time < 6000) { requestAnimationFrame(sample); return; }
             reject(Error('Phone replay did not settle')); return;
           }
           const end = frames.at(-1), round = Math.round;
+          const compact = frames.find(f => f.height === 178);
           function detour(key) {
             const travel = frames.slice(1).reduce((n, f, i) => n + Math.abs(f[key] - frames[i][key]), 0);
             return round((travel - Math.abs(end[key] - frames[0][key])) / 2);
@@ -51,7 +56,7 @@ async function replayPhoneOpenings(page, engine) {
             lowFrames: frames.filter(f => f.raw === 178).length, minField: Math.min(...frames.map(f => f.height)),
             hostOverflow: round(Math.max(0, ...frames.map(f => f.hostBottom - f.raw))),
             hostOnCell: Math.abs(host.getBoundingClientRect().top + host.offsetHeight / 2 - end.caret) <= 1,
-            compactAt: round(frames.find(f => f.height === 178)?.time ?? -1),
+            compactDelay: compact ? round(compact.time - compactReported) : null,
             endCaret: round(end.caret), endCell: round(end.cell), endField: end.height,
             focused: document.activeElement === host, sameCell: first.cursor.x === state.cursor.x && first.cursor.y === state.cursor.y });
         }
@@ -64,7 +69,7 @@ async function replayPhoneOpenings(page, engine) {
     console.log(engine, 'phone', name, JSON.stringify(result));
     const finalHeight = steps.at(-1)[1];
     const accepted = finalHeight === 178 ? result.caretReverse <= 14 && result.cellReverse <= 14
-        && result.compactAt - steps[1][0] <= 450 && result.compactAt >= steps[1][0]
+        && result.compactDelay !== null && result.compactDelay >= 0 && result.compactDelay <= 450
       : result.caretReverse <= 2 && result.cellReverse <= 2 && result.gpsReverse <= 2;
     if (!accepted || !result.focused || !result.sameCell || result.hostOverflow || !result.hostOnCell
         || result.lowFrames < 2 || result.minField !== finalHeight
