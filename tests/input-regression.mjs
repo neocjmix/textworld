@@ -33,6 +33,7 @@ async function scenario(name, run) {
       const state = window.textworld?.inspect();
       return state?.connected && state.peers[0]?.x === 7 && state.peers[0]?.y === 8;
     });
+    await page.locator('#field').click();
     await run({ app, page });
     await page.waitForFunction(() => {
       const state = window.textworld.inspect();
