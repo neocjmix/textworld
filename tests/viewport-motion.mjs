@@ -167,6 +167,24 @@ try {
     evidence.push({ name: 'keyboard-close', before, after, frames });
   });
 
+  await fixture('successive Hangul compositions keep the native host on the typing row after touch focus', async ({ page, context, app }) => {
+    await viewport(page, { height: 530 }); await settled(page);
+    const cdp = await context.newCDPSession(page);
+    for (const text of ['한', '글']) {
+      await page.touchscreen.tap(160, 170);
+      const host = page.locator('#input');
+      assert.equal(await host.evaluate(el => el.hasAttribute('data-touch-focus')), false, 'tapping an open map must not park the caret again');
+      await cdp.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 });
+      assert.equal(await host.evaluate(el => el.hasAttribute('data-native-preview')), true);
+      await cdp.send('Input.insertText', { text }); await settled(page);
+      const at = await host.boundingBox(), cursor = await page.locator('#cursor').boundingBox();
+      close(at.y + at.height / 2, cursor.y + cursor.height / 2, .25, 'the native caret stays on the same row between syllables');
+    }
+    await page.waitForFunction(() => window.textworld.inspect().pending === 0);
+    assert.equal(app.world.getCell(origin.x, origin.y)?.text, '한');
+    assert.equal(app.world.getCell(origin.x + 2, origin.y)?.text, '글');
+  });
+
   await fixture('zoomed-out input keeps a 16px native host and renders Hangul at map scale', async ({ page, context, app }) => {
     for (let i = 0; i < 6; i++) await page.locator('#field').dispatchEvent('wheel', { ctrlKey: true, deltaY: 100 });
     await settled(page);

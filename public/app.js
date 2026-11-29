@@ -43,8 +43,9 @@ let cursor = { x: 0, y: 0 }, camera = { x: 0, y: 0 };
 let cameraAnchor = null, cameraEpoch = null;
 let dotOrigin = { x: 0, y: 0 };
 let viewportOrigin = { x: 0, y: 0 };
+const viewportPan = { x: 0, y: 0 };
 const keyboardViewport = createKeyboardViewport();
-let keyboardVisible = false, viewportDpr = 0, viewportFrame = null, sampleUntil = 0;
+let keyboardVisible = false, keyboardLanded = false, viewportDpr = 0, viewportFrame = null, sampleUntil = 0;
 let viewportAnchorY = 0, controlsHeight = 0, viewportMotion = false;
 function cursorVerticalFraction() { return viewportAnchorY / size.height; }
 const cursorInput = new CursorInput(cursor);
@@ -205,6 +206,9 @@ function updateCursorSurface() {
   const d = dimensions();
   const x = (cameraAnchor.x + .5 - camera.x) * d.width;
   const y = (cameraAnchor.y + .5 - camera.y) * d.height;
+  if (keyboardLanded && input.hasAttribute('data-touch-focus') && y >= d.height && y <= size.height - d.height) {
+    delete input.dataset.touchFocus;
+  }
   app.style.setProperty('--cursor-x', `${x}px`);
   app.style.setProperty('--cursor-y', `${y}px`);
   const position = cursorMotion.position;
@@ -470,11 +474,14 @@ function draw(cameraFrame = false) {
   browserMeasurements.draw(drawStarted,Math.ceil(v.cols)*Math.ceil(v.rows),drawnGlyphs,damage.fraction);
   // Native composition and the actual cursor share the camera's transform.
 }
-// This shell is positioned in the document. pageTop already includes any
-// document scroll performed by WebKit to reveal the focused editing host.
+// The same visual pan is reported relative to the document and the layout
+// viewport. WebKit may update those getters on different frames.
 function positionViewport() {
   const v = window.visualViewport;
-  const x = v?.pageLeft ?? scrollX, y = v?.pageTop ?? scrollY;
+  const sx = scrollX, sy = scrollY;
+  if (v && Math.abs(v.pageLeft - sx - v.offsetLeft) <= 1) viewportPan.x = v.pageLeft - sx;
+  if (v && Math.abs(v.pageTop - sy - v.offsetTop) <= 1) viewportPan.y = v.pageTop - sy;
+  const x = sx + viewportPan.x, y = sy + viewportPan.y;
   if (x !== viewportOrigin.x) app.style.setProperty('--app-left', `${x}px`);
   if (y !== viewportOrigin.y) app.style.setProperty('--app-top', `${y}px`);
   viewportOrigin = { x, y };
@@ -488,7 +495,7 @@ function fitVisualViewport() {
   const top = viewportOrigin.y - scrollY;
   const docked = rect?.height > 0 && rect.width >= width - 1 && rect.bottom >= top + visualHeight - 1;
   const height = docked ? Math.max(1, Math.min(visualHeight, rect.top - top)) : visualHeight;
-  const geometry = keyboardViewport.sample({ width, height, layoutHeight: document.documentElement.clientHeight,
+  const geometry = keyboardViewport.sample({ width: document.documentElement.clientWidth, height, layoutHeight: document.documentElement.clientHeight,
     pageScale: Math.abs((v?.scale || 1) - 1) < .02, focused: document.activeElement === input,
     docked, margin: Math.max(56, dimensions().height * 1.5), reduced: reducedMotion() }, now);
   const resized = size.width !== width || size.height !== height;
@@ -502,7 +509,12 @@ function fitVisualViewport() {
     app.style.setProperty('--controls-height', `${controlsHeight}px`);
   }
   const modeChanged = keyboardVisible !== geometry.visible;
-  if (!resized && !modeChanged && geometry.anchor === viewportAnchorY && viewportDpr === dpr) return;
+  const landed = !keyboardLanded && geometry.open;
+  keyboardLanded = geometry.open;
+  if (!resized && !modeChanged && geometry.anchor === viewportAnchorY && viewportDpr === dpr) {
+    if (landed) updateCursorSurface();
+    return;
+  }
   viewportAnchorY = geometry.anchor; keyboardVisible = geometry.visible;
   size = { width, height }; viewportDpr = dpr;
   if (resized) {
@@ -527,9 +539,9 @@ function queueViewport() {
   if (document.activeElement === input || keyboardVisible) sampleUntil = performance.now() + keyboardViewport.watchMs;
   if (viewportFrame === null) viewportFrame = requestAnimationFrame(fitVisualViewport);
 }
-input.addEventListener('focus', () => { keyboardViewport.focus(); queueViewport(); });
+input.addEventListener('focus', queueViewport);
 input.addEventListener('blur', () => {
-  keyboardViewport.blur(performance.now());
+  keyboardViewport.blur();
   delete input.dataset.touchFocus;
   queueViewport();
 });
@@ -542,7 +554,7 @@ fitVisualViewport();
 
 function focusInput(touch = false) {
   if (!connected) return;
-  if (touch) {
+  if (touch && !keyboardVisible) {
     // Set before focus: Safari chooses a scroll destination during focus().
     input.dataset.touchFocus = '';
     keyboardViewport.touch(performance.now());
@@ -618,7 +630,7 @@ nativeInput = createNativeInput(input, {
   onPreedit(text, range) { preedit = text; preeditRange = range; updateNativeSurface(); },
   onCompositionChange(value) {
     composing = value;
-    if (value) { stopPan(); updateCursorSurface(); }
+    if (value) { delete input.dataset.touchFocus; stopPan(); updateCursorSurface(); }
   },
   onCommand(type) {
     if (type === 'insertLineBreak' || type === 'insertParagraph') write('\n');
