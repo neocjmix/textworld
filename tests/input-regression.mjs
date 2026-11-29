@@ -1,8 +1,9 @@
 // Native Chromium edit ranges plus explicit late-event regressions. CDP and
 // synthetic boundary cases do not replace real OS keyboard acceptance tests.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
+const { userAgent } = devices['Pixel 7'];
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
@@ -24,7 +25,7 @@ async function nativeText(page) {
 async function scenario(name, run) {
   const app = createTextworld({ storagePath: ':memory:' });
   const address = await app.listen(0, '127.0.0.1');
-  const context = await browser.newContext();
+  const context = await browser.newContext({ userAgent });
   const page = await context.newPage();
   try {
     await page.goto(`http://127.0.0.1:${address.port}/#x=7&y=8`);

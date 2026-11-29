@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
+const { userAgent } = devices['Pixel 7'];
 
 const app = createTextworld({ storagePath: ':memory:' });
 const { port } = await app.listen(0, '127.0.0.1');
 const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ userAgent });
   await page.addInitScript(() => {
     const original = window.setInterval;
     window.setInterval = (fn, ms, ...args) => {

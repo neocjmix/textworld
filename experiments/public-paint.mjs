@@ -1,7 +1,8 @@
 // Explicit, bounded production probe: two ordinary browsers, one glyph/12 s.
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
+const { userAgent } = devices['Pixel 7'];
 
 const [duration, output] = process.argv.slice(2), seconds = Number(duration);
 if (!Number.isInteger(seconds) || seconds < 12 || seconds > 930 || !output) {
@@ -38,7 +39,7 @@ watchdog.unref();
 try {
   const pages = [];
   for (const width of [1200, 390]) {
-    const page = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width, height: 844 } });
+    const page = await browser.newPage({ userAgent, ignoreHTTPSErrors: true, viewport: { width, height: 844 } });
     page.on('pageerror', error => errors.push(error.name));
     await page.addInitScript(() => {
       const fill = CanvasRenderingContext2D.prototype.fillText;

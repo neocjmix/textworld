@@ -13,6 +13,7 @@ async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'textworld-release-'));
   await mkdir(join(root, 'public/fonts'), { recursive: true }); await mkdir(join(root, 'shared'));
   const files = {
+    'public/entry.js': "document.title = 'entry';",
     'public/app.js': "import { value } from '/shared/dep.js'; window.value = value;",
     'shared/dep.js': "export const value = 'version A';",
     'public/cost.js': "document.title = 'cost';",

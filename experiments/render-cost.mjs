@@ -1,12 +1,13 @@
 // Browser-only paint comparison, NOT a server concurrency test. Inject a fixed
 // 1,000-cursor observation fixture through a real browser WebSocket route.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { decodeWire } from '../shared/wire.js';
+const { userAgent } = devices['Pixel 7'];
 
 const root = resolve(process.env.RENDER_TARGET_ROOT || '.');
 const { createTextworld } = await import(pathToFileURL(resolve(root, 'server/index.js')));
@@ -16,7 +17,7 @@ for (let y = 22; y < 42; y++) app.world.applyWrite({ author: 'seed', id: String(
 const { port } = await app.listen(0, '127.0.0.1');
 const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
 try {
-  const page = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+  const page = await browser.newPage({ userAgent, viewport: { width: 1000, height: 800 } });
   const people = Array.from({ length: 999 }, (_, i) => ({ id: 'fixture-' + i, name: '독자' + i, color: '#487a61',
     x: 20 + i % 90, y: 21 + Math.floor(i / 90) }));
   let client;

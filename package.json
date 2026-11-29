@@ -22,7 +22,7 @@
     "test:motion": "node tests/motion-browser.mjs",
     "test:cjk": "node tests/cjk-browser.mjs",
     "test:typing": "node tests/typing-latency.mjs",
-    "test:viewport": "node tests/viewport-motion.mjs",
+    "test:viewport": "node tests/viewport-motion.mjs && node tests/keyboard-transition.mjs",
     "test:freshness": "node tests/freshness-browser.mjs",
     "bench:scale": "node scripts/scale-bench.mjs",
     "metrics:report": "node scripts/metrics-report.mjs",

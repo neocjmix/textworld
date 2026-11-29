@@ -1,9 +1,10 @@
 import { decodeWire } from '../shared/wire.js';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
 import { TextworldAgent } from '../sdk/textworld-agent.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
+const { userAgent } = devices['Pixel 7'];
 
 const app = createTextworld({ storagePath: ':memory:', now: () => 1000000 });
 const { port } = await app.listen(0, '127.0.0.1'), base = 'http://127.0.0.1:' + port;
@@ -11,7 +12,7 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', arg
 const results = [], errors = [];
 let agent;
 try {
-  const context = await browser.newContext({ viewport: { width: 1000, height: 800 } });
+  const context = await browser.newContext({ userAgent, viewport: { width: 1000, height: 800 } });
   let hold = false, queued = [];
   await context.routeWebSocket('**/ws', ws => {
     const server = ws.connectToServer();

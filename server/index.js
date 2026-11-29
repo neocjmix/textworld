@@ -28,6 +28,7 @@ import { translateTrail } from '../shared/relocation.js';
 import { CursorInput, remapWriting } from '../shared/cursor-input.js';
 import { createStaticAssets } from './static-assets.js';
 import { readAssetRelease, retainAssetRelease } from './asset-release.js';
+import { supportsMobileMap, ipadProtocol } from '../shared/mobile-access.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const publicWorlds = new WeakMap();
@@ -419,6 +420,11 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       if (new URL(req.url, 'http://textworld.local').pathname !== '/ws') return socket.destroy();
       if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return socket.destroy();
       const publicListener = req.socket.localPort === server.address()?.port;
+      if (publicListener && req.headers.origin && !supportsMobileMap(req.headers['user-agent'] || '',
+        req.headers['sec-ch-ua-mobile'] === '?1', req.headers['sec-websocket-protocol'] === ipadProtocol)) {
+        socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+        return;
+      }
       actor = createActor(req, undefined, publicListener ? 'public_ws' : 'playtest');
       let transferred = false;
       socket.once('close', () => { if (!transferred) removeActor(actor); });

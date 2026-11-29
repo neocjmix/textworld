@@ -2,8 +2,9 @@ import { decodeWire } from '../shared/wire.js';
 // Real Chromium pointer/wheel/touch integration. This is not a physical device
 // or OS-trackpad validation; native wheel tails are supplied explicitly below.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
+const { userAgent } = devices['Pixel 7'];
 
 const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000 });
 const { port } = await app.listen(0, '127.0.0.1');
@@ -109,8 +110,8 @@ async function stable(page, duration = 200) {
 }
 
 try {
-  const first = await browser.newContext({ viewport: { width: 1200, height: 900 } });
-  const second = await browser.newContext();
+  const first = await browser.newContext({ userAgent, viewport: { width: 1200, height: 900 } });
+  const second = await browser.newContext({ userAgent });
   const a = await first.newPage(), b = await second.newPage();
   let actor;
   a.on('websocket', socket => socket.on('framereceived', frame => {
@@ -179,7 +180,7 @@ try {
   await stable(a);
   check('hiding and restoring the page cannot resume old inertia');
 
-  const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const mobileContext = await browser.newContext({ userAgent, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const mobile = await mobileContext.newPage(); await ready(mobile);
   const beforeTap = (await state(mobile)).cursor;
   await mobile.touchscreen.tap(130, 330);
@@ -209,7 +210,7 @@ try {
   assert.equal((await state(mobile)).motionActive, false); await stable(mobile);
   check('pinching and releasing the remaining finger never reuse pre-pinch velocity');
 
-  const reducedContext = await browser.newContext({ viewport: { width: 1200, height: 900 }, reducedMotion: 'reduce' });
+  const reducedContext = await browser.newContext({ userAgent, viewport: { width: 1200, height: 900 }, reducedMotion: 'reduce' });
   const reduced = await reducedContext.newPage(); await ready(reduced);
   await reduced.mouse.move(600, 450); await reduced.mouse.down();
   for (let i = 1; i <= 4; i++) { await reduced.waitForTimeout(20); await reduced.mouse.move(600 - 18 * i, 450 - 12 * i); }

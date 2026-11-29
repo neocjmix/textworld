@@ -10,6 +10,7 @@ import { createNativeSurface } from './native-surface.js';
 import { createCameraMotion } from './camera-motion.js';
 import { decodeWire, WIRE_VERSION } from '/shared/wire.js';
 import { createPaintDamage, visibleInstances } from './paint-damage.js';
+import { ipadProtocol } from '/shared/mobile-access.js';
 
 const $ = id => document.getElementById(id);
 const app = $('app');
@@ -25,6 +26,9 @@ try {
     intro.addEventListener('animationend', () => { intro.hidden = true; }, { once: true });
   }
 } catch { /* Storage can be unavailable in private contexts. */ }
+const theme = getComputedStyle(app);
+const ink = theme.getPropertyValue('--ink').trim(), paper = theme.getPropertyValue('--paper').trim();
+const dots = theme.getPropertyValue('--dots').trim(), unobserved = theme.getPropertyValue('--unobserved').trim();
 const mapFont = '"Textworld Sarasa"';
 const glyphWidths = new Map();
 const glyphBounds = new Map(), labelWidths = new Map(), paintDamage = createPaintDamage();
@@ -38,9 +42,14 @@ let cursor = { x: 0, y: 0 }, camera = { x: 0, y: 0 };
 let cameraAnchor = null, cameraEpoch = null;
 let dotOrigin = { x: 0, y: 0 };
 let viewportOrigin = { x: 0, y: 0 };
-let keyboardVisible = false, openViewportHeight = 0, viewportWidth = 0;
-const cursorVerticalFraction = () => keyboardVisible
-  ? Math.max(.5, 1 - Math.max(56, dimensions().height * 1.5) / Math.max(size.height, 1)) : .43;
+let keyboardVisible = false, restingHeight = 0, viewportDpr = 0, viewportFrame = null;
+let heldAnchorY = null, settleTimer = null, viewportMotion = false;
+function cursorVerticalFraction() {
+  const h = size.height;
+  const target = heldAnchorY ?? (keyboardVisible ? Math.max(h / 2, h - Math.max(56, dimensions().height * 1.5)) : h * .43);
+  const margin = Math.min(dimensions().height / 2, h / 2);
+  return Math.max(margin, Math.min(h - margin, target)) / h;
+}
 const cursorInput = new CursorInput(cursor);
 const writing = cursorInput.writing, nativeProjection = cursorInput.native;
 let nativeContext = 0;
@@ -74,7 +83,7 @@ const visible = () => {
   const d = dimensions();
   return { cols: size.width / d.width, rows: size.height / d.height };
 };
-const isDesktop = () => matchMedia('(pointer: fine)').matches;
+const usesFinePointer = () => matchMedia('(pointer: fine)').matches;
 function notice(message) {
   clearTimeout(noticeTimer);
   $('notice').textContent = message;
@@ -175,6 +184,7 @@ const shortest = (distance, extent) => wrap(distance + extent / 2, extent) - ext
 function center({ immediate = false, residual = false, direct = false, timeConstant = 80, viewportChange = false } = {}) {
   if (!world) return;
   const v = visible(), d = dimensions();
+  viewportMotion = viewportChange;
   if (!cameraAnchor || cameraEpoch !== world.epoch) {
     cameraAnchor = { ...cursor }; cameraEpoch = world.epoch; immediate = true; cursorPositionReady = false;
   } else {
@@ -209,7 +219,7 @@ function updateCursorSurface() {
   app.style.setProperty('--cursor-y', `${y}px`);
   const position = cursorMotion.position;
   const far = Math.hypot(x - position.x, y - position.y) > Math.max(size.width, size.height) / 2;
-  cursorMotion.setTarget({ x, y }, { immediate: !cursorPositionReady || far || composing, timeConstant: 90 });
+  cursorMotion.setTarget({ x, y }, { immediate: !cursorPositionReady || far || composing || viewportMotion, timeConstant: 90 });
   cursorPositionReady = true;
   updateNativeSurface();
 }
@@ -286,8 +296,7 @@ function setZoom(value) {
   const d = dimensions();
   app.style.setProperty('--cell-width', `${d.width}px`);
   app.style.setProperty('--cell-height', `${d.height}px`);
-  input.style.fontSize = `${18 * zoom}px`;
-  input.style.lineHeight = `${d.height}px`;
+  app.style.setProperty('--map-font-size', `${18 * zoom}px`);
   panRemainder = { x: 0, y: 0 };
   center({ immediate: true });
   reportView();
@@ -302,7 +311,7 @@ function labelWidth(label) {
   return width;
 }
 function paintCursor(peer, x, y, d) {
-  const own = peer.id === selfId, color = own ? '#287054' : peer.color || '#b17640';
+  const own = peer.id === selfId, color = own ? ink : peer.color || ink;
   ctx.fillStyle = color;
   ctx.globalAlpha = own ? .1 : .15;
   ctx.fillRect(x + 1, y + 1, d.width - 2, d.height - 2);
@@ -339,10 +348,11 @@ function draw(cameraFrame = false) {
   const drawStarted=performance.now();let drawnGlyphs=0;
   // The backing store is rounded to physical pixels. Paint its whole extent,
   // including the last fractional CSS pixel, so clipping cannot accumulate ink.
-  const dpr = devicePixelRatio || 1, paintWidth = canvas.width / dpr, paintHeight = canvas.height / dpr;
+  const dpr = devicePixelRatio || 1, paintWidth = canvas.width / dpr;
+  const paintHeight = Math.min(canvas.height, Math.ceil(size.height * dpr)) / dpr;
   if (!world) {
     ctx.clearRect(0, 0, paintWidth, paintHeight);
-    ctx.fillStyle = '#f8f8f2'; ctx.fillRect(0, 0, paintWidth, paintHeight); return;
+    ctx.fillStyle = paper; ctx.fillRect(0, 0, paintWidth, paintHeight); return;
   }
   const d = dimensions(), v = visible();
   const startX = Math.floor(camera.x), startY = Math.floor(camera.y);
@@ -356,7 +366,7 @@ function draw(cameraFrame = false) {
       if (!cell.text) continue;
       const local = typeof cell.version === 'string', columns = cell.width || 1;
       const opacity = freshnessStyle(local ? 'now' : freshnessBands[cell.version]).opacity;
-      const color = local ? (peers.get(selfId)?.color || '#314137') : (colorBands[cell.version] || '#314137');
+      const color = local ? (peers.get(selfId)?.color || ink) : (colorBands[cell.version] || ink);
       const font = columns === 1 && graphemeWidth(cell.text) > 1 ? fonts.compact : fonts.normal;
       const metricKey = font + ':' + cell.text;
       let bounds = glyphBounds.get(metricKey);
@@ -408,19 +418,19 @@ function draw(cameraFrame = false) {
   for (const r of damage.regions) ctx.rect(r.x, r.y, r.width, r.height);
   ctx.clip();
   ctx.clearRect(0, 0, paintWidth, paintHeight);
-  ctx.fillStyle = '#f8f8f2'; ctx.fillRect(0, 0, paintWidth, paintHeight);
+  ctx.fillStyle = paper; ctx.fillRect(0, 0, paintWidth, paintHeight);
   // A square dot pattern in map pixels, anchored to the moving world rather
   // than the viewport. Text cells themselves remain 9 × 26 at 100% zoom.
   const dotSpacing = 26 * zoom, dotSize = Math.max(1, 1.3 * zoom);
   const originX = (camera.x - dotOrigin.x) * d.width, originY = (camera.y - dotOrigin.y) * d.height;
-  ctx.fillStyle = '#c4cdc0';
+  ctx.fillStyle = dots;
   for (let y = Math.floor(originY / dotSpacing) * dotSpacing; y <= originY + size.height; y += dotSpacing) {
     for (let x = Math.floor(originX / dotSpacing) * dotSpacing; x <= originX + size.width; x += dotSpacing) {
       const px = x - originX - dotSize / 2, py = y - originY - dotSize / 2;
       if (damage.full || damage.includes({ x: px, y: py, width: dotSize, height: dotSize })) ctx.fillRect(px, py, dotSize, dotSize);
     }
   }
-  ctx.fillStyle = '#314137';
+  ctx.fillStyle = ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (let y = startY; y <= camera.y + v.rows; y++) {
@@ -434,14 +444,14 @@ function draw(cameraFrame = false) {
         || wrap(wy - observedView.y, world.height) >= observedView.rows)) {
         // Unobserved space is distinct from a confirmed empty cell, including
         // the edge revealed briefly while the camera or network catches up.
-        ctx.fillStyle = '#dfe4dc';
+        ctx.fillStyle = unobserved;
         ctx.fillRect(px + 1, py + 1, d.width - 1, d.height - 1);
-        ctx.fillStyle = '#314137';
+        ctx.fillStyle = ink;
       }
       if (cameraFrame && cell?.text) {
         const local = typeof cell.version === 'string';
         ctx.globalAlpha = freshnessStyle(local ? 'now' : freshnessBands[cell.version]).opacity;
-        ctx.fillStyle = local ? (peers.get(selfId)?.color || '#314137') : (colorBands[cell.version] || '#314137');
+        ctx.fillStyle = local ? (peers.get(selfId)?.color || ink) : (colorBands[cell.version] || ink);
         paintText(cell.text, px, py, d, cell.width || 1, fonts); drawnGlyphs++;
         ctx.globalAlpha = 1;
       }
@@ -469,62 +479,75 @@ function draw(cameraFrame = false) {
   browserMeasurements.draw(drawStarted,Math.ceil(v.cols)*Math.ceil(v.rows),drawnGlyphs,damage.fraction);
   // Native composition and the actual cursor share the camera's transform.
 }
-function resizeCanvas() {
-  paintDamage.invalidate();
-  motion.cancel();
-  const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  size = { width: r.width, height: r.height };
-  if (cursorPositionReady && world) {
-    const position = cursorMotion.position, margin = Math.min(dimensions().height / 2, r.height / 2);
-    const y = Math.max(margin, Math.min(r.height - margin, position.y));
-    if (y !== position.y) cursorMotion.jump({ x: position.x, y });
-  }
-  canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  center({ timeConstant: 110, viewportChange: true }); draw();
-  reportView();
+// WebKit can pan and resize its visual viewport in separate events. Anchoring
+// the shell is a compositor change. It never moves the camera in world space.
+function positionViewport() {
+  const v = window.visualViewport;
+  const x = Math.max(0, v?.offsetLeft || 0), y = Math.max(0, v?.offsetTop || 0);
+  if (x !== viewportOrigin.x) app.style.setProperty('--app-left', `${x}px`);
+  if (y !== viewportOrigin.y) app.style.setProperty('--app-top', `${y}px`);
+  viewportOrigin = { x, y };
 }
 function fitVisualViewport() {
-  const v = window.visualViewport;
-  const height = v?.height || window.innerHeight, width = v?.width || window.innerWidth;
-  if (!viewportWidth || Math.abs(width - viewportWidth) > 80) { openViewportHeight = height; viewportWidth = width; }
-  if (document.activeElement !== input) openViewportHeight = height;
-  const oldKeyboardVisible = keyboardVisible;
-  const keyboardRect = navigator.virtualKeyboard?.boundingRect;
-  keyboardVisible = matchMedia('(pointer: coarse), (any-pointer: coarse)').matches && document.activeElement === input
-    && (!!keyboardRect?.height || openViewportHeight - height > Math.max(120, openViewportHeight * .18));
-  const origin = { x: v?.offsetLeft || 0, y: v?.offsetTop || 0 };
-  const offset = { x: origin.x - viewportOrigin.x, y: origin.y - viewportOrigin.y };
-  viewportOrigin = origin;
-  app.style.setProperty('--app-width', `${v?.width || window.innerWidth}px`);
-  app.style.setProperty('--app-height', `${v?.height || window.innerHeight}px`);
-  app.style.setProperty('--app-top', `${v?.offsetTop || 0}px`);
-  app.style.setProperty('--app-left', `${v?.offsetLeft || 0}px`);
-  app.style.width = `${v?.width || window.innerWidth}px`;
-  app.style.height = `${v?.height || window.innerHeight}px`;
-  app.style.left = `${v?.offsetLeft || 0}px`;
-  app.style.top = `${v?.offsetTop || 0}px`;
-  const shifted = offset.x !== 0 || offset.y !== 0;
-  const keyboardChanged = oldKeyboardVisible !== keyboardVisible;
-  if (!world || (!shifted && !keyboardChanged)) return;
-  if (shifted && cameraAnchor) {
-    const d = dimensions();
-    cameraMotion.jump({ x: camera.x + offset.x / d.width, y: camera.y + offset.y / d.height });
+  viewportFrame = null;
+  positionViewport();
+  const v = window.visualViewport, dpr = window.devicePixelRatio || 1;
+  const width = v?.width || innerWidth, height = v?.height || innerHeight;
+  const focused = document.activeElement === input;
+  const widthChanged = size.width !== width;
+  const resized = widthChanged || size.height !== height;
+  const atPageScale = Math.abs((v?.scale || 1) - 1) < .02;
+  const layoutHeight = atPageScale ? document.documentElement.clientHeight : height;
+  if (widthChanged || (!focused && !keyboardVisible && heldAnchorY === null)) restingHeight = Math.max(height, layoutHeight);
+  else if (atPageScale) restingHeight = Math.max(restingHeight, height, layoutHeight);
+  const loss = restingHeight - height;
+  const threshold = keyboardVisible ? Math.max(60, restingHeight * .09) : Math.max(90, restingHeight * .17);
+  const occluded = (navigator.virtualKeyboard?.boundingRect?.height || 0) > 0 || loss > threshold;
+  const keyboard = (focused || keyboardVisible) && (atPageScale ? occluded : keyboardVisible);
+  const modeChanged = keyboard !== keyboardVisible;
+  if (!resized && !modeChanged && viewportDpr === dpr) return;
+
+  // Keep one visible anchor through the intermediate keyboard heights, even
+  // after blur. Once geometry is quiet, ease once to the final typing position.
+  clearTimeout(settleTimer);
+  if (!widthChanged && !reducedMotion() && (focused || keyboardVisible || heldAnchorY !== null)) {
+    heldAnchorY ??= size.height * cursorVerticalFraction();
+    settleTimer = setTimeout(() => {
+      heldAnchorY = null; settleTimer = null;
+      center({ viewportChange: true, timeConstant: 90 });
+    }, 100);
+  } else { heldAnchorY = null; settleTimer = null; }
+  keyboardVisible = keyboard;
+  size = { width, height };
+  viewportDpr = dpr;
+  if (resized) {
+    app.style.setProperty('--app-width', `${width}px`);
+    app.style.setProperty('--app-height', `${height}px`);
+    motion.cancel();
   }
-  // ResizeObserver centres using the new canvas dimensions. Retargeting here
-  // with the old height can move a composing caret past the keyboard anchor.
-  const bounds = canvas.getBoundingClientRect();
-  if (bounds.width !== size.width || bounds.height !== size.height) return;
-  center({ timeConstant: 110, viewportChange: true });
-  if (keyboardChanged) reportView();
+  // object-fit: cover with a top-left origin crops a tall bitmap at its
+  // native pixel scale. The keyboard does not clear or stretch the canvas.
+  const pixelWidth = Math.round(width * dpr);
+  const pixelHeight = Math.max(1, Math.round(Math.max(height, restingHeight) * dpr));
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  paintDamage.invalidate();
+  center({ viewportChange: true, timeConstant: 90 });
+  if (!world || cameraMotion.active) draw(true);
+  reportView();
 }
-input.addEventListener('focus', () => { openViewportHeight = window.visualViewport?.height || window.innerHeight; });
-input.addEventListener('blur', () => { if (keyboardVisible) { keyboardVisible = false; center({ timeConstant: 110, viewportChange: true }); reportView(); } });
-navigator.virtualKeyboard?.addEventListener('geometrychange', fitVisualViewport);
-new ResizeObserver(resizeCanvas).observe($('viewport'));
-window.addEventListener('resize', fitVisualViewport);
-window.visualViewport?.addEventListener('resize', fitVisualViewport);
-window.visualViewport?.addEventListener('scroll', fitVisualViewport);
+function queueViewport() {
+  positionViewport();
+  if (viewportFrame === null) viewportFrame = requestAnimationFrame(fitVisualViewport);
+}
+for (const event of ['focus', 'blur']) input.addEventListener(event, queueViewport);
+navigator.virtualKeyboard?.addEventListener('geometrychange', queueViewport);
+window.addEventListener('resize', queueViewport);
+window.visualViewport?.addEventListener('resize', queueViewport);
+window.visualViewport?.addEventListener('scroll', queueViewport);
 fitVisualViewport();
 
 function focusInput() {
@@ -685,13 +708,13 @@ canvas.addEventListener('wheel', event => {
 }, { passive: false });
 function restorePointerTyping(event) {
   // Mouse-operated controls return to map typing; keyboard Tab users keep button focus.
-  if (event.detail > 0 && isDesktop()) focusInput();
+  if (event.detail > 0 && usesFinePointer()) focusInput();
 }
 async function locate(initial = false) {
   stopPan();
   if (!world) return;
   const request = ++gpsRequest, revision = navigationRevision;
-  if (!navigator.geolocation) { notice('GPS를 사용할 수 없어 함께 만나는 자리에서 시작합니다.'); return; }
+  if (!navigator.geolocation) { if (!initial) notice('GPS를 사용할 수 없어 함께 만나는 자리에서 시작합니다.'); return; }
   if (!initial) notice('현재 GPS 위치를 찾고 있습니다.');
   navigator.geolocation.getCurrentPosition(result => {
     if (request !== gpsRequest || (initial && revision !== navigationRevision)) return;
@@ -794,7 +817,8 @@ function receiveViews(messages) {
 }
 function connect() {
   sentView = '';
-  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  const touchMac = /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, touchMac ? [ipadProtocol] : []);
   socket.onmessage = event => {
     const message = decodeWire(JSON.parse(event.data));
     if (message.type === 'snapshot') {
@@ -827,7 +851,7 @@ function connect() {
       awaitingViewSnapshot = false;
       $('cursor').hidden = false;
       const me = peers.get(selfId);
-      input.style.setProperty("--author-color", me?.color || "#314137");
+      input.style.setProperty("--author-color", me?.color || ink);
       try { reconcileInput(message.input); }
       catch { actions.clear(); pending.clear(); cursorInput.restore(message.input.state); cursor = { ...cursorInput.cursor }; }
       if (sameSession && nativeInput.text === '' && nativeContext !== cursorInput.context) cursorInput.resetNative(nativeContext);
@@ -845,8 +869,6 @@ function connect() {
       if (firstSnapshot) {
         firstSnapshot = false;
         if (!goToHash()) locate(true);
-        notice(isDesktop() ? '지도를 움직여 자리를 고르고, 바로 입력하세요.' : '지도를 움직여 자리를 고르고, 탭해서 입력하세요.');
-        if (isDesktop()) focusInput();
       } else if (!wasConnected) {
         move(previousCursor.x, previousCursor.y, { manual: false });
         notice('다시 연결했습니다. 이전 위치에서 계속하세요.');
@@ -858,7 +880,6 @@ function connect() {
         cameraMotion.jump({ x: camera.x + shift.x, y: camera.y + shift.y });
       }
       center({ residual: resized && (motion.active || !!drag?.moved), direct: resized && !!drag?.moved });
-      if (!wasConnected && isDesktop()) focusInput();
     } else if (message.type === 'view' || message.type === 'batch') {
       receiveViews(message.type === 'batch' ? message.messages : [message]);
     } else if (message.type === 'ack') {
@@ -915,7 +936,6 @@ function connect() {
 window.addEventListener('hashchange', goToHash);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { motion.cancel(); center({ immediate: true }); } });
 setZoom(1);
-notice('글꼴을 불러오고 있습니다.');
 // CSS unicode-range selects additional font parts as native text or Canvas
 // encounters them. Repaint an idle map when a delayed part becomes available.
 document.fonts.addEventListener('loadingdone', () => { glyphBounds.clear(); labelWidths.clear(); fontRevision++; schedule(); });
@@ -946,4 +966,4 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, keyboardVisible, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: settleTimer !== null || viewportFrame !== null, keyboardVisible, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };

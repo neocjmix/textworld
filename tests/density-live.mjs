@@ -1,14 +1,15 @@
 // Real time, native browser edits and the production one-second resize timer.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
+const { userAgent } = devices['Pixel 7'];
 
 const app=createTextworld({storagePath:':memory:'});app.world.resize(32,16,[],{seed:1});
 const {port}=await app.listen(0,'127.0.0.1');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 try {
-  const context=await browser.newContext({viewport:{width:800,height:600}});
+  const context=await browser.newContext({ userAgent, viewport:{width:800,height:600}});
   const pages=await Promise.all([context.newPage(),context.newPage()]),errors=[],protocol=[],inputBytes=[],contextBytes=[];
   for(const page of pages){page.on('pageerror',e=>errors.push(e.message));page.on('websocket',ws=>{
     ws.on('framereceived',e=>{

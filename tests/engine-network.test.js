@@ -62,6 +62,20 @@ test('invalid frames and cross-origin browser connections do not mutate the worl
   assert.equal(app.world.seq, 0);
 });
 
+test('desktop browser upgrades are refused before admission and desktop-mode iPads can join', async t => {
+  const { app, url, base } = await fixture(t, { maxParticipants: 1 });
+  for (const agent of ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X)']) {
+    const socket = new WebSocket(url, { origin: base, headers: { 'User-Agent': agent } });
+    const error = await new Promise(resolve => socket.once('error', resolve));
+    assert.match(error.message, /403/);
+    assert.equal(app.wss.clients.size, 0);
+  }
+  const ipad = new WebSocket(url, 'textworld.ipados', { origin: base, headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X)' } });
+  await new Promise((resolve, reject) => { ipad.once('open', resolve); ipad.once('error', reject); });
+  assert.equal(app.wss.clients.size, 1);
+  ipad.close();
+});
+
 test('simultaneous competing writes share one server order regardless of network arrival', async t => {
   const { app, url } = await fixture(t), a = await joined(url), b = await joined(url);
   await a.locate(9, 9); await b.locate(9, 9);

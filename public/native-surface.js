@@ -5,7 +5,7 @@
  */
 export function createNativeSurface(host) {
   const measure = document.createElement('canvas').getContext('2d');
-  let measuredFont = '', fontAscent = 0;
+  let measuredFont = '', fontAscent = 0, previewScale = 1;
 
   function rangeAt(start, end) {
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start) return null;
@@ -26,14 +26,20 @@ export function createNativeSurface(host) {
     host.style.removeProperty('opacity');
     host.style.removeProperty('clip-path');
     host.style.removeProperty('transform');
+    host.style.removeProperty('line-height');
+    previewScale = 1;
   }
 
   function show({ start, end, x, y, cellHeight, fontSize }) {
     const range = rangeAt(start, end);
     if (!range || ![x, y, cellHeight, fontSize].every(Number.isFinite)) { hide(); return false; }
     host.dataset.nativePreview = '';
-    host.style.fontSize = `${fontSize}px`;
-    host.style.lineHeight = `${cellHeight}px`;
+    // Safari zooms the whole page when focusing a small editing host. Keep
+    // its layout font at least 16px and scale only the painted composition.
+    const scale = fontSize / Math.max(16, fontSize);
+    if (scale !== previewScale) host.style.transform = `scale(${scale})`;
+    previewScale = scale;
+    host.style.lineHeight = `${cellHeight / scale}px`;
     const rectangles = [...range.getClientRects()], first = rectangles[0], box = host.getBoundingClientRect();
     if (!first || !rectangles.some(rect => rect.width && rect.height)) { hide(); return false; }
     const style = getComputedStyle(host), font = `${fontSize}px ${style.fontFamily}`;
@@ -46,12 +52,12 @@ export function createNativeSurface(host) {
     // Match canvas fillText(..., cellTop + cellHeight / 2 + 1) at a middle
     // baseline. Native Range bounds describe the font box, not the line box.
     const targetTop = y + cellHeight / 2 + 1 - fontAscent;
-    host.style.transform = `translate(${x - left}px, ${targetTop - top}px)`;
+    host.style.transform = `translate(${x - left}px, ${targetTop - top}px) scale(${scale})`;
     // A multiline range's bounding box also encloses unrelated prefix/suffix
     // text. Clip its individual rectangles instead of exposing that text.
     const path = rectangles.filter(rect => rect.width && rect.height).map(rect => {
-      const l = rect.left - box.left, t = rect.top - box.top;
-      return `M ${l} ${t} h ${rect.width} v ${rect.height} h ${-rect.width} Z`;
+      const l = (rect.left - box.left) / scale, t = (rect.top - box.top) / scale;
+      return `M ${l} ${t} h ${rect.width / scale} v ${rect.height / scale} h ${-rect.width / scale} Z`;
     }).join(' ');
     host.style.clipPath = `path('${path}')`;
     host.style.opacity = '1';

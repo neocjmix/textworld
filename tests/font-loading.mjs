@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { chromium, firefox, webkit } from 'playwright';
+import { devices, chromium, firefox, webkit } from 'playwright';
 import { createTextworld } from '../server/index.js';
 import { readAssetRelease } from '../server/asset-release.js';
 import { resolve } from 'node:path';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+const { userAgent } = devices['Pixel 7'];
 
 const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000,
   staticRelease: process.env.TEXTWORLD_BUILT_ASSETS ? await readAssetRelease(resolve('.')) : null });
@@ -19,7 +20,7 @@ try {
     const browser = await launch();
     let delayedBrowser;
     try {
-      const context = await browser.newContext(); const page = await context.newPage();
+      const context = await browser.newContext({ userAgent }); const page = await context.newPage();
       const fetched = [], errors = [];
       page.on('request', request => { if (request.url().endsWith('.woff2')) fetched.push(new URL(request.url()).pathname); });
       page.on('pageerror', e => errors.push(e.message));
@@ -71,7 +72,7 @@ try {
       // No further world traffic is needed to repaint a glyph whose font arrives late.
       // WebKit can retain decoded fonts across contexts in one browser process.
       delayedBrowser = await launch();
-      const late = await delayedBrowser.newContext();
+      const late = await delayedBrowser.newContext({ userAgent });
       const lateRequests = [];
       late.on('request', request => { if (/\.css|\.woff2/.test(request.url())) lateRequests.push(request.url()); });
       late.on('requestfailed', request => lateRequests.push({ failed: request.url(), error: request.failure() }));
@@ -131,7 +132,7 @@ try {
       await delayed.waitForFunction(() => window.textworld.inspect().pending === 0);
       await late.close();
       console.log(`${engine}: delayed unicode-range font repaints an idle map`);
-      const failedCSS = await delayedBrowser.newContext(), failedPage = await failedCSS.newPage();
+      const failedCSS = await delayedBrowser.newContext({ userAgent }), failedPage = await failedCSS.newPage();
       await failedCSS.route(url => /\/(fonts\/sarasa\.css|assets\/sarasa-[A-Z0-9]+\.css)$/.test(url.pathname),
         route => route.fulfill({ status: 503, contentType: 'text/plain', body: 'stylesheet unavailable' }));
       await failedCSS.route(url => /\/(app\.js|assets\/app-[A-Z0-9]+\.js)$/.test(url.pathname), async route => {

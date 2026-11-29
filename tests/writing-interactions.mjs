@@ -3,8 +3,9 @@ import { decodeWire } from '../shared/wire.js';
 // are mixed with explicit beforeinput contracts for mobile intents and replacement
 // ranges; these do not claim physical Android/iOS keyboard coverage.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
+const { userAgent } = devices['Pixel 7'];
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
@@ -70,9 +71,9 @@ async function scenario(name, run, { x = 10, y = 8, mobile = false, seed = [] } 
   });
   const { port } = await app.listen(0, '127.0.0.1');
   const context = await browser.newContext(mobile
-    ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
-    : { viewport: { width: 1200, height: 900 } });
-  const observerContext = await browser.newContext();
+    ? { userAgent, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+    : { userAgent, viewport: { width: 1200, height: 900 } });
+  const observerContext = await browser.newContext({ userAgent });
   const page = await context.newPage(), observer = await observerContext.newPage();
   let actorId;
   page.on('websocket', socket => socket.on('framereceived', frame => {

@@ -2,15 +2,22 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-  <meta name="theme-color" content="#f6f5ef">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-visual">
+  <meta name="theme-color" content="#ffffff">
   <title>Textworld — 함께 쓰는 지도</title>
-  <link rel="preload" href="/fonts/sarasa-fixed-k-core-0c7ffadb6c5c-1.0.43.woff2" as="font" type="font/woff2" crossorigin>
-  <link id="map-font" rel="stylesheet" href="/fonts/sarasa.css">
   <link rel="stylesheet" href="/style.css">
+  <template id="map-assets">
+    <link rel="preload" href="/fonts/sarasa-fixed-k-core-0c7ffadb6c5c-1.0.43.woff2" as="font" type="font/woff2" crossorigin>
+    <link id="map-font" rel="stylesheet" href="/fonts/sarasa.css">
+    <script type="module" src="/app.js"></script>
+  </template>
 </head>
 <body>
-  <main id="app" aria-label="Textworld 공유 지도">
+  <main id="mobile-only" hidden>
+    <h1>textworld</h1>
+    <p>휴대폰이나 태블릿에서 이 링크를 열어 주세요.</p>
+  </main>
+  <main id="app" aria-label="Textworld 공유 지도" hidden>
     <div id="viewport">
       <canvas id="field" aria-label="공유 글자 지도. 드래그하거나 스크롤하면 중앙 커서가 이동합니다. 지도를 탭하고 중앙 칸에 입력하세요."></canvas>
       <div id="input" contenteditable="false" role="textbox" aria-multiline="true" aria-disabled="true" tabindex="0" inputmode="text" enterkeyhint="enter" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="지도 커서 위치에 바로 입력" aria-describedby="map-instructions"></div>
@@ -38,6 +45,6 @@
 
 
   </main>
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="/entry.js"></script>
 </body>
 </html>

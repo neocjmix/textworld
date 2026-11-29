@@ -15,7 +15,7 @@ A shared, spatial, real-time text world. People inhabit a 2D character grid as v
 - Zoom is bounded; GPS determines initial placement and supports return to current geographic position.
 - Public text is ephemeral. Characters automatically expire when their freshness reaches the lower bound.
 - Future private worlds may choose different topology, persistence and deterministic growth.
-- Mobile usability matters.
+- The public browser map is available on phones and tablets.
 
 See [AGENTS.md](AGENTS.md) for agent operating instructions. The product principles are binding; implementation details remain open for autonomous exploration.
 
@@ -28,7 +28,7 @@ npm ci
 npm start
 ```
 
-`http://localhost:3000`을 서로 다른 브라우저나 창 두 개에서 여세요. 서버는 기본적으로 `0.0.0.0:3000`에서 수신합니다. 같은 서버에 접속하면 글자와 커서를 공유합니다. `이곳 링크`로 특정 칸을 공유할 수 있습니다. 다른 기기에서 GPS·클립보드를 쓰려면 HTTPS가 필요합니다. localhost에서는 브라우저가 이를 허용합니다.
+공개 지도는 휴대폰과 태블릿에서 열립니다. 데스크톱에는 모바일 접속 안내가 표시됩니다. 로컬에서 체험하려면 개발자 도구의 모바일 기기 에뮬레이션을 켜고 `http://localhost:3000`을 여세요. 서버는 기본적으로 `0.0.0.0:3000`에서 수신합니다. 같은 서버에 접속하면 글자와 커서를 공유합니다. `이곳 링크`로 특정 칸을 공유할 수 있습니다. 다른 기기에서 GPS·클립보드를 쓰려면 HTTPS가 필요합니다. localhost에서는 브라우저가 이를 허용합니다.
 
 - 지도가 브라우저 화면 전체를 채우며 내 커서는 이동이 끝나면 보이는 지도 화면의 중심보다 조금 위에 놓입니다. 이동 중에는 부드러운 화면 전환을 위해 잠깐 중심에서 벗어날 수 있으며, 커서는 실제 입력할 셀을 계속 가리킵니다. 별도 입력 패널은 없습니다.
 - 드래그·가로/세로 스크롤로 지도를 움직여 중심에 입력할 칸을 가져오세요. 드래그를 빠르게 놓으면 관성으로 이동하다 감속하며, 입력하거나 지도를 다시 잡으면 멈춥니다. 트랙패드는 OS가 보낸 이동량을 부드럽게 전달하며 관성을 중복해서 더하지 않습니다. 지도 이동 자체가 내 커서의 세계 좌표를 바꾸며 다른 사용자에게도 전달됩니다.
@@ -39,7 +39,7 @@ npm start
 - Enter·Shift+Enter는 이번 글쓰기를 시작한 열의 다음 행으로 갑니다. 모바일 줄바꿈과 여러 줄 붙여넣기도 같은 기준을 씁니다.
 - 지도 드래그·스크롤·GPS·좌표 링크는 새 글쓰기 기준을 잡습니다. 글을 쓰는 중 방향키로 오타를 고쳐도 기준 열은 유지됩니다. Home은 현재 행의 작성 기준 열로 돌아갑니다.
 - Backspace는 방금 쓴 글자를 지우며, 직접 만든 줄바꿈 직후에는 글자를 지우지 않고 이전 줄 끝으로 돌아갑니다. 위치를 따로 옮겨 작성 경로를 벗어난 경우에는 왼쪽 칸의 글자를 지웁니다. 두 칸 문자는 시작 칸으로 돌아가 두 칸을 함께 지웁니다. Delete는 현재 칸이 속한 글자를 지우고 커서 위치를 유지합니다. 주변 글은 밀리거나 합쳐지지 않습니다.
-- 핀치 또는 Ctrl/⌘+휠로 60~200% 확대·축소합니다. 모바일 키보드가 열리면 선택한 셀을 보이는 지도 아래쪽(하단 여백 56px)으로 부드럽게 옮깁니다. 키보드가 닫히면 중심보다 조금 위로 돌아갑니다. 화면 크기가 바뀌면 사용 가능한 화면 영역을 즉시 맞춥니다. 크게 줄어든 화면에서는 먼저 입력 셀이 가려지지 않을 만큼만 보정합니다. OS의 동작 줄이기 설정에서는 화면 전환을 즉시 마칩니다.
+- 핀치 또는 Ctrl/⌘+휠로 60~200% 확대·축소합니다. 모바일 키보드가 열리면 선택한 셀을 보이는 지도 아래쪽(하단 여백 56px)으로 부드럽게 옮깁니다. 키보드가 닫히면 중심보다 조금 위로 돌아갑니다. 키보드가 움직이는 동안 지도는 같은 배율과 화면 위치를 유지하고, 입력 칸이 가려질 때만 가장자리로 보정합니다. 높이가 안정되면 새 위치로 한 번 이동합니다. OS의 동작 줄이기 설정에서는 화면 전환을 즉시 마칩니다.
 - GPS를 허용하면 현재 크기의 세계에 투영합니다. 거절하면 공동 출발점에서 사용할 수 있습니다. 정확한 위도·경도는 전송하지 않습니다.
 - 연결이 끊기면 입력을 비활성화하고 다시 연결합니다. 미확정 입력을 자동 재전송하지 않습니다. 재접속은 이전 위치의 새 작성 문맥에서 시작하며 과거 Backspace 경로는 복구하지 않습니다.
 
@@ -67,7 +67,7 @@ node examples/agent.mjs http://localhost:3000
 
 ## 검증
 
-휴대폰이나 컴퓨터에서 공개 지도에 들어간 뒤 운영자에게 “테스트 시작”이라고 요청하세요. 봇이 같은 지도에 들어왔다 떠나는 동안 직접 입력할 수 있습니다. 체험 주소를 다시 열면 현재 글쓴이 봇 근처로 이동합니다. [프로덕션 체험 위치](https://textworld-production-987c.up.railway.app/playtest) · [체험 방법과 실행 예산](docs/PLAYTEST_RUNNER.md)
+휴대폰이나 태블릿에서 공개 지도에 들어간 뒤 운영자에게 “테스트 시작”이라고 요청하세요. 봇이 같은 지도에 들어왔다 떠나는 동안 직접 입력할 수 있습니다. 체험 주소를 다시 열면 현재 글쓴이 봇 근처로 이동합니다. [프로덕션 체험 위치](https://textworld-production-987c.up.railway.app/playtest) · [체험 방법과 실행 예산](docs/PLAYTEST_RUNNER.md)
 
 ```sh
 npm test                    # 엔진 + 실제 WebSocket/HTTP 통합 테스트

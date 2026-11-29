@@ -1,10 +1,11 @@
 // Paired cold/reload visits under one repeatable mobile network profile.
 // TARGET_ROOT can select an unchanged worktree for before/after comparison.
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
+const { userAgent } = devices['Pixel 7'];
 const root = resolve(process.env.TARGET_ROOT || '.');
 const { createTextworld } = await import(pathToFileURL(resolve(root, 'server/index.js')));
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
@@ -24,7 +25,7 @@ try {
       app.world.applyWrite({ author: 'fixture', id: `fixture-${index}`, x: 10, y: 8 + index, epoch: app.world.epoch, text, layout: 2 });
     }
     for (let run = 0; run < runs; run++) {
-      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const context = await browser.newContext({ userAgent, viewport: { width: 390, height: 844 } });
       const page = await context.newPage(), session = await context.newCDPSession(page);
       await session.send('Network.enable'); await session.send('Network.emulateNetworkConditions', network);
       for (const visit of ['cold', 'reload']) {

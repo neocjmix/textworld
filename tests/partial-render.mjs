@@ -1,11 +1,12 @@
 // Compare incremental pixels with an invalidated full repaint of the same state.
 import assert from 'node:assert/strict';
-import { chromium, firefox, webkit } from 'playwright';
+import { devices, chromium, firefox, webkit } from 'playwright';
 import { WebSocket } from 'ws';
 import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createTextworld } from '../server/index.js';
 import { decodeWire } from '../shared/wire.js';
+const { userAgent } = devices['Pixel 7'];
 
 const results = [];
 for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
@@ -22,7 +23,7 @@ for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
     ...(engine === 'chromium' ? { executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] } : {}) });
   const writers = [];
   try {
-    const page = await browser.newPage({ viewport: { width: 960, height: 720 }, deviceScaleFactor: 1.25 });
+    const page = await browser.newPage({ userAgent, viewport: { width: 960, height: 720 }, deviceScaleFactor: 1.25 });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${port}/#x=64&y=32`);
     const rest = () => page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive && !window.textworld.inspect().pending);

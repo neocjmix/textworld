@@ -5,29 +5,29 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>동접과 운영 원가 · Textworld</title>
   <style>
-    :root { color-scheme: light; font: 16px/1.6 Arial, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #233a32; background: #f6f5ef; }
+    :root { color-scheme: light; font: 16px/1.6 Arial, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #202020; background: #fff; }
     * { box-sizing: border-box; } [hidden] { display: none !important; }
     body { max-width: 1000px; padding: 28px clamp(16px, 4vw, 44px) 54px; margin: auto; }
-    a { color: #255c49; text-underline-offset: .2em; }
+    a { color: #262626; text-underline-offset: .2em; }
     h1, h2, p { margin: 0; } h1 { font-size: clamp(1.9rem, 5vw, 3rem); letter-spacing: -.055em; margin: .65em 0 .12em; line-height: 1.2; }
-    h2 { font-size: 1.14rem; margin-bottom: .55em; } .note, small { color: #4f6257; }
+    h2 { font-size: 1.14rem; margin-bottom: .55em; } .note, small { color: #545454; }
     .main { display: grid; grid-template-columns: minmax(240px, .9fr) minmax(0, 1.35fr); gap: clamp(24px, 5vw, 54px); margin: 26px 0; }
     form { display: grid; gap: 12px; align-content: start; }
     label, dt { font-weight: 600; } label { display: grid; gap: .25em; }
-    input, select { font: inherit; color: inherit; background: #fffefa; border: 1px solid #a6b1a6; border-radius: 5px; min-height: 43px; padding: .35em .6em; width: 100%; }
-    :focus-visible { outline: 3px solid #538875; outline-offset: 2px; }
-    summary { color: #255c49; cursor: pointer; } details[open] summary { margin-bottom: .65em; }
+    input, select { font: inherit; color: inherit; background: #fff; border: 1px solid #aaa; border-radius: 5px; min-height: 43px; padding: .35em .6em; width: 100%; }
+    :focus-visible { outline: 3px solid #282828; outline-offset: 2px; }
+    summary { color: #262626; cursor: pointer; } details[open] summary { margin-bottom: .65em; }
     details label + label { margin-top: .45em; }
-    .result { border-top: 3px solid #255c49; padding-top: 12px; }
+    .result { border-top: 3px solid #262626; padding-top: 12px; }
     .total { display: block; font-variant-numeric: tabular-nums; font-weight: bold; font-size: clamp(2.6rem, 7vw, 4.5rem); letter-spacing: -.055em; line-height: 1.16; }
     .bar { display: flex; height: 9px; gap: 2px; margin: 1em 0 .5em; } .bar span { min-width: 0; }
-    .live { background: #336b54; } .assets { background: #c18a45; } .server { background: #81918c; }
-    dl { margin: 0; } .row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #d6dcd2; padding: .38em 0; }
+    .live { background: #282828; } .assets { background: #aaa; } .server { background: #6f6f6f; }
+    dl { margin: 0; } .row { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #dedede; padding: .38em 0; }
     dd { margin: 0; font-variant-numeric: tabular-nums; } .dot { display: inline-block; width: 9px; height: 9px; margin-right: 7px; }
-    .unit { margin: .85em 0; } #invalid { color: #8c3d21; }
+    .unit { margin: .85em 0; } #invalid { color: #333; }
     table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } caption { text-align: left; font-weight: bold; font-size: 1.14rem; margin-bottom: .45em; }
-    th, td { text-align: right; padding: .48em .35em; border-bottom: 1px solid #c9d2c9; } th:first-child { text-align: left; } thead { font-size: .94em; }
-    tr.selected { background: #e7eee4; } footer { margin-top: 22px; font-size: .9rem; } footer p + p { margin-top: .5em; }
+    th, td { text-align: right; padding: .48em .35em; border-bottom: 1px solid #ccc; } th:first-child { text-align: left; } thead { font-size: .94em; }
+    tr.selected { background: #eee; } footer { margin-top: 22px; font-size: .9rem; } footer p + p { margin-top: .5em; }
     @media (max-width: 640px) { .main { grid-template-columns: 1fr; } body { padding-top: 16px; } }
   </style>
 </head>

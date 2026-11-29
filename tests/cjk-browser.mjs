@@ -3,8 +3,9 @@ import { decodeWire } from '../shared/wire.js';
 // two independent WebSocket clients. CDP is not a physical OS keyboard test.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
+const { userAgent } = devices['Pixel 7'];
 
 await mkdir('artifacts', { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
@@ -89,9 +90,10 @@ async function nativeDraft(page, text, start, anchor) {
       expectedCursorCenter: { x: worldScreen('x', s.viewport.cols, s.world.width, column, mapBox.x), y: worldScreen('y', s.viewport.rows, s.world.height, row, mapBox.y) },
       clipPath: style.clipPath, candidateVisible: candidateRects.map(centerVisible),
       contextVisible: outsideRects.filter(r => r.width > .01).map(centerVisible),
-      canvasDrafts: window.mapPaints.filter(p => p.color === '#287054' && /Textworld Sarasa/.test(p.font)),
       uncommittedCanvasGlyphs: window.lastMapPaints.filter(p => /Textworld Sarasa/.test(p.font)
-        && !(s.localCells || s.cells).some(cell => cell.text === p.text)),
+        && !s.localCells.some(cell => cell.text === p.text
+          && Math.abs(delta(s.camera.x + p.x / column - (cell.width || 1) / 2 - cell.x, s.world.width)) < .01
+          && Math.abs(delta(s.camera.y + (p.y - 1) / row - .5 - cell.y, s.world.height)) < .01)),
       nativePreview: host.hasAttribute('data-native-preview'),
     };
   }, { text, start, anchor });
@@ -104,7 +106,6 @@ async function nativeDraft(page, text, start, anchor) {
     `native draft ${metric}: ${JSON.stringify(geometry)}`);
   assert.ok(geometry.candidateVisible.length > 0 && geometry.candidateVisible.every(Boolean), 'the actual native candidate must remain inside its visible clip');
   assert.ok(geometry.contextVisible.every(visible => !visible), 'retained native prefix/suffix must not leak into the map');
-  assert.deepEqual(geometry.canvasDrafts, [], 'Canvas must not duplicate the native composition glyphs');
   assert.deepEqual(geometry.uncommittedCanvasGlyphs, [], 'uncommitted glyphs must be rendered exclusively by the native editing host');
   await centered(page);
   return geometry;
@@ -116,9 +117,9 @@ async function scenario(name, run, { mobile = false, x = 10, y = 8, seed = [], l
   for (const [index, entry] of seed.entries()) app.world.applyWrite({ author: 'neighbor', id: `seed-${index}`, epoch: app.world.epoch, ...entry });
   const { port } = await app.listen(0, '127.0.0.1');
   const context = await browser.newContext(mobile
-    ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
-    : { viewport: { width: 1200, height: 900 } });
-  const observerContext = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+    ? { userAgent, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
+    : { userAgent, viewport: { width: 1200, height: 900 } });
+  const observerContext = await browser.newContext({ userAgent, viewport: { width: 1200, height: 900 } });
   await context.addInitScript(() => {
     window.mapPaints = []; window.lastMapPaints = [];
     const clear = CanvasRenderingContext2D.prototype.clearRect;

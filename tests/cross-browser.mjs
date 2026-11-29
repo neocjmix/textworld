@@ -1,9 +1,10 @@
 // Real browser input and multi-user updates; this does not emulate an OS IME.
 import assert from 'node:assert/strict';
-import { chromium, firefox, webkit } from 'playwright';
+import { devices, chromium, firefox, webkit } from 'playwright';
 import { createTextworld } from '../server/index.js';
 import { readAssetRelease } from '../server/asset-release.js';
 import { resolve } from 'node:path';
+const { userAgent } = devices['Pixel 7'];
 
 const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000,
   staticRelease: process.env.TEXTWORLD_BUILT_ASSETS ? await readAssetRelease(resolve('.')) : null });
@@ -20,8 +21,8 @@ try {
       ...(engine === 'chromium' ? { executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] } : {}) });
     try {
       const errors = [];
-      const aContext = await browser.newContext({ viewport: { width: 1100, height: 800 } });
-      const bContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+      const aContext = await browser.newContext({ userAgent, viewport: { width: 1100, height: 800 } });
+      const bContext = await browser.newContext({ userAgent, viewport: { width: 390, height: 844 }, hasTouch: true });
       const a = await aContext.newPage(), b = await bContext.newPage();
       for (const page of [a, b]) page.on('pageerror', e => errors.push(e.message));
       await Promise.all([a.goto(`${origin}/#x=10&y=8`), b.goto(`${origin}/#x=10&y=8`)]);

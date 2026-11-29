@@ -1,15 +1,16 @@
 import { decodeWire } from '../shared/wire.js';
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
 import { mkdir } from 'node:fs/promises';
+const { userAgent } = devices['Pixel 7'];
 
 const app=createTextworld({storagePath:':memory:',now:()=>1000000});
 app.world.resize(512,256,[],{seed:1});
 const {port}=await app.listen(0,'127.0.0.1');
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 try {
-  const context=await browser.newContext({viewport:{width:800,height:600}});
+  const context=await browser.newContext({ userAgent, viewport:{width:800,height:600}});
   const a=await context.newPage(),b=await context.newPage(),errors=[];
   for(const page of [a,b])page.on('pageerror',e=>errors.push(e.message));
   await Promise.all([a.goto(`http://127.0.0.1:${port}/#x=256&y=128`),b.goto(`http://127.0.0.1:${port}/#x=160&y=128`)]);

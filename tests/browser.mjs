@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
+const { userAgent } = devices['Pixel 7'];
 
 // Freeze the adaptation clock; density transitions are covered by engine tests.
 const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000 });
@@ -28,7 +29,7 @@ const wrap = (value, size) => ((value % size) + size) % size;
 
 async function centered(page) {
   await page.waitForFunction(() => {
-    const s = window.textworld.inspect(); return !s.cameraActive && !s.motionActive && !s.cursorActive;
+    const s = window.textworld.inspect(); return !s.viewportSettling && !s.cameraActive && !s.motionActive && !s.cursorActive;
   });
   const snapshot = await state(page);
   for (const [axis, extent, span] of [
@@ -96,8 +97,8 @@ async function goTo(page, x, y) {
 
 try {
   await mkdir('artifacts', { recursive: true });
-  const contextA = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  const contextB = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const contextA = await browser.newContext({ userAgent, viewport: { width: 1440, height: 1000 } });
+  const contextB = await browser.newContext({ userAgent, viewport: { width: 1200, height: 900 } });
   const a = await contextA.newPage(), b = await contextB.newPage();
   observe(a); observe(b);
   await Promise.all([a.goto(`${url}/#x=64&y=32`), b.goto(`${url}/#x=64&y=32`)]);
@@ -111,7 +112,7 @@ try {
   await a.keyboard.type('Z'); await settle(a); await waitCell(b, 64, 32, 'Z');
   assert.equal((await state(a)).cursor.x, 65); await centered(a);
   await goTo(a, 64, 32);
-  check('desktop physical typing focuses native map input without a separate field');
+  check('a tablet hardware keyboard focuses native map input without a separate field');
 
   const beforeTap = (await state(a)).cursor;
   await a.mouse.click(440, 380);
@@ -189,7 +190,7 @@ try {
   check('zoom is bounded and preserves center cell identity');
   await a.keyboard.type('Q'); await settle(a);
   await waitCell(b, beforeZoom.x, beforeZoom.y, 'Q'); await centered(a);
-  check('mouse-operated map controls return desktop typing to the center cell');
+  check('mouse-operated map controls return tablet typing to the center cell');
 
   // A participant observes its current neighborhood; follow the writer to the
   // seam instead of relying on the former whole-world broadcast.
@@ -213,7 +214,7 @@ try {
   await goTo(a, 62, 30); await a.mouse.click(500, 400); await a.keyboard.insertText('여기, 함께.'); await settle(a);
   await a.screenshot({ path: 'artifacts/desktop.png' });
 
-  const mobileContext = await browser.newContext({
+  const mobileContext = await browser.newContext({ userAgent,
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2,
     geolocation: { latitude: 37.5665, longitude: 126.978 }, permissions: ['geolocation'],
   });
@@ -273,7 +274,7 @@ try {
   assert.deepEqual((await state(mobile)).cursor, beforeResize);
   check('visual viewport offset and keyboard occlusion preserve centered input geometry');
 
-  const deniedContext = await browser.newContext();
+  const deniedContext = await browser.newContext({ userAgent });
   await deniedContext.addInitScript(() => Object.defineProperty(navigator, 'geolocation', {
     value: { getCurrentPosition: (_ok, fail) => fail({ code: 1 }) },
   }));

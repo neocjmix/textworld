@@ -2,8 +2,9 @@
 // visualViewport is simulated here; this does not exercise a physical OS keyboard.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
+const { userAgent } = devices['Pixel 7'];
 
 await mkdir('artifacts', { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
@@ -12,7 +13,7 @@ const origin = { x: 512, y: 256 }, marker = { x: 506, y: 254 };
 const inspect = page => page.evaluate(() => window.textworld.inspect());
 const delay = (page, ms) => page.waitForTimeout(ms);
 async function settled(page) {
-  // Let ResizeObserver and the first camera frame observe a new viewport before
+  // Let the viewport handler and the first camera frame observe a new viewport before
   // accepting the previously settled state as evidence of the new target.
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.waitForFunction(() => {
@@ -20,7 +21,7 @@ async function settled(page) {
     const delta = (n, extent) => ((n + extent / 2) % extent + extent) % extent - extent / 2;
     const dx = delta(s.cursor.x + .5 - s.camera.x - s.viewport.cols / 2, s.world.width) * 9 * s.zoom;
     const dy = delta(s.cursor.y + .5 - s.camera.y - s.viewport.rows * s.cursorVerticalFraction, s.world.height) * 26 * s.zoom;
-    return !s.motionActive && !s.cursorActive && Math.abs(dx) < .15 && Math.abs(dy) < .15;
+    return !s.viewportSettling && !s.motionActive && !s.cursorActive && Math.abs(dx) < .15 && Math.abs(dy) < .15;
   }, null, { timeout: 5000 });
   await delay(page, 30);
 }
@@ -69,7 +70,7 @@ async function fixture(name, run, { mobile = true, reducedMotion = 'no-preferenc
   app.world.resize(1024, 512);
   app.world.applyWrite({ author: 'fixture', id: 'marker', epoch: app.world.epoch, ...marker, text: 'Q' });
   const { port } = await app.listen(0, '127.0.0.1');
-  const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1200, height: 900 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion });
+  const context = await browser.newContext({ userAgent, viewport: mobile ? { width: 390, height: 844 } : { width: 1200, height: 900 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion });
   await context.addInitScript(({ marker }) => {
     window.viewportPaints = [];
     const fillText = CanvasRenderingContext2D.prototype.fillText;
@@ -165,11 +166,10 @@ try {
   await fixture('a very small keyboard viewport keeps the caret visible before easing from the nearest edge', async ({ page }) => {
     const before = await snapshot(page); await trace(page); await viewport(page, { height: 300 }); await settled(page);
     const frames = await finishTrace(page), after = await snapshot(page);
-    // RAF can run before this frame's ResizeObserver delivery. A CSS-sized
-    // canvas still holding its previous bitmap is not the newly painted frame.
-    const smaller = frames.filter(frame => frame.fieldHeight === 300 && frame.bitmapHeight === 300);
+    // The visible field clips the full-size bitmap at its native scale.
+    const smaller = frames.filter(frame => frame.fieldHeight === 300 && frame.bitmapHeight === before.bitmapHeight);
     assert.ok(smaller.length > 2);
-    const paints = await page.evaluate(() => window.viewportPaints.filter(paint => paint.fieldHeight === 300 && paint.bitmapHeight === 300));
+    const paints = await page.evaluate(bitmapHeight => window.viewportPaints.filter(paint => paint.fieldHeight === 300 && paint.bitmapHeight === bitmapHeight), before.bitmapHeight);
     assert.ok(paints.length > 2);
     for (const paint of paints) assert.ok(paint.cursorY >= 12.5 && paint.cursorY <= 287.5, 'every newly painted small viewport keeps the addressed cursor visible');
     for (const frame of smaller) {
@@ -181,12 +181,15 @@ try {
     evidence.push({ name: 'keyboard-small', before, after, frames });
   });
 
-  await fixture('visual viewport offset compensates world pixels before easing to its new center', async ({ page }) => {
+  await fixture('visual viewport panning keeps the same world pixel steady on the screen', async ({ page }) => {
     await viewport(page, { height: 440 }); await settled(page);
     const before = await snapshot(page); await trace(page); await viewport(page, { offsetTop: 80, offsetLeft: 20 }); await settled(page);
     const frames = await finishTrace(page), after = await snapshot(page), moved = frames.filter(frame => frame.fieldTop === 80);
-    smoothTransition(before, moved, after, 'y');
-    assert.ok(moved.some(frame => Math.abs(frame.markerY - before.markerY) < 70), 'new viewport origin must not instantly shift the world by its full offset');
+    assert.ok(moved.length);
+    for (const frame of moved) {
+      close(frame.markerY - frame.fieldTop, before.markerY - before.fieldTop, .25, 'vertical screen position');
+      close(frame.markerX - frame.fieldLeft, before.markerX - before.fieldLeft, .25, 'horizontal screen position');
+    }
     close(after.cursorY, 464); close(after.cursorX, 215); assert.deepEqual(after.cursor, before.cursor);
     evidence.push({ name: 'viewport-offset', before, after, frames });
   });

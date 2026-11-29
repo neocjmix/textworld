@@ -3,9 +3,10 @@ import { decodeWire } from '../shared/wire.js';
 // A 300ms minimum delivery delay exposes optimistic paint/ack handoff bugs
 // without making correctness depend on a test machine's animation frame rate.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { devices, chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createTextworld } from '../server/index.js';
+const { userAgent } = devices['Pixel 7'];
 
 await mkdir('artifacts', { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
@@ -70,8 +71,8 @@ async function scenario(name, run, { seed = [] } = {}) {
   const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000 });
   for (const [index, entry] of seed.entries()) app.world.applyWrite({ author: 'neighbor', id: `seed-${index}`, epoch: app.world.epoch, ...entry });
   const { port } = await app.listen(0, '127.0.0.1');
-  const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
-  const observerContext = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const context = await browser.newContext({ userAgent, viewport: { width: 1200, height: 900 } });
+  const observerContext = await browser.newContext({ userAgent, viewport: { width: 1200, height: 900 } });
   const wire = await transport(context);
   await context.addInitScript(() => {
     window.typingFrames = []; window.typingInputs = [];
