@@ -268,6 +268,7 @@ try {
   await mobile.evaluate(() => {
     Object.defineProperty(visualViewport, 'height', { configurable: true, value: 300 });
     Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, value: 40 });
+    Object.defineProperty(visualViewport, 'pageTop', { configurable: true, value: scrollY + 40 });
     visualViewport.dispatchEvent(new Event('resize'));
     visualViewport.dispatchEvent(new Event('scroll'));
   });
