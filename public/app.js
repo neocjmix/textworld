@@ -490,13 +490,16 @@ function fitVisualViewport() {
   viewportFrame = null;
   positionViewport();
   const now = performance.now(), v = window.visualViewport, dpr = window.devicePixelRatio || 1;
-  const width = v?.width || innerWidth, visualHeight = v?.height || innerHeight;
+  const visualWidth = v?.width || innerWidth, visualHeight = v?.height || innerHeight;
+  const layoutWidth = document.documentElement.clientWidth, pageScale = Math.abs((v?.scale || 1) - 1) < .02;
+  // Fractional viewport noise at native scale must not clear a retina canvas.
+  const width = pageScale && Math.abs(visualWidth - layoutWidth) <= 1 ? layoutWidth : visualWidth;
   const rect = navigator.virtualKeyboard?.boundingRect;
   const top = viewportOrigin.y - scrollY;
   const docked = rect?.height > 0 && rect.width >= width - 1 && rect.bottom >= top + visualHeight - 1;
   const height = docked ? Math.max(1, Math.min(visualHeight, rect.top - top)) : visualHeight;
-  const geometry = keyboardViewport.sample({ width: document.documentElement.clientWidth, height, layoutHeight: document.documentElement.clientHeight,
-    pageScale: Math.abs((v?.scale || 1) - 1) < .02, focused: document.activeElement === input,
+  const geometry = keyboardViewport.sample({ width: layoutWidth, height, layoutHeight: document.documentElement.clientHeight,
+    pageScale, focused: document.activeElement === input,
     docked, margin: Math.max(56, dimensions().height * 1.5), reduced: reducedMotion() }, now);
   const resized = size.width !== width || size.height !== height;
   if (size.width !== width && !$('intro').hidden) $('intro').style.height = `${geometry.resting}px`;
@@ -537,6 +540,9 @@ function fitVisualViewport() {
 function queueViewport() {
   positionViewport();
   if (document.activeElement === input || keyboardVisible) sampleUntil = performance.now() + keyboardViewport.watchMs;
+  sampleViewportOnce();
+}
+function sampleViewportOnce() {
   if (viewportFrame === null) viewportFrame = requestAnimationFrame(fitVisualViewport);
 }
 input.addEventListener('focus', queueViewport);
@@ -631,6 +637,7 @@ nativeInput = createNativeInput(input, {
   onCompositionChange(value) {
     composing = value;
     if (value) { delete input.dataset.touchFocus; stopPan(); updateCursorSurface(); }
+    sampleViewportOnce();
   },
   onCommand(type) {
     if (type === 'insertLineBreak' || type === 'insertParagraph') write('\n');
@@ -979,3 +986,8 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
 window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
+if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {
+  import('./keyboard-trace.js').then(({ enableKeyboardTrace }) => {
+    enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), getAnchor: () => viewportAnchorY, notice });
+  }).catch(() => notice('키보드 기록 도구를 열 수 없습니다.'));
+}

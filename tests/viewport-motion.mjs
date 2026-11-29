@@ -174,8 +174,13 @@ try {
       await page.touchscreen.tap(160, 170);
       const host = page.locator('#input');
       assert.equal(await host.evaluate(el => el.hasAttribute('data-touch-focus')), false, 'tapping an open map must not park the caret again');
+      if (text === '글') {
+        await settled(page);
+        await page.evaluate(() => { Object.defineProperty(visualViewport, 'height', { configurable: true, value: 486 }); });
+      }
       await cdp.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 });
       assert.equal(await host.evaluate(el => el.hasAttribute('data-native-preview')), true);
+      if (text === '글') await page.waitForFunction(() => document.getElementById('field').getBoundingClientRect().height === 486);
       await cdp.send('Input.insertText', { text }); await settled(page);
       const at = await host.boundingBox(), cursor = await page.locator('#cursor').boundingBox();
       close(at.y + at.height / 2, cursor.y + cursor.height / 2, .25, 'the native caret stays on the same row between syllables');

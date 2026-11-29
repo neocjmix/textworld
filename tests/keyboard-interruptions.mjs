@@ -11,6 +11,40 @@ const release = process.env.VIEWPORT_BUILD && await readAssetRelease(resolve('.'
 const app = origin ? null : createTextworld({ storagePath: ':memory:', now: () => 1_000_000, staticRelease: release || null });
 const url = origin || 'http://127.0.0.1:' + (await app.listen(0, '127.0.0.1')).port;
 const failures = [];
+
+async function checkTraceExport(page) {
+  const button = page.getByRole('button', { name: '키보드 움직임 기록 복사' });
+  assert.equal(await button.count(), 0, 'normal map has no recorder button');
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: {
+    async writeText(value) {
+      if (window.denyClipboard) throw Error('Clipboard permission denied');
+      window.copiedTrace = value;
+    },
+  } }));
+  const optIn = new URL(url);
+  optIn.searchParams.set('keyboard-trace', '1'); optIn.hash = 'x=16&y=8';
+  await page.goto(optIn.href);
+  await page.waitForFunction(() => window.textworld?.inspect().connected);
+  await button.waitFor(); await page.touchscreen.tap(174, 185);
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, 'height', { configurable: true, value: 510 });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(() => window.textworld.inspect().keyboardVisible && !window.textworld.inspect().viewportSettling);
+  await button.tap(); await page.waitForFunction(() => !!window.copiedTrace);
+  const report = JSON.parse(await page.evaluate(() => window.copiedTrace));
+  assert.equal(report.format, 1); assert.ok(report.rows.length > 1 && report.rows.length <= 240);
+  assert.ok(report.rows.every(row => row.length === report.columns.length && row.slice(2).every(Number.isFinite)));
+  assert.ok(report.rows.some(row => row[1].includes('focus')));
+  assert.ok(report.rows.some(row => row[1].includes('visual-resize')));
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'input');
+  await page.evaluate(() => { window.denyClipboard = true; });
+  await button.tap();
+  const link = page.getByRole('link', { name: '키보드 움직임 기록 저장' });
+  await link.waitFor();
+  const file = await link.evaluate(async a => (await fetch(a.href)).json());
+  assert.deepEqual(file.columns, report.columns); assert.ok(file.rows.length >= report.rows.length);
+}
 try {
   for (const engine of origin ? [webkit] : [webkit, chromium]) {
     const options = engine === chromium ? { executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] } : {};
@@ -87,6 +121,14 @@ try {
           size(485, 38); await wait(35); size(485); // real pan also moves the physical viewport
         });
         const staleHeight = await measure(async () => { size(844); await nextFrame(); size(485); });
+        let bufferWrites = 0;
+        const bitmap = new MutationObserver(records => { bufferWrites += records.length; });
+        bitmap.observe(field, { attributes: true, attributeFilter: ['width', 'height'] });
+        for (const width of [389.25, 390]) {
+          Object.defineProperty(visualViewport, 'width', { configurable: true, value: width });
+          visualViewport.dispatchEvent(new Event('resize')); await wait(42);
+        }
+        bitmap.disconnect();
         const retainedFocusClose = await measure(async () => {
           for (const h of [510, 556, 642, 730, 844]) { size(h); await wait(26); }
         });
@@ -95,13 +137,16 @@ try {
           input.blur();
           for (const h of [584, 665, 725, 748]) { size(h); await wait(26); }
         });
-        return { interruptedOpen, onePixel, candidates, transientBlur, staleOrigin, staleHeight, retainedFocusClose, restoredToolbar };
+        return { interruptedOpen, onePixel, candidates, transientBlur, staleOrigin, staleHeight, retainedFocusClose, restoredToolbar, bufferWrites };
       });
       console.log(engine.name(), JSON.stringify(results));
       const expected = { interruptedOpen: 342, onePixel: 473, candidates: 429, transientBlur: 429, staleOrigin: 429, staleHeight: 429, retainedFocusClose: 363, restoredToolbar: 322 };
-      for (const [name, track] of Object.entries(results)) {
-        if (track.detour > 2 || Math.abs(track.end - expected[name]) > 1) failures.push({ engine: engine.name(), name, ...track });
+      for (const [name, end] of Object.entries(expected)) {
+        const track = results[name];
+        if (track.detour > 2 || Math.abs(track.end - end) > 1) failures.push({ engine: engine.name(), name, ...track });
       }
+      if (results.bufferWrites) failures.push({ engine: engine.name(), bufferWrites: results.bufferWrites });
+      if (!process.env.VIEWPORT_BUILD || release?.urls['/keyboard-trace.js']) await checkTraceExport(page);
     } finally { await browser.close(); }
   }
   assert.deepEqual(failures, [], 'The map and caret must follow the real movement without an excursion');
