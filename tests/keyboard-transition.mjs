@@ -67,6 +67,18 @@ try {
       }
       assert.equal(open.keyboardVisible, true); assert.ok(Math.abs(open.endY - 342) < 1);
       assert.equal(close.keyboardVisible, false); assert.ok(Math.abs(close.endY - 844 * .43) < 1);
+      if (engine === webkit) {
+        // Desktop-mode iPadOS uses a Macintosh UA, even with an external keyboard.
+        const ipad = await browser.newContext({ ...devices['Desktop Safari'], hasTouch: true });
+        await ipad.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 }));
+        const tablet = await ipad.newPage();
+        await tablet.goto(`http://127.0.0.1:${port}/index.html#x=13&y=4`);
+        await tablet.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().cursor.x === 13);
+        assert.equal(await tablet.locator('#mobile-only').isVisible(), false);
+        assert.equal(await tablet.locator('#notice').textContent(), '');
+        await ipad.close();
+        console.log('webkit desktop-mode iPad entered at the shared cell');
+      }
     } finally { await browser.close(); }
   }
 } finally { await app.close(); }

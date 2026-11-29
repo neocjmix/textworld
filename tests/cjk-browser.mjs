@@ -20,7 +20,7 @@ const cellAt = (app, x, y = 8) => ({ ...app.world.getCell(x, y) });
 
 async function centered(page) {
   await page.waitForFunction(() => {
-    const s = window.textworld.inspect(); return !s.cameraActive && !s.motionActive;
+    const s = window.textworld.inspect(); return !s.viewportSettling && !s.cameraActive && !s.motionActive;
   });
   const s = await state(page);
   for (const [axis, span, extent] of [['x', s.viewport.cols, s.world.width], ['y', s.viewport.rows, s.world.height]]) {

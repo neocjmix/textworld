@@ -163,6 +163,29 @@ try {
     evidence.push({ name: 'keyboard-close', before, after, frames });
   });
 
+  await fixture('zoomed-out input keeps a 16px native host and renders Hangul at map scale', async ({ page, context, app }) => {
+    for (let i = 0; i < 6; i++) await page.locator('#field').dispatchEvent('wheel', { ctrlKey: true, deltaY: 100 });
+    await settled(page);
+    const zoom = (await inspect(page)).zoom;
+    assert.equal(zoom, .6);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 });
+    const native = () => page.locator('#input').evaluate(host => {
+      const range = document.createRange(); range.selectNodeContents(host);
+      return { font: getComputedStyle(host).fontSize, width: range.getBoundingClientRect().width,
+        focused: host === document.activeElement, pageScale: visualViewport.scale };
+    });
+    for (const height of [844, 398]) {
+      await viewport(page, { height }); await settled(page);
+      const draft = await native();
+      assert.equal(draft.font, '16px'); assert.equal(draft.focused, true);
+      assert.equal(draft.pageScale, 1); close(draft.width, 18 * zoom, .15, 'painted Hangul width');
+    }
+    await cdp.send('Input.insertText', { text: '한' });
+    await page.waitForFunction(() => window.textworld.inspect().pending === 0);
+    assert.equal(app.world.getCell(origin.x, origin.y)?.text, '한');
+  });
+
   await fixture('a very small keyboard viewport keeps the caret visible before easing from the nearest edge', async ({ page }) => {
     const before = await snapshot(page); await trace(page); await viewport(page, { height: 300 }); await settled(page);
     const frames = await finishTrace(page), after = await snapshot(page);

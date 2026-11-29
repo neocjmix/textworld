@@ -43,7 +43,7 @@ let cameraAnchor = null, cameraEpoch = null;
 let dotOrigin = { x: 0, y: 0 };
 let viewportOrigin = { x: 0, y: 0 };
 let keyboardVisible = false, restingHeight = 0, viewportDpr = 0, viewportFrame = null;
-let heldAnchorY = null, settleTimer = null, viewportMotion = false;
+let heldAnchorY = null, settleFrame = null, geometryChangedAt = 0, quietFrames = 0, viewportMotion = false;
 function cursorVerticalFraction() {
   const h = size.height;
   const target = heldAnchorY ?? (keyboardVisible ? Math.max(h / 2, h - Math.max(56, dimensions().height * 1.5)) : h * .43);
@@ -488,6 +488,17 @@ function positionViewport() {
   if (y !== viewportOrigin.y) app.style.setProperty('--app-top', `${y}px`);
   viewportOrigin = { x, y };
 }
+function settleViewport(time) {
+  // A stalled main thread can outlive a timer halfway through a resize. Wait
+  // for geometry to stay quiet across painted frames before releasing the anchor.
+  quietFrames = viewportFrame === null ? quietFrames + 1 : 0;
+  if (quietFrames < 3 || time - geometryChangedAt < 100) {
+    settleFrame = requestAnimationFrame(settleViewport);
+    return;
+  }
+  heldAnchorY = null; settleFrame = null;
+  center({ viewportChange: true, timeConstant: 90 });
+}
 function fitVisualViewport() {
   viewportFrame = null;
   positionViewport();
@@ -509,14 +520,14 @@ function fitVisualViewport() {
 
   // Keep one visible anchor through the intermediate keyboard heights, even
   // after blur. Once geometry is quiet, ease once to the final typing position.
-  clearTimeout(settleTimer);
   if (!widthChanged && !reducedMotion() && (focused || keyboardVisible || heldAnchorY !== null)) {
     heldAnchorY ??= size.height * cursorVerticalFraction();
-    settleTimer = setTimeout(() => {
-      heldAnchorY = null; settleTimer = null;
-      center({ viewportChange: true, timeConstant: 90 });
-    }, 100);
-  } else { heldAnchorY = null; settleTimer = null; }
+    geometryChangedAt = performance.now(); quietFrames = 0;
+    if (settleFrame === null) settleFrame = requestAnimationFrame(settleViewport);
+  } else {
+    if (settleFrame !== null) cancelAnimationFrame(settleFrame);
+    heldAnchorY = null; settleFrame = null;
+  }
   keyboardVisible = keyboard;
   size = { width, height };
   viewportDpr = dpr;
@@ -619,7 +630,10 @@ nativeInput = createNativeInput(input, {
     } finally { applyingNativeEdit = false; }
   },
   onPreedit(text, range) { preedit = text; preeditRange = range; updateNativeSurface(); },
-  onCompositionChange(value) { composing = value; if (value) stopPan(); },
+  onCompositionChange(value) {
+    composing = value;
+    if (value) { stopPan(); updateCursorSurface(); }
+  },
   onCommand(type) {
     if (type === 'insertLineBreak' || type === 'insertParagraph') write('\n');
     else erase(type === 'deleteContentBackward');
@@ -966,4 +980,4 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: settleTimer !== null || viewportFrame !== null, keyboardVisible, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: settleFrame !== null || viewportFrame !== null, keyboardVisible, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
