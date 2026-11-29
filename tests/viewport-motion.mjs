@@ -74,6 +74,7 @@ async function fixture(name, run, { mobile = true, reducedMotion = 'no-preferenc
   const { port } = await app.listen(0, '127.0.0.1');
   const context = await browser.newContext({ userAgent, viewport: mobile ? { width: 390, height: 844 } : { width: 1200, height: 900 }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion });
   await context.addInitScript(({ marker }) => {
+    sessionStorage.setItem('textworld-intro-seen', '1');
     window.viewportPaints = [];
     const fillText = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (...args) {

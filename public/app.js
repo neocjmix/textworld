@@ -492,6 +492,7 @@ function fitVisualViewport() {
     pageScale: Math.abs((v?.scale || 1) - 1) < .02, focused: document.activeElement === input,
     docked, margin: Math.max(56, dimensions().height * 1.5), reduced: reducedMotion() }, now);
   const resized = size.width !== width || size.height !== height;
+  if (size.width !== width && !$('intro').hidden) $('intro').style.height = `${geometry.resting}px`;
   if (resized && (document.activeElement === input || keyboardVisible)) sampleUntil = now + keyboardViewport.watchMs;
   // Safari can expose intermediate values without dispatching an event, or
   // dispatch only when the slide finishes. Poll only around focus and changes.

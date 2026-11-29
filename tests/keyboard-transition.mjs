@@ -147,6 +147,23 @@ async function checkDocumentScroll(page) {
   assert.ok(Math.abs(after.y - before.y) <= 1, 'a real document scroll must not move the same cell on screen');
   await page.evaluate(() => scrollTo(0, 0));
 }
+
+async function checkFirstVisitLogo(page) {
+  const mark = page.locator('#intro .intro-mark');
+  await mark.waitFor();
+  const before = await mark.boundingBox();
+  await page.touchscreen.tap(165, 180);
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, 'height', { value: 300, configurable: true });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await page.waitForFunction(() => document.querySelector('#field').getBoundingClientRect().height === 300);
+  const after = await mark.boundingBox();
+  assert.ok(after && Math.abs(before.y - after.y) < 1, 'the first-visit logo must not jump when the keyboard clips the map');
+  await page.locator('#intro').waitFor({ state: 'hidden' });
+  await page.reload();
+  await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
+}
 try {
   for (const engine of [webkit, chromium]) {
     const browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] } : {});
@@ -154,6 +171,7 @@ try {
       const page = await browser.newPage({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 } });
       await page.goto(`http://127.0.0.1:${port}/#x=64&y=32`);
       await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
+      await checkFirstVisitLogo(page);
       await checkLateKeyboard(page);
       await page.reload();
       await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);

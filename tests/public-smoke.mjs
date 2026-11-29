@@ -49,7 +49,8 @@ try {
   const [writer, reader] = pages;
   const health = await reader.evaluate(async () => (await fetch('/health', { cache: 'no-store' })).json());
   if (expected) assert.equal(health.revision, expected);
-  await writer.locator('#input').focus(); await writer.keyboard.insertText('공개시험');
+  await writer.locator('#intro').waitFor({ state: 'hidden' });
+  await writer.locator('#field').tap(); await writer.keyboard.insertText('공개시험');
   await writer.waitForFunction(() => window.textworld.inspect().pending === 0);
   await reader.waitForFunction(() => window.textworld.inspect().cells.some(c => c.x === 16 && c.y === 8 && c.text === '공'));
   await writer.keyboard.press('Enter'); await writer.keyboard.insertText('OK');
