@@ -67,3 +67,46 @@ test('one full-height outlier does not dismiss the keyboard, and a restored tool
   const closed = hold(550, 748, { focused: false });
   assert.equal(closed.visible, false); assert.equal(closed.anchor, 748 * .43);
 });
+
+test('the two recorded iPhone openings never steer or crop the map to a 166 ms low viewport', () => {
+  for (const reduced of [false, true]) {
+    const { keyboard, read } = fixture();
+    const sample = (time, height, focused = true) => read(time, height, { width: 402, layoutHeight: 714, focused, reduced });
+    sample(0, 714, false);
+    for (const [start, steps] of [[100, [95, 179, 345]], [2100, [84, 180, 346]]]) {
+      keyboard.touch(start);
+      for (let t = 0; t < 1100; t += 1000 / 60) {
+        const raw = t < steps[0] ? 714 : t >= steps[1] && t < steps[2] ? 178 : 406;
+        const view = sample(start + t, raw);
+        assert.ok(view.anchor >= 307.02 - .01 && view.anchor <= 350, `camera followed the transient reading at ${t} ms`);
+        assert.ok(view.controlsHeight >= 406 && view.height >= 406, `controls or map clipped at ${t} ms`);
+        if (start === 2100 && t > 140 && t < steps[1]) assert.equal(view.anchor, 350, 'use a previously measured dock promptly');
+        if (t > 800) { assert.equal(view.anchor, 350); assert.equal(view.height, 406); assert.ok(view.open); }
+      }
+      keyboard.blur();
+      for (let t = 1100; t < 1800; t += 16) sample(start + t, 714, false);
+      assert.equal(sample(start + 1800, 714, false).anchor, 714 * .43);
+    }
+  }
+});
+
+test('a real second contraction is accepted within a bounded time even with fractional noise', () => {
+  const { read, hold } = fixture();
+  assert.equal(hold(100, 480).anchor, 424);
+  for (let t = 0; t <= 420; t += 15) {
+    const raw = 240 + (t % 30 ? .4 : 0);
+    const view = read(500 + t, raw);
+    if (t <= 166) { assert.equal(view.height, 480); assert.equal(view.anchor, 424); }
+    if (t >= 350) {
+      assert.ok(Math.abs(view.height - 240) < 1 && Math.abs(view.anchor - 184) < 1);
+      assert.ok(view.open && !view.measuring);
+    }
+  }
+});
+
+test('a dock rectangle corroborates a real height change without a waiting period', () => {
+  const { read, hold } = fixture();
+  hold(100, 480);
+  const view = read(500, 240, { docked: true });
+  assert.equal(view.height, 240); assert.equal(view.anchor, 184);
+});

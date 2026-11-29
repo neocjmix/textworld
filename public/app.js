@@ -496,11 +496,14 @@ function fitVisualViewport() {
   const width = pageScale && Math.abs(visualWidth - layoutWidth) <= 1 ? layoutWidth : visualWidth;
   const rect = navigator.virtualKeyboard?.boundingRect;
   const top = viewportOrigin.y - scrollY;
-  const docked = rect?.height > 0 && rect.width >= width - 1 && rect.bottom >= top + visualHeight - 1;
-  const height = docked ? Math.max(1, Math.min(visualHeight, rect.top - top)) : visualHeight;
-  const geometry = keyboardViewport.sample({ width: layoutWidth, height, layoutHeight: document.documentElement.clientHeight,
+  const visualBottom = top + visualHeight;
+  const docked = rect?.height > 0 && rect.width >= width - 1
+    && rect.top <= visualBottom + 1 && rect.bottom >= visualBottom - 1;
+  const availableHeight = docked ? Math.max(1, Math.min(visualHeight, rect.top - top)) : visualHeight;
+  const geometry = keyboardViewport.sample({ width: layoutWidth, height: availableHeight, layoutHeight: document.documentElement.clientHeight,
     pageScale, focused: document.activeElement === input,
     docked, margin: Math.max(56, dimensions().height * 1.5), reduced: reducedMotion() }, now);
+  const { height } = geometry;
   const resized = size.width !== width || size.height !== height;
   if (size.width !== width && !$('intro').hidden) $('intro').style.height = `${geometry.resting}px`;
   if (resized && (document.activeElement === input || keyboardVisible)) sampleUntil = now + keyboardViewport.watchMs;

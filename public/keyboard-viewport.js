@@ -1,12 +1,14 @@
-// Sample once per painted frame. The visible clip can follow the raw OS
-// geometry; only a corroborated movement should change the camera destination.
+// Sample once per painted frame. The map, camera and controls share the
+// same keyboard geometry, including while WebKit reports conflicting sizes.
 const median = (a, b, c) => Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
 const watchMs = 650;
+const confirmStepMs = 240;
 
 export function createKeyboardViewport() {
   let layoutWidth = 0, resting = 0, previousRaw = 0, olderRaw = 0;
   let previousHeight = 0, changedAt = 0, sameFrames = 0;
   let visible = false, openedAt = 0, openHeight = null, measuredInset = 0;
+  let dockHeight = null, smallerSince = null;
   let openingUntil = 0, closedAt = -Infinity;
   return {
     watchMs,
@@ -17,17 +19,18 @@ export function createKeyboardViewport() {
       if (rotated) {
         resting = visible && pageScale ? Math.max(raw, layoutHeight) : raw;
         layoutWidth = width; openHeight = null; measuredInset = 0; openingUntil = 0;
+        dockHeight = null; smallerSince = null;
         olderRaw = previousRaw = raw; closedAt = -Infinity;
       }
-      const height = reduced ? raw : median(olderRaw, previousRaw, raw);
+      const reported = reduced || docked || !pageScale ? raw : median(olderRaw, previousRaw, raw);
       olderRaw = previousRaw; previousRaw = raw;
-      if (height !== previousHeight || rotated) {
-        previousHeight = height; changedAt = now; sameFrames = 0;
+      if (Math.abs(reported - previousHeight) > 1 || rotated) {
+        previousHeight = reported; changedAt = now; sameFrames = 0;
       } else sameFrames++;
       const steady = sameFrames >= 3 && now - changedAt >= 80;
       const sinceClose = now - closedAt;
-      if (pageScale && (height > resting || (!visible && !focused && sinceClose >= watchMs))) resting = height;
-      const loss = resting - height, wasVisible = visible;
+      if (pageScale && (reported > resting || (!visible && !focused && sinceClose >= watchMs))) resting = reported;
+      const loss = resting - reported, wasVisible = visible;
       const entry = Math.max(90, resting * .17);
       // On dismissal Safari can restore its toolbar. The remaining loss may
       // be larger than the noise floor, but small compared to this keyboard.
@@ -37,21 +40,36 @@ export function createKeyboardViewport() {
       if (!wasVisible && visible) { openedAt = now; openingUntil = 0; }
       if (wasVisible && !visible) { openHeight = null; closedAt = now; }
       if (!visible && Number.isFinite(closedAt) && steady && now - closedAt >= 200 && pageScale && openingUntil <= now) {
-        resting = height; closedAt = -Infinity;
+        resting = reported; closedAt = -Infinity;
       }
+
+      const knownHeight = resting - measuredInset;
+      let height = reported, pending = false;
+      if (visible && pageScale) {
+        // Safari can report a much shorter viewport for several paints
+        // after the first dock. Hold the bounds through that second step.
+        // Count elapsed time even as the candidate varies by fractional pixels.
+        const reference = dockHeight ?? (measuredInset ? knownHeight : reported);
+        if (!docked && reference - reported > Math.max(90, (resting - reference) * .30)) {
+          smallerSince ??= now;
+          pending = now - smallerSince < confirmStepMs;
+        }
+        if (pending) height = reference;
+        else { dockHeight = reported; smallerSince = null; }
+      } else { dockHeight = null; smallerSince = null; }
 
       const typingY = h => Math.max(h / 2, h - margin);
       const restY = resting * .43;
-      const knownHeight = resting - measuredInset;
       const lead = measuredInset ? Math.max(-13, Math.min(13, typingY(knownHeight) - restY)) : 0;
       let anchor = (focused || now - closedAt < watchMs) && pageScale ? restY : height * .43;
       let controlsHeight = height, measuring = false;
       if (visible) {
         // An intermediate shelf can stay still for several paints. Only
         // travel below the resting cell once the opening slide has landed.
-        const landed = openHeight !== null || now - openedAt >= 280 || height === knownHeight || typingY(height) <= restY;
+        const familiar = openHeight === null && measuredInset > 0 && Math.abs(reported - knownHeight) <= 1;
+        const landed = openHeight !== null || now - openedAt >= 280 || typingY(height) <= restY;
         const largeRise = openHeight !== null && height - openHeight > Math.max(60, (resting - openHeight) * .30);
-        const confirmed = reduced || (steady && landed && (!largeRise || now - changedAt >= 240));
+        const confirmed = !pending && (docked || reduced || familiar || (steady && landed && (!largeRise || now - changedAt >= confirmStepMs)));
         if (confirmed && focused && pageScale) { openHeight = height; measuredInset = Math.max(0, loss); }
         const base = openHeight === null ? restY + lead : typingY(openHeight);
         if (!pageScale || reduced) anchor = typingY(height);
@@ -63,12 +81,15 @@ export function createKeyboardViewport() {
         } else {
           anchor = Math.min(base, typingY(height));
         }
-        measuring = pageScale && focused && !confirmed;
+        measuring = pending || (pageScale && focused && !confirmed);
       } else if (focused && openingUntil > now && measuredInset && pageScale && !reduced) {
         anchor = restY + lead;
         controlsHeight = Math.min(height, Math.max(knownHeight, resting - 88));
       }
-      return { anchor, controlsHeight, visible, resting, measuring, open: visible && openHeight !== null };
+      // Composition can wake just one frame without a resize event. A new
+      // raw reading still needs a second sample to reach the median.
+      return { height: pageScale && (focused || wasVisible) ? height : raw,
+        anchor, controlsHeight, visible, resting, measuring: measuring || reported !== raw, open: visible && openHeight !== null };
     },
   };
 }

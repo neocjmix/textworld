@@ -225,6 +225,12 @@ try {
     close((await snapshot(page)).cursorY, 342);
     await viewport(page, { height: 398 }); await settled(page);
     close((await snapshot(page)).cursorY, 342);
+    // A rectangle starting at 398 does not corroborate a reported bottom of 178.
+    await trace(page); await viewport(page, { height: 178 }); await delay(page, 150);
+    await viewport(page, { height: 398 }); await settled(page);
+    const frames = await finishTrace(page);
+    assert.ok(frames.length > 2 && frames.every(frame => frame.fieldHeight === 398));
+    for (const frame of frames) close(frame.cursorY, 342);
   });
 
   await fixture('an abrupt small viewport brings the addressed cell back continuously', async ({ page }) => {

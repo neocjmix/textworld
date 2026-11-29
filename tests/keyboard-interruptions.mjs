@@ -12,6 +12,73 @@ const app = origin ? null : createTextworld({ storagePath: ':memory:', now: () =
 const url = origin || 'http://127.0.0.1:' + (await app.listen(0, '127.0.0.1')).port;
 const failures = [];
 
+// Geometry and intervals from the two openings of a 402 × 714 iPhone.
+// Inject only browser readings. The actual tap, map, caret and GPS use the app.
+async function replayPhoneOpenings(page, engine) {
+  await page.setViewportSize({ width: 402, height: 714 });
+  await page.goto(url + '/#x=16&y=8');
+  await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
+  for (const [name, steps] of [
+    ['first', [[95, 406], [179, 178], [345, 406]]],
+    ['reopen', [[84, 406], [180, 178], [346, 406]]],
+    ['persistent', [[84, 406], [180, 178]]],
+  ]) {
+    await page.evaluate(steps => {
+      const host = document.querySelector('#input'), field = document.querySelector('#field');
+      const caret = document.querySelector('#cursor'), gps = document.querySelector('#gps');
+      window.phoneTrace = new Promise((resolve, reject) => host.addEventListener('focus', () => {
+        const start = performance.now(), first = window.textworld.inspect(), row = 26 * first.zoom;
+        for (const [after, height] of steps) setTimeout(() => {
+          Object.defineProperty(visualViewport, 'height', { configurable: true, value: height });
+          visualViewport.dispatchEvent(new Event('resize'));
+        }, after);
+        const frames = [];
+        function sample() {
+          const time = performance.now() - start, state = window.textworld.inspect();
+          const c = caret.getBoundingClientRect(), f = field.getBoundingClientRect();
+          frames.push({ time, raw: visualViewport.height, height: f.height, caret: c.top + c.height / 2,
+            cell: f.top + (first.cursor.y + .5 - state.camera.y) * row, gps: gps.getBoundingClientRect().bottom });
+          if (time < steps.at(-1)[0] + 100 || state.cameraActive || state.viewportSettling || state.cursorActive) {
+            if (time < 6000) { requestAnimationFrame(sample); return; }
+            reject(Error('Phone replay did not settle')); return;
+          }
+          const end = frames.at(-1), round = Math.round;
+          function detour(key) {
+            const travel = frames.slice(1).reduce((n, f, i) => n + Math.abs(f[key] - frames[i][key]), 0);
+            return round((travel - Math.abs(end[key] - frames[0][key])) / 2);
+          }
+          resolve({ caretReverse: detour('caret'), cellReverse: detour('cell'), gpsReverse: detour('gps'),
+            lowFrames: frames.filter(f => f.raw === 178).length, minField: Math.min(...frames.map(f => f.height)),
+            compactAt: round(frames.find(f => f.height === 178)?.time ?? -1),
+            endCaret: round(end.caret), endCell: round(end.cell), endField: end.height,
+            focused: document.activeElement === host, sameCell: first.cursor.x === state.cursor.x && first.cursor.y === state.cursor.y });
+        }
+        sample();
+      }, { once: true }));
+    }, steps);
+    await page.touchscreen.tap(165, 180);
+    await page.waitForFunction(() => document.activeElement.id === 'input');
+    const result = await page.evaluate(() => window.phoneTrace);
+    console.log(engine, 'phone', name, JSON.stringify(result));
+    const finalHeight = steps.at(-1)[1];
+    const accepted = finalHeight === 178 ? result.compactAt - steps[1][0] <= 450 && result.compactAt >= steps[1][0]
+      : result.caretReverse <= 2 && result.cellReverse <= 2 && result.gpsReverse <= 2;
+    if (!accepted || !result.focused || !result.sameCell || result.lowFrames < 2 || result.minField !== finalHeight
+        || result.endField !== finalHeight || result.endCell !== finalHeight - 56 || result.endCaret !== finalHeight - 56) {
+      failures.push({ engine, name, ...result });
+    }
+    await page.evaluate(() => {
+      document.querySelector('#input').blur();
+      Object.defineProperty(visualViewport, 'height', { configurable: true, value: 714 });
+      visualViewport.dispatchEvent(new Event('resize'));
+    });
+    await page.waitForFunction(() => {
+      const state = window.textworld.inspect(), bounds = document.querySelector('#cursor').getBoundingClientRect();
+      return !state.viewportSettling && !state.cameraActive && Math.abs(bounds.top + bounds.height / 2 - 307.02) < 1;
+    });
+  }
+}
+
 async function checkTraceExport(page) {
   const button = page.getByRole('button', { name: '키보드 움직임 기록 복사' });
   assert.equal(await button.count(), 0, 'normal map has no recorder button');
@@ -147,6 +214,7 @@ try {
       }
       if (results.bufferWrites) failures.push({ engine: engine.name(), bufferWrites: results.bufferWrites });
       if (!process.env.VIEWPORT_BUILD || release?.urls['/keyboard-trace.js']) await checkTraceExport(page);
+      await replayPhoneOpenings(page, engine.name());
     } finally { await browser.close(); }
   }
   assert.deepEqual(failures, [], 'The map and caret must follow the real movement without an excursion');
