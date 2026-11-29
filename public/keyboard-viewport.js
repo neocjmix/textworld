@@ -62,14 +62,13 @@ export function createKeyboardViewport() {
       const restY = resting * .43;
       const lead = measuredInset ? Math.max(-13, Math.min(13, typingY(knownHeight) - restY)) : 0;
       let anchor = (focused || now - closedAt < watchMs) && pageScale ? restY : height * .43;
-      let controlsHeight = height, measuring = false;
+      let controlsHeight = height, measuring = false, inputReady = false;
       if (visible) {
         // An intermediate shelf can stay still for several paints. Only
         // travel below the resting cell once the opening slide has landed.
-        const familiar = openHeight === null && measuredInset > 0 && Math.abs(reported - knownHeight) <= 1;
         const landed = openHeight !== null || now - openedAt >= 280 || typingY(height) <= restY;
         const largeRise = openHeight !== null && height - openHeight > Math.max(60, (resting - openHeight) * .30);
-        const confirmed = !pending && (docked || reduced || familiar || (steady && landed && (!largeRise || now - changedAt >= confirmStepMs)));
+        const confirmed = !pending && (docked || reduced || (steady && landed && (!largeRise || now - changedAt >= confirmStepMs)));
         if (confirmed && focused && pageScale) { openHeight = height; measuredInset = Math.max(0, loss); }
         const base = openHeight === null ? restY + lead : typingY(openHeight);
         if (!pageScale || reduced) anchor = typingY(height);
@@ -81,7 +80,11 @@ export function createKeyboardViewport() {
         } else {
           anchor = Math.min(base, typingY(height));
         }
-        measuring = pending || (pageScale && focused && !confirmed);
+        // Moving a focused DOM caret outside the physical viewport can make
+        // Safari scroll the document. Active composition uses its own surface
+        // immediately; release the invisible touch host only after a stable dock.
+        inputReady = openHeight !== null && !pending && (docked || (steady && now - changedAt >= confirmStepMs));
+        measuring = pending || (pageScale && focused && !inputReady);
       } else if (focused && openingUntil > now && measuredInset && pageScale && !reduced) {
         anchor = restY + lead;
         controlsHeight = Math.min(height, Math.max(knownHeight, resting - 88));
@@ -89,7 +92,7 @@ export function createKeyboardViewport() {
       // Composition can wake just one frame without a resize event. A new
       // raw reading still needs a second sample to reach the median.
       return { height: pageScale && (focused || wasVisible) ? height : raw,
-        anchor, controlsHeight, visible, resting, measuring: measuring || reported !== raw, open: visible && openHeight !== null };
+        anchor, controlsHeight, visible, resting, measuring: measuring || reported !== raw, inputReady };
     },
   };
 }

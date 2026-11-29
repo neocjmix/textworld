@@ -35,8 +35,8 @@ async function replayPhoneOpenings(page, engine) {
         const frames = [];
         function sample() {
           const time = performance.now() - start, state = window.textworld.inspect();
-          const c = caret.getBoundingClientRect(), f = field.getBoundingClientRect();
-          frames.push({ time, raw: visualViewport.height, height: f.height, caret: c.top + c.height / 2,
+          const c = caret.getBoundingClientRect(), f = field.getBoundingClientRect(), h = host.getBoundingClientRect();
+          frames.push({ time, raw: visualViewport.height, height: f.height, caret: c.top + c.height / 2, hostBottom: h.bottom,
             cell: f.top + (first.cursor.y + .5 - state.camera.y) * row, gps: gps.getBoundingClientRect().bottom });
           if (time < steps.at(-1)[0] + 100 || state.cameraActive || state.viewportSettling || state.cursorActive) {
             if (time < 6000) { requestAnimationFrame(sample); return; }
@@ -49,6 +49,8 @@ async function replayPhoneOpenings(page, engine) {
           }
           resolve({ caretReverse: detour('caret'), cellReverse: detour('cell'), gpsReverse: detour('gps'),
             lowFrames: frames.filter(f => f.raw === 178).length, minField: Math.min(...frames.map(f => f.height)),
+            hostOverflow: round(Math.max(0, ...frames.map(f => f.hostBottom - f.raw))),
+            hostOnCell: Math.abs(host.getBoundingClientRect().top + host.offsetHeight / 2 - end.caret) <= 1,
             compactAt: round(frames.find(f => f.height === 178)?.time ?? -1),
             endCaret: round(end.caret), endCell: round(end.cell), endField: end.height,
             focused: document.activeElement === host, sameCell: first.cursor.x === state.cursor.x && first.cursor.y === state.cursor.y });
@@ -61,9 +63,11 @@ async function replayPhoneOpenings(page, engine) {
     const result = await page.evaluate(() => window.phoneTrace);
     console.log(engine, 'phone', name, JSON.stringify(result));
     const finalHeight = steps.at(-1)[1];
-    const accepted = finalHeight === 178 ? result.compactAt - steps[1][0] <= 450 && result.compactAt >= steps[1][0]
+    const accepted = finalHeight === 178 ? result.caretReverse <= 14 && result.cellReverse <= 14
+        && result.compactAt - steps[1][0] <= 450 && result.compactAt >= steps[1][0]
       : result.caretReverse <= 2 && result.cellReverse <= 2 && result.gpsReverse <= 2;
-    if (!accepted || !result.focused || !result.sameCell || result.lowFrames < 2 || result.minField !== finalHeight
+    if (!accepted || !result.focused || !result.sameCell || result.hostOverflow || !result.hostOnCell
+        || result.lowFrames < 2 || result.minField !== finalHeight
         || result.endField !== finalHeight || result.endCell !== finalHeight - 56 || result.endCaret !== finalHeight - 56) {
       failures.push({ engine, name, ...result });
     }

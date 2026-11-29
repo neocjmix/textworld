@@ -54,7 +54,7 @@ test('a settled dock tracks fractional height changes without revisiting the rea
   assert.equal(hold(100, 530).anchor, 474);
   for (const [t, h] of [[500, 529.5], [516, 529.5], [532, 529], [548, 529], [564, 529.5]]) {
     const view = read(t, h);
-    assert.ok(view.open && view.anchor >= 473 && view.anchor <= 474);
+    assert.ok(view.inputReady && view.anchor >= 473 && view.anchor <= 474);
   }
 });
 
@@ -80,8 +80,8 @@ test('the two recorded iPhone openings never steer or crop the map to a 166 ms l
         const view = sample(start + t, raw);
         assert.ok(view.anchor >= 307.02 - .01 && view.anchor <= 350, `camera followed the transient reading at ${t} ms`);
         assert.ok(view.controlsHeight >= 406 && view.height >= 406, `controls or map clipped at ${t} ms`);
-        if (start === 2100 && t > 140 && t < steps[1]) assert.equal(view.anchor, 350, 'use a previously measured dock promptly');
-        if (t > 800) { assert.equal(view.anchor, 350); assert.equal(view.height, 406); assert.ok(view.open); }
+        if (raw === 178) assert.equal(view.inputReady, false, 'keep the invisible focus host safely above this reading');
+        if (t > 800) { assert.equal(view.anchor, 350); assert.equal(view.height, 406); assert.ok(view.inputReady); }
       }
       keyboard.blur();
       for (let t = 1100; t < 1800; t += 16) sample(start + t, 714, false);
@@ -99,7 +99,7 @@ test('a real second contraction is accepted within a bounded time even with frac
     if (t <= 166) { assert.equal(view.height, 480); assert.equal(view.anchor, 424); }
     if (t >= 350) {
       assert.ok(Math.abs(view.height - 240) < 1 && Math.abs(view.anchor - 184) < 1);
-      assert.ok(view.open && !view.measuring);
+      assert.ok(view.inputReady && !view.measuring);
     }
   }
 });

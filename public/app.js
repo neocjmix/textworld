@@ -45,7 +45,7 @@ let dotOrigin = { x: 0, y: 0 };
 let viewportOrigin = { x: 0, y: 0 };
 const viewportPan = { x: 0, y: 0 };
 const keyboardViewport = createKeyboardViewport();
-let keyboardVisible = false, keyboardLanded = false, viewportDpr = 0, viewportFrame = null, sampleUntil = 0;
+let keyboardVisible = false, keyboardInputReady = false, viewportDpr = 0, viewportFrame = null, sampleUntil = 0;
 let viewportAnchorY = 0, controlsHeight = 0, viewportMotion = false;
 function cursorVerticalFraction() { return viewportAnchorY / size.height; }
 const cursorInput = new CursorInput(cursor);
@@ -206,7 +206,7 @@ function updateCursorSurface() {
   const d = dimensions();
   const x = (cameraAnchor.x + .5 - camera.x) * d.width;
   const y = (cameraAnchor.y + .5 - camera.y) * d.height;
-  if (keyboardLanded && input.hasAttribute('data-touch-focus') && y >= d.height && y <= size.height - d.height) {
+  if (keyboardInputReady && input.hasAttribute('data-touch-focus') && y >= d.height && y <= size.height - d.height) {
     delete input.dataset.touchFocus;
   }
   app.style.setProperty('--cursor-x', `${x}px`);
@@ -515,10 +515,10 @@ function fitVisualViewport() {
     app.style.setProperty('--controls-height', `${controlsHeight}px`);
   }
   const modeChanged = keyboardVisible !== geometry.visible;
-  const landed = !keyboardLanded && geometry.open;
-  keyboardLanded = geometry.open;
+  const readyToPlaceInput = !keyboardInputReady && geometry.inputReady;
+  keyboardInputReady = geometry.inputReady;
   if (!resized && !modeChanged && geometry.anchor === viewportAnchorY && viewportDpr === dpr) {
-    if (landed) updateCursorSurface();
+    if (readyToPlaceInput) updateCursorSurface();
     return;
   }
   viewportAnchorY = geometry.anchor; keyboardVisible = geometry.visible;

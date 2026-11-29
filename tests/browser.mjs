@@ -272,7 +272,9 @@ try {
     visualViewport.dispatchEvent(new Event('resize'));
     visualViewport.dispatchEvent(new Event('scroll'));
   });
-  await mobile.waitForTimeout(100); await fullscreen(mobile); await centered(mobile);
+  await mobile.waitForFunction(() => document.querySelector('#field').clientHeight === visualViewport.height,
+    null, { timeout: 1500 });
+  await fullscreen(mobile); await centered(mobile);
   assert.deepEqual((await state(mobile)).cursor, beforeResize);
   check('visual viewport offset and keyboard occlusion preserve centered input geometry');
 
