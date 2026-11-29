@@ -8,6 +8,7 @@ import { createNativeInput } from './native-input.js';
 import { projectLocalCells } from './local-world.js';
 import { createNativeSurface } from './native-surface.js';
 import { createCameraMotion } from './camera-motion.js';
+import { createKeyboardViewport } from './keyboard-viewport.js';
 import { decodeWire, WIRE_VERSION } from '/shared/wire.js';
 import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
@@ -42,14 +43,10 @@ let cursor = { x: 0, y: 0 }, camera = { x: 0, y: 0 };
 let cameraAnchor = null, cameraEpoch = null;
 let dotOrigin = { x: 0, y: 0 };
 let viewportOrigin = { x: 0, y: 0 };
-let keyboardVisible = false, restingHeight = 0, viewportDpr = 0, viewportFrame = null;
-let heldAnchorY = null, settleFrame = null, geometryChangedAt = 0, quietFrames = 0, viewportMotion = false;
-function cursorVerticalFraction() {
-  const h = size.height;
-  const target = heldAnchorY ?? (keyboardVisible ? Math.max(h / 2, h - Math.max(56, dimensions().height * 1.5)) : h * .43);
-  const margin = Math.min(dimensions().height / 2, h / 2);
-  return Math.max(margin, Math.min(h - margin, target)) / h;
-}
+const keyboardViewport = createKeyboardViewport();
+let keyboardVisible = false, viewportDpr = 0, viewportFrame = null, sampleUntil = 0;
+let viewportAnchorY = 0, controlsHeight = 0, viewportMotion = false;
+function cursorVerticalFraction() { return viewportAnchorY / size.height; }
 const cursorInput = new CursorInput(cursor);
 const writing = cursorInput.writing, nativeProjection = cursorInput.native;
 let nativeContext = 0;
@@ -184,7 +181,7 @@ const shortest = (distance, extent) => wrap(distance + extent / 2, extent) - ext
 function center({ immediate = false, residual = false, direct = false, timeConstant = 80, viewportChange = false } = {}) {
   if (!world) return;
   const v = visible(), d = dimensions();
-  viewportMotion = viewportChange;
+  viewportMotion = viewportChange || (viewportMotion && cameraMotion.active);
   if (!cameraAnchor || cameraEpoch !== world.epoch) {
     cameraAnchor = { ...cursor }; cameraEpoch = world.epoch; immediate = true; cursorPositionReady = false;
   } else {
@@ -197,15 +194,8 @@ function center({ immediate = false, residual = false, direct = false, timeConst
   // Large teleports must not leave the actual writing position off-screen.
   const px = (cameraAnchor.x + .5 - camera.x) * d.width;
   const py = (cameraAnchor.y + .5 - camera.y) * d.height;
-  if (viewportChange && !immediate) {
-    // When a keyboard covers the old cursor, move only as far as necessary to
-    // keep that cell visible. The remaining trip to the centre stays animated.
-    const clamp = (value, span, margin) => Math.max(margin, Math.min(span - margin, value));
-    const shiftX = px - clamp(px, size.width, d.width / 2);
-    const shiftY = py - clamp(py, size.height, d.height / 2);
-    if (shiftX || shiftY) cameraMotion.jump({ x: camera.x + shiftX / d.width, y: camera.y + shiftY / d.height });
-  } else if (px < d.width || px > size.width - d.width || py < d.height || py > size.height - d.height) immediate = true;
-  cameraMotion.setTarget(target, { immediate, scale: { x: d.width, y: d.height }, timeConstant });
+  if (!viewportMotion && (px < d.width || px > size.width - d.width || py < d.height || py > size.height - d.height)) immediate = true;
+  cameraMotion.setTarget(target, { immediate, scale: { x: d.width, y: d.height }, timeConstant, continuous: viewportMotion });
   if (cameraMotion.active && frame) { cancelAnimationFrame(frame); frame = null; }
   updateCursorSurface();
 
@@ -298,6 +288,7 @@ function setZoom(value) {
   app.style.setProperty('--cell-height', `${d.height}px`);
   app.style.setProperty('--map-font-size', `${18 * zoom}px`);
   panRemainder = { x: 0, y: 0 };
+  if (keyboardVisible) queueViewport();
   center({ immediate: true });
   reportView();
 }
@@ -479,67 +470,47 @@ function draw(cameraFrame = false) {
   browserMeasurements.draw(drawStarted,Math.ceil(v.cols)*Math.ceil(v.rows),drawnGlyphs,damage.fraction);
   // Native composition and the actual cursor share the camera's transform.
 }
-// WebKit can pan and resize its visual viewport in separate events. Anchoring
-// the shell is a compositor change. It never moves the camera in world space.
+// This shell is positioned in the document. pageTop already includes any
+// document scroll performed by WebKit to reveal the focused editing host.
 function positionViewport() {
   const v = window.visualViewport;
-  const x = Math.max(0, v?.offsetLeft || 0), y = Math.max(0, v?.offsetTop || 0);
+  const x = v?.pageLeft ?? scrollX, y = v?.pageTop ?? scrollY;
   if (x !== viewportOrigin.x) app.style.setProperty('--app-left', `${x}px`);
   if (y !== viewportOrigin.y) app.style.setProperty('--app-top', `${y}px`);
   viewportOrigin = { x, y };
 }
-function settleViewport(time) {
-  // A stalled main thread can outlive a timer halfway through a resize. Wait
-  // for geometry to stay quiet across painted frames before releasing the anchor.
-  quietFrames = viewportFrame === null ? quietFrames + 1 : 0;
-  if (quietFrames < 3 || time - geometryChangedAt < 100) {
-    settleFrame = requestAnimationFrame(settleViewport);
-    return;
-  }
-  heldAnchorY = null; settleFrame = null;
-  center({ viewportChange: true, timeConstant: 90 });
-}
 function fitVisualViewport() {
   viewportFrame = null;
   positionViewport();
-  const v = window.visualViewport, dpr = window.devicePixelRatio || 1;
-  const width = v?.width || innerWidth, height = v?.height || innerHeight;
-  const focused = document.activeElement === input;
-  const widthChanged = size.width !== width;
-  const resized = widthChanged || size.height !== height;
-  const atPageScale = Math.abs((v?.scale || 1) - 1) < .02;
-  const layoutHeight = atPageScale ? document.documentElement.clientHeight : height;
-  if (widthChanged || (!focused && !keyboardVisible && heldAnchorY === null)) restingHeight = Math.max(height, layoutHeight);
-  else if (atPageScale) restingHeight = Math.max(restingHeight, height, layoutHeight);
-  const loss = restingHeight - height;
-  const threshold = keyboardVisible ? Math.max(60, restingHeight * .09) : Math.max(90, restingHeight * .17);
-  const occluded = (navigator.virtualKeyboard?.boundingRect?.height || 0) > 0 || loss > threshold;
-  const keyboard = (focused || keyboardVisible) && (atPageScale ? occluded : keyboardVisible);
-  const modeChanged = keyboard !== keyboardVisible;
-  if (!resized && !modeChanged && viewportDpr === dpr) return;
-
-  // Keep one visible anchor through the intermediate keyboard heights, even
-  // after blur. Once geometry is quiet, ease once to the final typing position.
-  if (!widthChanged && !reducedMotion() && (focused || keyboardVisible || heldAnchorY !== null)) {
-    heldAnchorY ??= size.height * cursorVerticalFraction();
-    geometryChangedAt = performance.now(); quietFrames = 0;
-    if (settleFrame === null) settleFrame = requestAnimationFrame(settleViewport);
-  } else {
-    if (settleFrame !== null) cancelAnimationFrame(settleFrame);
-    heldAnchorY = null; settleFrame = null;
+  const now = performance.now(), v = window.visualViewport, dpr = window.devicePixelRatio || 1;
+  const width = v?.width || innerWidth, visualHeight = v?.height || innerHeight;
+  const rect = navigator.virtualKeyboard?.boundingRect;
+  const top = viewportOrigin.y - scrollY;
+  const docked = rect?.height > 0 && rect.width >= width - 1 && rect.bottom >= top + visualHeight - 1;
+  const height = docked ? Math.max(1, Math.min(visualHeight, rect.top - top)) : visualHeight;
+  const geometry = keyboardViewport.sample({ width, height, layoutHeight: document.documentElement.clientHeight,
+    pageScale: Math.abs((v?.scale || 1) - 1) < .02, focused: document.activeElement === input,
+    docked, margin: Math.max(56, dimensions().height * 1.5), reduced: reducedMotion() }, now);
+  const resized = size.width !== width || size.height !== height;
+  if (resized && (document.activeElement === input || keyboardVisible)) sampleUntil = now + keyboardViewport.watchMs;
+  // Safari can expose intermediate values without dispatching an event, or
+  // dispatch only when the slide finishes. Poll only around focus and changes.
+  if (now < sampleUntil && !document.hidden) viewportFrame = requestAnimationFrame(fitVisualViewport);
+  if (geometry.controlsHeight !== controlsHeight) {
+    controlsHeight = geometry.controlsHeight;
+    app.style.setProperty('--controls-height', `${controlsHeight}px`);
   }
-  keyboardVisible = keyboard;
-  size = { width, height };
-  viewportDpr = dpr;
+  const modeChanged = keyboardVisible !== geometry.visible;
+  if (!resized && !modeChanged && geometry.anchor === viewportAnchorY && viewportDpr === dpr) return;
+  viewportAnchorY = geometry.anchor; keyboardVisible = geometry.visible;
+  size = { width, height }; viewportDpr = dpr;
   if (resized) {
     app.style.setProperty('--app-width', `${width}px`);
     app.style.setProperty('--app-height', `${height}px`);
     motion.cancel();
   }
-  // object-fit: cover with a top-left origin crops a tall bitmap at its
-  // native pixel scale. The keyboard does not clear or stretch the canvas.
   const pixelWidth = Math.round(width * dpr);
-  const pixelHeight = Math.max(1, Math.round(Math.max(height, restingHeight) * dpr));
+  const pixelHeight = Math.max(1, Math.round(Math.max(height, geometry.resting) * dpr));
   if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
     if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
@@ -547,22 +518,36 @@ function fitVisualViewport() {
   }
   paintDamage.invalidate();
   center({ viewportChange: true, timeConstant: 90 });
-  if (!world || cameraMotion.active) draw(true);
-  reportView();
+  if (!world || (resized && cameraMotion.active)) draw(true);
+  if (resized || modeChanged) reportView();
 }
 function queueViewport() {
   positionViewport();
+  if (document.activeElement === input || keyboardVisible) sampleUntil = performance.now() + keyboardViewport.watchMs;
   if (viewportFrame === null) viewportFrame = requestAnimationFrame(fitVisualViewport);
 }
-for (const event of ['focus', 'blur']) input.addEventListener(event, queueViewport);
+input.addEventListener('focus', () => { keyboardViewport.focus(); queueViewport(); });
+input.addEventListener('blur', () => {
+  keyboardViewport.blur(performance.now());
+  delete input.dataset.touchFocus;
+  queueViewport();
+});
 navigator.virtualKeyboard?.addEventListener('geometrychange', queueViewport);
 window.addEventListener('resize', queueViewport);
+window.addEventListener('scroll', queueViewport);
 window.visualViewport?.addEventListener('resize', queueViewport);
 window.visualViewport?.addEventListener('scroll', queueViewport);
 fitVisualViewport();
 
-function focusInput() {
-  if (connected) input.focus({ preventScroll: true });
+function focusInput(touch = false) {
+  if (!connected) return;
+  if (touch) {
+    // Set before focus: Safari chooses a scroll destination during focus().
+    input.dataset.touchFocus = '';
+    keyboardViewport.touch(performance.now());
+  }
+  input.focus({ preventScroll: true });
+  if (touch) queueViewport();
 }
 function resetNativeProjection() {
   cursorInput.cursor = { ...cursor };
@@ -700,7 +685,7 @@ function endPointer(event, cancelled = false) {
   if (cancelled || pinch) motion.cancel();
   else if (drag?.id === event.pointerId && drag.moved) motion.end();
   pointers.delete(event.pointerId);
-  if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) focusInput();
+  if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
   if (pointers.size === 1) {
     const [key, p] = [...pointers.entries()][0];
     drag = { id: key, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: true };
@@ -980,4 +965,4 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: settleFrame !== null || viewportFrame !== null, keyboardVisible, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };

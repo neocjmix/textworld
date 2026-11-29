@@ -20,7 +20,7 @@ export function createCameraMotion({
 } = {}) {
   if (typeof onUpdate !== 'function') throw new TypeError('Camera onUpdate callback is required.');
   let position = point(initial), target = { ...position };
-  let scale = { x: 1, y: 1 }, timeConstant = 80;
+  let scale = { x: 1, y: 1 }, timeConstant = 80, continuous = false;
   let frame = null, lastTime = 0;
   const tolerance = .1, suspendAfter = 250;
 
@@ -42,8 +42,10 @@ export function createCameraMotion({
     // input event in its frame and must not reverse camera motion.
     const time = now(), elapsed = time - lastTime;
     lastTime = time;
-    if (reducedMotion() || !Number.isFinite(elapsed) || elapsed < 0 || elapsed > suspendAfter) { finish(); return; }
-    const fraction = -Math.expm1(-elapsed / timeConstant);
+    if (reducedMotion() || !Number.isFinite(elapsed) || elapsed < 0 || (!continuous && elapsed > suspendAfter)) { finish(); return; }
+    // UIKit may pause page frames while animating the keyboard. Resume from
+    // the last painted position, including after such a pause.
+    const fraction = -Math.expm1(-(continuous ? Math.min(elapsed, 20) : elapsed) / timeConstant);
     position.x += (target.x - position.x) * fraction;
     position.y += (target.y - position.y) * fraction;
     if (distance() <= tolerance) { finish(); return; }
@@ -68,7 +70,7 @@ export function createCameraMotion({
       if (!Number.isFinite(options.timeConstant) || options.timeConstant <= 0) throw new RangeError('Camera time constant must be positive.');
       nextTimeConstant = options.timeConstant;
     }
-    target = next; scale = nextScale; timeConstant = nextTimeConstant;
+    target = next; scale = nextScale; timeConstant = nextTimeConstant; continuous = !!options.continuous;
     if (options.immediate || reducedMotion() || distance() <= tolerance) { finish(); return; }
     // Retargeting a running camera changes its destination, not its frame clock.
     // Continuous wheel/viewport streams therefore cannot postpone motion.

@@ -122,6 +122,16 @@ test('suspension and stale RAF timestamps cannot restart or reverse a camera tai
   assert.equal(h.motion.active, false); assert.equal(h.queued, 0);
 });
 
+test('keyboard motion resumes from the last painted position after UIKit stalls page frames', () => {
+  const h = harness();
+  h.motion.setTarget({ x: 0, y: 120 }, { continuous: true, timeConstant: 90 });
+  h.frame(16);
+  const before = h.motion.position.y;
+  h.frame(340);
+  assert.ok(h.motion.position.y > before && h.motion.position.y - before < 24);
+  h.finish(); assert.equal(h.motion.position.y, 120);
+});
+
 test('invalid coordinates or parameters cannot poison a running camera, and exposed positions are copies', () => {
   const h = harness(); h.motion.setTarget({ x: 2, y: 4 });
   assert.throws(() => h.motion.setTarget({ x: NaN, y: 1 }), TypeError);

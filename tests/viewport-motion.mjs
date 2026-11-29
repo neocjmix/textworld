@@ -42,6 +42,8 @@ async function finishTrace(page) {
 }
 async function viewport(page, changes) {
   await page.evaluate(changes => {
+    if ('offsetTop' in changes) changes.pageTop = scrollY + changes.offsetTop;
+    if ('offsetLeft' in changes) changes.pageLeft = scrollX + changes.offsetLeft;
     for (const [name, value] of Object.entries(changes)) Object.defineProperty(visualViewport, name, { configurable: true, value });
     visualViewport.dispatchEvent(new Event('resize'));
     visualViewport.dispatchEvent(new Event('scroll'));
@@ -110,7 +112,8 @@ async function fixture(name, run, { mobile = true, reducedMotion = 'no-preferenc
     await page.goto(`http://127.0.0.1:${port}/#x=${origin.x}&y=${origin.y}`);
     await page.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().fontReady);
     await settled(page);
-    await page.locator('#input').focus();
+    if (mobile) await page.touchscreen.tap(160, 170);
+    else await page.locator('#input').focus();
     await run({ page, context, app });
     await settled(page);
     const paints = await page.evaluate(() => window.viewportPaints);
@@ -186,7 +189,21 @@ try {
     assert.equal(app.world.getCell(origin.x, origin.y)?.text, '한');
   });
 
-  await fixture('a very small keyboard viewport keeps the caret visible before easing from the nearest edge', async ({ page }) => {
+  await fixture('a docked overlay is counted once and a floating keyboard leaves the map in place', async ({ page }) => {
+    const keyboard = rect => page.evaluate(rect => {
+      Object.defineProperty(navigator.virtualKeyboard, 'boundingRect', { configurable: true, value: new DOMRect(...rect) });
+      navigator.virtualKeyboard.dispatchEvent(new Event('geometrychange'));
+    }, rect);
+    const before = await snapshot(page);
+    await keyboard([195, 210, 175, 190]); await settled(page);
+    close((await snapshot(page)).cursorY, before.cursorY);
+    await keyboard([0, 398, 390, 446]); await settled(page);
+    close((await snapshot(page)).cursorY, 342);
+    await viewport(page, { height: 398 }); await settled(page);
+    close((await snapshot(page)).cursorY, 342);
+  });
+
+  await fixture('an abrupt small viewport brings the addressed cell back continuously', async ({ page }) => {
     const before = await snapshot(page); await trace(page); await viewport(page, { height: 300 }); await settled(page);
     const frames = await finishTrace(page), after = await snapshot(page);
     // The visible field clips the full-size bitmap at its native scale.
@@ -194,12 +211,15 @@ try {
     assert.ok(smaller.length > 2);
     const paints = await page.evaluate(bitmapHeight => window.viewportPaints.filter(paint => paint.fieldHeight === 300 && paint.bitmapHeight === bitmapHeight), before.bitmapHeight);
     assert.ok(paints.length > 2);
-    for (const paint of paints) assert.ok(paint.cursorY >= 12.5 && paint.cursorY <= 287.5, 'every newly painted small viewport keeps the addressed cursor visible');
+    // The OS may have covered the old cell before publishing any geometry.
+    // The first map paint must continue at the last position the reader saw.
+    close(paints[0].cursorY, before.cursorY, 26, 'first paint after late occlusion');
     for (const frame of smaller) {
-      assert.ok(frame.cursorY >= 12.5 && frame.cursorY <= 287.5, 'the addressed cursor remains inside the visible keyboard viewport');
       assert.equal(frame.zoom, before.zoom); assert.equal(frame.fontSize, before.fontSize);
     }
-    assert.ok(smaller.some(frame => frame.cursorY > 155 && frame.cursorY < 287.5), 'minimal edge correction must still ease toward the center');
+    smoothTransition(before, smaller, after, 'y');
+    const revealed = smaller.find(frame => frame.cursorY <= 287);
+    assert.ok(revealed && revealed.time - smaller[0].time < 350, 'the cell promptly emerges above the keyboard');
     assert.deepEqual(after.cursor, before.cursor); close(after.cursorY, 244);
     evidence.push({ name: 'keyboard-small', before, after, frames });
   });
