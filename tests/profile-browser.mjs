@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { chromium, devices } from 'playwright';
+import { createTextworld } from '../server/index.js';
+import { PROFILE_COLORS } from '../shared/profile-colors.js';
+
+const app = createTextworld({ storagePath: ':memory:' });
+const { port } = await app.listen(0, '127.0.0.1');
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args:['--no-sandbox'] });
+const contexts = await Promise.all([0,1].map(() => browser.newContext({ ...devices['iPhone 13'] })));
+const [first, second] = await Promise.all(contexts.map(context => context.newPage()));
+try {
+ await Promise.all([first,second].map(page=>page.goto(`http://127.0.0.1:${port}/#x=64&y=32`)));
+ await Promise.all([first,second].map(page=>page.waitForFunction(()=>window.textworld?.inspect().connected && window.textworld.inspect().peers.length >= 2)));
+ await first.locator('#intro').waitFor({state:'hidden'});
+ await first.locator('#field').tap({position:{x:250,y:300}});
+ await first.keyboard.insertText('A');
+ await second.waitForFunction(()=>window.textworld.inspect().cells.some(c=>c.text==='A'));
+ const firstCell = [...app.world.cells.values()].find(cell=>cell.text==='A');
+ const oldColor = app.world.authorColorAt(firstCell.author, firstCell.version);
+ const before=await first.locator('#field').boundingBox();
+ await first.locator('#menu-open').tap();
+ await first.locator('#profile-open').tap();
+ await first.screenshot({path:'/workspace/scratch/textworld-profile-panel.png'});
+ await first.locator('#profile-name').fill('구름 여행자');
+ await first.locator('input[name="profile-color"][value="7"]').check({force:true});
+ await first.locator('.profile-save').tap();
+ await first.locator('#profile-panel').waitFor({state:'hidden'});
+ await second.waitForFunction(({color})=>window.textworld.inspect().peers.some(p=>p.name==='구름 여행자'&&p.color===color), {color:PROFILE_COLORS[7].ink});
+ assert.deepEqual(await first.locator('#field').boundingBox(),before,'profile panel does not resize the map');
+ await first.locator('#field').tap({position:{x:250,y:300}});
+ await first.keyboard.insertText('한');
+ await second.waitForFunction(()=>window.textworld.inspect().cells.some(c=>c.text==='한'));
+ const written=[...app.world.cells.values()].find(cell=>cell.text==='한');
+ assert.equal(app.world.authorColorAt(written.author,written.version),PROFILE_COLORS[7].ink);
+ assert.equal(app.world.authorColorAt(firstCell.author,firstCell.version),oldColor,'earlier writing keeps its color');
+ await first.reload();
+ await first.waitForFunction(({color})=>{const s=window.textworld?.inspect();return s?.connected&&s.peers.some(p=>p.name==='구름 여행자'&&p.color===color)}, {color:PROFILE_COLORS[7].ink});
+ await first.locator('#menu-open').tap();
+ await first.locator('#profile-open').tap();
+ assert.equal(await first.locator('#profile-name').inputValue(),'구름 여행자');
+ assert.equal(await first.locator('input[name="profile-color"][value="7"]').isChecked(),true);
+ console.log('profile menu, name, palette, old and new ink colors, remote propagation, viewport and reload passed');
+} finally { await browser.close(); await app.close(); }

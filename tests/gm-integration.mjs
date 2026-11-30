@@ -11,7 +11,7 @@ try {
   await new Promise(resolve => setTimeout(resolve, 1800));
   let state = await (await call('GET')).json();
   assert.equal(state.online, true);
-  assert.equal(state.name, '0001');
+  assert.equal(state.name, 'bot-0001');
   assert.equal((await call('POST', { command: 'manual' })).status, 200);
   do { await new Promise(resolve => setTimeout(resolve, 50)); state = await (await call('GET')).json(); } while (state.busy);
   const revision = state.revision, invalid = structuredClone(state.config);
@@ -36,7 +36,7 @@ try {
   assert.equal((await call('POST', { command: 'apply', revision, config: changed })).status, 409);
   response = await call('POST', { command: 'rollback', revision: saved.revision, version: revision });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).name, '0001');
+  assert.equal((await response.json()).name, 'bot-0001');
   response = await call('POST', { command: 'preview', action: 'hop_walk' });
   assert.equal(response.status, 200);
   response = await call('POST', { command: 'type', text: '안녕' });

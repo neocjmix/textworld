@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { World } from '../server/world.js';
+import { Observer } from '../server/visibility.js';
+import { PROFILE_COLORS } from '../shared/profile-colors.js';
+
+test('palette changes preserve the color of old writing across restart and allow shared palette choices', () => {
+ const dir = mkdtempSync(join(tmpdir(), 'textworld-color-')), path = join(dir, 'world.sqlite');
+ let world = new World({ storagePath: path });
+ try {
+  world.reserveAuthor('one', '#123456'); world.persistAuthor('one');
+  const write = (id, x, text) => world.applyWrite({ author:'one', id, epoch:world.epoch, x, y:2, text });
+  const first = write('one', 2, 'A');
+  world.setAuthorPalette('one', 1);
+  const second = write('two', 3, 'B');
+  world.setAuthorPalette('one', 7);
+  const third = write('three', 4, '한');
+  world.reserveAuthor('two', '#234567'); world.setAuthorPalette('two', 7); world.persistAuthor('two');
+  const fourth = world.applyWrite({ author:'two', id:'same-palette', epoch:world.epoch, x:6, y:2, text:'C' });
+  assert.equal(world.authorColorAt('one', first.seq), '#123456');
+  assert.equal(world.authorColorAt('one', second.seq), PROFILE_COLORS[1].ink);
+  assert.equal(world.authorColorAt('one', third.seq), PROFILE_COLORS[7].ink);
+  assert.equal(world.authorColorAt('two', fourth.seq), PROFILE_COLORS[7].ink);
+  const peer={id:'observer',name:'observer',x:4,y:2,color:'#202020'};
+  let observation = new Observer({world,peer,view:{cols:20,rows:8}}).read([]);
+  assert.equal(observation.colors[second.seq], PROFILE_COLORS[1].ink);
+  assert.equal(observation.colors[third.seq], PROFILE_COLORS[7].ink);
+  world.close(); world = new World({ storagePath:path });
+  observation = new Observer({world,peer,view:{cols:20,rows:8}}).read([]);
+  assert.equal(observation.colors[first.seq], '#123456');
+  assert.equal(observation.colors[second.seq], PROFILE_COLORS[1].ink);
+  assert.equal(observation.colors[third.seq], PROFILE_COLORS[7].ink);
+ } finally { world.close(); rmSync(dir, {recursive:true,force:true}); }
+});

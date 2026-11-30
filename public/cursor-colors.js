@@ -1,5 +1,6 @@
 import { visibleInstances } from './paint-damage.js';
 import { jumpPose, JUMP_DURATION } from './jump-motion.js';
+import { PROFILE_COLORS } from '/shared/profile-colors.js';
 
 // Each swatch leaves even the lightest fresh author ink (#707070) readable
 // when multiplied over it. The assigned ink also identifies the same hue on
@@ -7,6 +8,8 @@ import { jumpPose, JUMP_DURATION } from './jump-motion.js';
 const swatches = ['#ffd5bb', '#ffdb75', '#f4ed58', '#bced70', '#72f4bf', '#a4e8ff', '#ded9ff', '#ffd2e8'];
 const hueEnds = [22, 48, 68, 145, 179, 253, 300, 345];
 export function cursorFill(ink) {
+  const chosen = PROFILE_COLORS.find(color => color.ink === ink);
+  if (chosen) return chosen.cursor;
   const rgb = parseInt(ink?.slice(1), 16), r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
   const high = Math.max(r, g, b), span = high - Math.min(r, g, b);
   if (!span) return swatches[r % swatches.length];

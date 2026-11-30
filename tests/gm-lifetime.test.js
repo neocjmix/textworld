@@ -28,7 +28,7 @@ test('GM renews its bounded action session at its current location', async () =>
     for (let i = 0; i < 40 && positions.length < 2; i++) await wait(100);
     assert.equal(positions.length, 2);
     assert.deepEqual(positions[1], { x: 19, y: 7 });
-    assert.equal(bot.state().name, '0001');
+    assert.equal(bot.state().name, 'bot-0001');
     assert.deepEqual(bot.state().cursor, { x: 19, y: 7 });
   } finally { await bot.close(); world.close(); }
 });

@@ -14,6 +14,7 @@ import { createKeyboardViewport } from './keyboard-viewport.js';
 import { decodeWire, WIRE_VERSION } from '/shared/wire.js';
 import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
+import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
 
 const $ = id => document.getElementById(id);
 const app = $('app');
@@ -63,6 +64,12 @@ let composing = false, preedit = '', nativeInput, applyingNativeEdit = false;
 let preeditRange = null;
 let panRemainder = { x: 0, y: 0 };
 const pointers = new Map();
+let profilePreference = null, profilePending = null;
+try {
+  const saved = JSON.parse(localStorage.getItem('textworld-profile') || 'null');
+  if (saved && typeof saved.name === 'string' && saved.name.trim() && saved.name.length <= 24 && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(saved.name) &&
+      (saved.palette == null || profileColor(saved.palette))) profilePreference = saved;
+} catch { /* Storage may be unavailable. */ }
 let drag = null, pinch = null;
 let lastJump = -Infinity;
 let dragCameraOffset = null;
@@ -789,9 +796,62 @@ async function locate(initial = false) {
     if (request === gpsRequest && !initial) notice('GPS 위치를 얻지 못했습니다. 지도에서 이동해 주세요.');
   }, { enableHighAccuracy: false, timeout: 8000, maximumAge: initial ? 60000 : 0 });
 }
+function syncSelfAppearance() {
+  const me = peers.get(selfId);
+  if (!me) return;
+  $('cursor').style.setProperty('--cursor-fill', cursorFill(me.color));
+  input.style.setProperty('--author-color', me.color || ink);
+}
+const menu = $('menu-panel'), profilePanel = $('profile-panel');
+function closeMenu() { menu.hidden = true; $('menu-open').setAttribute('aria-expanded', 'false'); }
+$('menu-open').onclick = () => {
+  const opening = menu.hidden;
+  profilePanel.hidden = true;
+  menu.hidden = !opening;
+  $('menu-open').setAttribute('aria-expanded', String(opening));
+};
+$('profile-open').onclick = () => {
+  closeMenu(); stopPan();
+  $('profile-name').value = peers.get(selfId)?.name || profilePreference?.name || '';
+  const palette = profilePreference?.palette ?? PROFILE_COLORS.findIndex(color => color.ink === peers.get(selfId)?.color);
+  for (const radio of document.querySelectorAll('input[name="profile-color"]')) radio.checked = Number(radio.value) === palette;
+  $('profile-error').textContent = '';
+  profilePanel.hidden = false;
+};
+$('profile-close').onclick = () => { profilePanel.hidden = true; };
+document.addEventListener('pointerdown', event => {
+  if (!menu.hidden && !$('menu-open').contains(event.target) && !menu.contains(event.target)) closeMenu();
+  if (!profilePanel.hidden && !profilePanel.contains(event.target) && !$('profile-open').contains(event.target)) profilePanel.hidden = true;
+});
+for (const [index, color] of PROFILE_COLORS.entries()) {
+  const label = document.createElement('label');
+  label.className = 'profile-swatch';
+  label.style.setProperty('--swatch-ink', color.ink);
+  label.style.setProperty('--swatch-cursor', color.cursor);
+  const radio = document.createElement('input');
+  radio.type = 'radio'; radio.name = 'profile-color'; radio.value = index; radio.setAttribute('aria-label', color.name);
+  const swatch = document.createElement('span'); swatch.textContent = '가';
+  label.append(radio, swatch); $('profile-colors').append(label);
+}
+$('profile-form').onsubmit = event => {
+  event.preventDefault();
+  if (!connected || profilePending) { $('profile-error').textContent = '연결을 확인해 주세요.'; return; }
+  const name = $('profile-name').value.trim();
+  if (!name) { $('profile-error').textContent = '이름을 입력해 주세요.'; return; }
+  const selected = document.querySelector('input[name="profile-color"]:checked');
+  const palette = selected ? Number(selected.value) : undefined;
+  const requestId = `profile-${Date.now()}`;
+  profilePending = { id: requestId, name, palette };
+  $('profile-error').textContent = '저장 중';
+  $('profile-form').querySelector('[type="submit"]').disabled = true;
+  if (!send({ type: 'profile', id: requestId, name, ...(palette === undefined ? {} : { palette }) })) {
+    profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false;
+    $('profile-error').textContent = '연결을 확인해 주세요.';
+  }
+};
 $('gps').onclick = event => { locate(); restorePointerTyping(event); };
 $('share').onclick = async event => {
-  stopPan();
+  closeMenu(); stopPan();
   if (!world) return;
   const url = new URL(location.href); url.hash = new URLSearchParams(cursor).toString();
   try { await navigator.clipboard.writeText(url.href); notice('이 위치의 링크를 복사했습니다.'); }
@@ -847,6 +907,7 @@ function installObservation(observation, metadata) {
     peers = new Map(observation.peers.map(peer => [peer.id, peer]));
   }
   world = metadata;
+  syncSelfAppearance();
   observedView = observation.view;
   viewRevision = observation.revision;
   if (observation.reset) cells = new Map();
@@ -917,9 +978,8 @@ function connect() {
       awaitingViewSnapshot = false;
       const me = peers.get(selfId);
       peerCursors.invalidate();
-      $('cursor').style.setProperty('--cursor-fill', cursorFill(me?.color));
+      syncSelfAppearance();
       $('cursor').hidden = false;
-      input.style.setProperty("--author-color", me?.color || ink);
       try { reconcileInput(message.input); }
       catch { actions.clear(); pending.clear(); cursorInput.restore(message.input.state); cursor = { ...cursorInput.cursor }; }
       if (sameSession && nativeInput.text === '' && nativeContext !== cursorInput.context) cursorInput.resetNative(nativeContext);
@@ -931,7 +991,7 @@ function connect() {
       if (!wasConnected) browserMeasurements.connected();
       if (!sameSession) {
         const view = requestedView();
-        send({ type: 'hello', batchVersion: 1, wireVersion: WIRE_VERSION, topologyDelta: 1, view });
+        send({ type: 'hello', batchVersion: 1, wireVersion: WIRE_VERSION, topologyDelta: 1, view, ...(profilePreference ? { name: profilePreference.name, ...(profilePreference.palette == null ? {} : { palette: profilePreference.palette }) } : {}) });
         sentView = JSON.stringify(view);
       } else reportView({ immediate: true });
       if (firstSnapshot) {
@@ -948,6 +1008,14 @@ function connect() {
         cameraMotion.jump({ x: camera.x + shift.x, y: camera.y + shift.y });
       }
       center({ residual: resized && (motion.active || !!drag?.moved), direct: resized && !!drag?.moved });
+    } else if (message.type === 'profile-ack') {
+      if (profilePending?.id === message.id) {
+        profilePreference = { name: message.name, palette: message.palette };
+        try { localStorage.setItem('textworld-profile', JSON.stringify(profilePreference)); } catch { /* Continue for this session. */ }
+        profilePending = null;
+        $('profile-form').querySelector('[type="submit"]').disabled = false;
+        profilePanel.hidden = true;
+      }
     } else if (message.type === 'jump') {
       if (message.id !== selfId) peerCursors.jump(message.id);
     } else if (message.type === 'view' || message.type === 'batch') {
@@ -964,6 +1032,12 @@ function connect() {
       } else if (pending.delete(message.id)) refreshLocalCells();
     }
     else if (message.type === 'error') {
+      if (message.requestType === 'profile') {
+        profilePending = null;
+        $('profile-form').querySelector('[type="submit"]').disabled = false;
+        $('profile-error').textContent = message.message;
+        return;
+      }
       pending.delete(message.id);
       for (const [sequence, action] of actions) if (sequence <= message.inputSequence) {
         actions.delete(sequence); pending.delete(action.id);
@@ -991,6 +1065,7 @@ function connect() {
     $('population').textContent = `주변 ${peers.size}명`;
   };
   socket.onclose = () => {
+    if (profilePending) { profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false; $('profile-error').textContent = '연결을 확인해 주세요.'; }
     browserMeasurements.reset();
     clearTimeout(viewTimer); clearTimeout(recoveryTimer);
     cancelMove(); connection(false); resetComposition(); schedule();

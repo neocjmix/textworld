@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, randomInt } from 'node:crypto';
 import { closeSync, fsyncSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { profileColor } from '../shared/profile-colors.js';
 import { cellKey, cellSpan, occupiedCell, graphemes, wrap, writePlan } from '../shared/world.js';
 
 export class WorldError extends Error {
@@ -22,6 +23,7 @@ export class World {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS author_colors (author TEXT PRIMARY KEY, color TEXT NOT NULL UNIQUE);
+      CREATE TABLE IF NOT EXISTS author_color_changes (author TEXT NOT NULL, version INTEGER NOT NULL, palette INTEGER NOT NULL, PRIMARY KEY(author,version));
       CREATE TABLE IF NOT EXISTS cells (x INTEGER, y INTEGER, text TEXT NOT NULL,
         version INTEGER NOT NULL, author TEXT NOT NULL, updatedAt INTEGER NOT NULL,
         groupId TEXT NOT NULL, PRIMARY KEY(x,y));
@@ -83,6 +85,12 @@ export class World {
     this.now = now;
     this.reservedAuthors = new Set();
     this.authorColors = new Map(this.db.prepare("SELECT author,color FROM author_colors").all().map(row => [row.author,row.color]));
+    this.colorChanges = new Map();
+    for (const row of this.db.prepare('SELECT author,version,palette FROM author_color_changes ORDER BY author,version').all()) {
+      const changes = this.colorChanges.get(row.author) || [];
+      changes.push({ version: row.version, palette: row.palette });
+      this.colorChanges.set(row.author, changes);
+    }
     this.usedColors = new Set(this.authorColors.values());
     this.persistedAuthors = new Set(this.authorColors.keys());
     const meta = saved ? JSON.parse(saved.value) : { width, height, epoch: 1, seq: 0 };
@@ -194,6 +202,30 @@ export class World {
     this.resizeJob?.capture(cells);
     return result;
   }
+  authorColorAt(author, version) {
+    const changes = this.colorChanges.get(author);
+    if (changes) {
+      let low = 0, high = changes.length;
+      while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (changes[middle].version <= version) low = middle + 1; else high = middle;
+      }
+      if (low) return profileColor(changes[low - 1].palette)?.ink || '#202020';
+    }
+    return this.authorColors.get(author) || '#202020';
+  }
+  setAuthorPalette(author, palette) {
+    const color = profileColor(palette);
+    if (!color) throw new WorldError('BAD_COLOR', '색상을 선택해 주세요.');
+    this.persistAuthor(author);
+    const version = this.seq + 1;
+    this.db.prepare('INSERT OR REPLACE INTO author_color_changes(author,version,palette) VALUES (?,?,?)').run(author, version, palette);
+    const changes = this.colorChanges.get(author) || [];
+    if (changes.length && changes.at(-1).version === version) changes.pop();
+    changes.push({ version, palette });
+    this.colorChanges.set(author, changes);
+    return color.ink;
+  }
   reserveAuthor(author, color) {
     this.reservedAuthors.add(author);
     this.authorColors.set(author, color);
@@ -202,6 +234,8 @@ export class World {
   releaseAuthor(author) {
     this.reservedAuthors.delete(author);
     if (!this.persistedAuthors.has(author)) {
+      this.db.prepare('DELETE FROM author_color_changes WHERE author=?').run(author);
+      this.colorChanges.delete(author);
       this.usedColors.delete(this.authorColors.get(author));
       this.authorColors.delete(author);
     }

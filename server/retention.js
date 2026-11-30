@@ -74,8 +74,12 @@ export function pruneRecords(world, limit = MAINTENANCE_ROWS) {
       ORDER BY author LIMIT ?`).all(world.maintenanceAuthor ?? '', limit);
     const dropUnused = db.prepare(`DELETE FROM author_colors WHERE author=? AND
       NOT EXISTS (SELECT 1 FROM cells WHERE author=?)`);
+    const dropColorChanges = db.prepare('DELETE FROM author_color_changes WHERE author=?');
     for (const {author} of colors) {
-      if (dropUnused.run(author, author).changes) removedAuthors.push(author);
+      if (dropUnused.run(author, author).changes) {
+        if (!world.reservedAuthors.has(author)) dropColorChanges.run(author);
+        removedAuthors.push(author);
+      }
     }
     db.exec('COMMIT');
     world.maintenanceHistory = history.length === limit ? [history.at(-1).seq, history.at(-1).rowid] : [-1, -1];

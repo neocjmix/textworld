@@ -167,7 +167,7 @@ export function createSnapshotFrame(world, participants) {
     let info = versions.get(source.version);
     if (!info) {
       const band = freshness(source.updatedAt, now);
-      info = { band, stamp: source.updatedAt, color: world.authorColors.get(source.author) || '#202020' };
+      info = { band, stamp: source.updatedAt, color: world.authorColorAt(source.author, source.version) };
       versions.set(source.version, info);
     }
     return info;
@@ -375,7 +375,7 @@ export class Observer {
         const band = freshness(updatedAt, now);
         if (!last.counts.has(version)) {
           delta.freshness[version] = band;
-          delta.colors[version] = world.authorColors.get(source.author) || '#202020';
+          delta.colors[version] = world.authorColorAt(source.author, source.version);
         }
         if (last.freshness[version] !== band) delta.freshness[version] = band;
         last.times.set(version, updatedAt);
@@ -454,7 +454,7 @@ export class Observer {
       const info = frame?.version(cell);
       const updatedAt = info ? info.stamp : source?.updatedAt;
       const band = info ? info.band : freshness(updatedAt, now);
-      colors[cell.version] = info ? info.color : world.authorColors.get(source?.author) || '#202020';
+      colors[cell.version] = info ? info.color : world.authorColorAt(source?.author, cell.version);
       times.set(cell.version, updatedAt);
       ages[cell.version] = band;
       if (Number.isFinite(updatedAt)) nextFreshnessAt = Math.min(nextFreshnessAt, updatedAt + freshnessUntil[band]);

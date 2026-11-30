@@ -29,7 +29,7 @@ test('configuration validates references, bounded actions, and preserves version
     store = createGMConfigStore(world.db);
     assert.equal(store.current().config.identity.name, '0002');
     const restored = store.rollback(initial.revision, saved.revision);
-    assert.equal(restored.config.identity.name, '0001');
+    assert.equal(restored.config.identity.name, 'bot-0001');
     assert.equal(store.versions().length, 3);
     world.close();
   } finally { rmSync(directory, { recursive: true, force: true }); }

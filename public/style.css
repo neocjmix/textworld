@@ -197,3 +197,24 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .intro-mark { display: inline-flex; align-items: center; justify-content: center; width: 1.2em; height: 1.2em; border-radius: 7px; color: var(--paper); background: var(--ink); font: bold .9em/1 monospace; letter-spacing: -.15em; padding-right: .15em; }
 @keyframes intro-fade { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { #intro { animation-duration: .001s; } }
+
+.map-actions { position: relative; }
+.menu-panel { position: absolute; top: 52px; right: 0; width: 170px; padding: 5px; border-radius: 12px; z-index: 5; }
+.menu-panel button { display: block; width: 100%; padding: 12px; border-radius: 8px; text-align: left; font-size: 14px; }
+.profile-panel { position: absolute; z-index: 5; top: max(var(--edge), env(safe-area-inset-top)); right: max(var(--edge), env(safe-area-inset-right)); width: min(320px, calc(100% - 24px)); max-height: calc(var(--controls-height, 100dvh) - 2 * var(--edge)); overflow-y: auto; padding: 18px; border-radius: 16px; background: #fff; }
+.profile-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.profile-heading h2 { font-size: 18px; margin: 0; }
+.profile-heading button { width: 36px; height: 36px; border-radius: 9px; font-size: 25px; }
+#profile-form > label, #profile-form legend { display: block; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+#profile-name { width: 100%; padding: 11px 12px; border: 1px solid #ccc; border-radius: 9px; font-family: inherit; font-size: 16px; background: white; color: #202020; }
+#profile-form fieldset { border: 0; padding: 0; margin: 20px 0 0; }
+.profile-colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.profile-swatch { position: relative; display: block; margin: 0; cursor: pointer; }
+.profile-swatch input { position: absolute; opacity: 0; }
+.profile-swatch span { display: flex; height: 40px; align-items: center; justify-content: center; border-radius: 9px; background: var(--swatch-cursor); color: var(--swatch-ink); font-size: 17px; font-weight: 700; border: 2px solid transparent; }
+.profile-swatch input:checked + span { border-color: #202020; box-shadow: 0 0 0 2px white inset; }
+.profile-swatch input:focus-visible + span { outline: 2px solid #202020; outline-offset: 2px; }
+.profile-hint { font-size: 12px; line-height: 1.5; color: #666; margin: 14px 0 0; }
+#profile-error { font-size: 12px; color: #a02929; margin: 8px 0; }
+.profile-save { width: 100%; padding: 12px; border-radius: 9px; background: #252525; color: white; font-size: 14px; font-weight: 700; }
+.profile-save:hover:not(:disabled) { background: #404040; }
