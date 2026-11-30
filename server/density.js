@@ -2,7 +2,7 @@
 export const DENSITY = Object.freeze({ lower: .04, target: .08, upper: .125,
   intervalMs: 1000, shrinkDelayMs: 30000, shrinkIntervalMs: 5000,
   forecastSeconds: 10, smoothingSeconds: 5, stepFraction: 1 / 8,
-  minWidth: 32, minHeight: 16, maxWidth: 1024, maxHeight: 512 });
+  minWidth: 128, minHeight: 48, maxWidth: 1024, maxHeight: 512 });
 
 // Count displayed columns, not UTF-16 bytes, tombstones, written whitespace,
 // or a fixed allowance for idle connections. Wide heads account for both cells.
@@ -24,13 +24,16 @@ export class DensityController {
     const area = width * height, density = occupied / area;
     const projected = occupied + Math.max(0, this.rate) * DENSITY.forecastSeconds;
     const projectedDensity = projected / area;
-    if (projectedDensity > DENSITY.upper) this.mode = 'grow';
+    // Older persisted worlds may need one axis enlarged even at zero density.
+    const belowFloor = width < DENSITY.minWidth || height < DENSITY.minHeight;
+    if (belowFloor || projectedDensity > DENSITY.upper) this.mode = 'grow';
     else if (this.mode === 'grow' && projectedDensity <= DENSITY.target) this.mode = null;
     if (projectedDensity < DENSITY.lower) this.lowSince ??= now;
     else this.lowSince = null;
     if (this.mode === 'shrink' && projectedDensity >= DENSITY.target) this.mode = null;
     if (!this.mode && this.lowSince !== null && now - this.lowSince >= DENSITY.shrinkDelayMs) this.mode = 'shrink';
-    const targetArea = Math.max(DENSITY.minWidth * DENSITY.minHeight,
+    const targetArea = Math.max(belowFloor ? Math.max(width, DENSITY.minWidth) * Math.max(height, DENSITY.minHeight)
+      : DENSITY.minWidth * DENSITY.minHeight,
       Math.min(DENSITY.maxWidth * DENSITY.maxHeight, Math.ceil(projected / DENSITY.target)));
     this.goalArea = targetArea;
     const result = { density, projectedDensity, occupied, netCellsPerSecond: this.rate,

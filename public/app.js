@@ -12,6 +12,7 @@ import { cursorFill, createPeerCursorLayer } from './cursor-colors.js';
 import { jumpPose, JUMP_DURATION } from './jump-motion.js';
 import { createKeyboardViewport } from './keyboard-viewport.js';
 import { decodeWire, WIRE_VERSION } from '/shared/wire.js';
+import { createFetchHalo } from './fetch-halo.js';
 import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
@@ -33,7 +34,8 @@ try {
 } catch { /* Storage can be unavailable in private contexts. */ }
 const theme = getComputedStyle(app);
 const ink = theme.getPropertyValue('--ink').trim(), paper = theme.getPropertyValue('--paper').trim();
-const dots = theme.getPropertyValue('--dots').trim(), unobserved = theme.getPropertyValue('--unobserved').trim();
+const dots = theme.getPropertyValue('--dots').trim();
+const fetchHalo = createFetchHalo();
 const mapFont = '"Textworld Sarasa"';
 const glyphWidths = new Map();
 const glyphBounds = new Map(), labelWidths = new Map(), paintDamage = createPaintDamage();
@@ -73,7 +75,8 @@ try {
 let drag = null, pinch = null;
 let lastJump = -Infinity;
 let dragCameraOffset = null;
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotion = () => motionPreference.matches;
 const cameraMotion = createCameraMotion({ reducedMotion, onUpdate(position) {
   camera = position;
   updateCursorSurface();
@@ -401,13 +404,16 @@ function draw(cameraFrame = false) {
       order++;
     }
   }
+  const halos = fetchHalo.sample({ world, camera, cell: d, baseCell, size, origin: dotOrigin,
+    view: observedView, now: drawStarted, reduced: reducedMotion() });
+  if (halos.fading) schedule();
   const signature = [camera.x, camera.y, zoom, size.width, size.height, devicePixelRatio,
     world.width, world.height, world.epoch, dotOrigin.x, dotOrigin.y, fontRevision,
     observedView?.x, observedView?.y, observedView?.cols, observedView?.rows].join(':');
   if (cameraFrame) paintDamage.invalidate();
   const damage = cameraFrame ? { full: true, fraction: 1, includes: () => true,
     regions: [{ x: 0, y: 0, width: paintWidth, height: paintHeight }] }
-    : paintDamage.plan([...glyphs, ...cursors], signature, paintWidth, paintHeight, dpr);
+    : paintDamage.plan([...glyphs, ...cursors, ...halos.items], signature, paintWidth, paintHeight, dpr);
   fullPaints += Number(damage.full);
   lastPaint = { frame: ++paintedFrames, fullFrames: fullPaints, full: damage.full, fraction: damage.fraction, regions: damage.regions.length, glyphs: 0 };
   if (!damage.regions.length) { browserMeasurements.draw(drawStarted, Math.ceil(v.cols)*Math.ceil(v.rows), 0, damage.fraction); return; }
@@ -421,6 +427,7 @@ function draw(cameraFrame = false) {
   // than the viewport. Text cells themselves remain 9 × 26 at 100% zoom.
   const dotSpacing = 26 * zoom, dotSize = Math.max(1, 1.3 * zoom);
   const originX = (camera.x - dotOrigin.x) * d.width, originY = (camera.y - dotOrigin.y) * d.height;
+  fetchHalo.draw(ctx, halos.items, damage);
   ctx.fillStyle = dots;
   for (let y = Math.floor(originY / dotSpacing) * dotSpacing; y <= originY + size.height; y += dotSpacing) {
     for (let x = Math.floor(originX / dotSpacing) * dotSpacing; x <= originX + size.width; x += dotSpacing) {
@@ -431,22 +438,13 @@ function draw(cameraFrame = false) {
   ctx.fillStyle = ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (let y = startY; y <= camera.y + v.rows; y++) {
+  if (cameraFrame) for (let y = startY; y <= camera.y + v.rows; y++) {
     // Include a lead just off-screen when its second column is visible.
     for (let x = startX - 1; x <= camera.x + v.cols; x++) {
       const px = (x - camera.x) * d.width, py = (y - camera.y) * d.height;
-      if (!damage.full && !damage.includes({ x: px, y: py, width: d.width, height: d.height })) continue;
       const wx = wrap(x, world.width), wy = wrap(y, world.height);
       const cell = localCells.get(cellKey(wx, wy));
-      if (observedView && !cell && (wrap(wx - observedView.x, world.width) >= observedView.cols
-        || wrap(wy - observedView.y, world.height) >= observedView.rows)) {
-        // Unobserved space is distinct from a confirmed empty cell, including
-        // the edge revealed briefly while the camera or network catches up.
-        ctx.fillStyle = unobserved;
-        ctx.fillRect(px + 1, py + 1, d.width - 1, d.height - 1);
-        ctx.fillStyle = ink;
-      }
-      if (cameraFrame && cell?.text) {
+      if (cell?.text) {
         const local = typeof cell.version === 'string';
         ctx.globalAlpha = freshnessStyle(local ? 'now' : freshnessBands[cell.version]).opacity;
         ctx.fillStyle = local ? (peers.get(selfId)?.color || ink) : (colorBands[cell.version] || ink);

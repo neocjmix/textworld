@@ -5,7 +5,6 @@
   --muted: #595959;
   --accent: #202020;
   --dots: #cdcdcd;
-  --unobserved: #e5e5e5;
   --cell-width: 9px;
   --cell-height: 26px;
   --edge: clamp(12px, 3.5vmin, 20px);

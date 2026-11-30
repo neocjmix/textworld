@@ -5,14 +5,16 @@ import { remesh } from './topology.js';
 export function selectResize(cells, from, control, seed) {
   const grow = control.mode === 'grow';
   const preferWidth = grow ? from.width / from.height <= 2 : from.width / from.height > 2;
-  const dimensions = [
+  const axes = [
     { axis: 'width', other: from.height, size: from.width, min: DENSITY.minWidth, max: DENSITY.maxWidth },
     { axis: 'height', other: from.width, size: from.height, min: DENSITY.minHeight, max: DENSITY.maxHeight },
-  ].filter(d => grow ? d.size < d.max : d.size > d.min)
+  ];
+  const belowFloor = axes.some(d => d.size < d.min);
+  const dimensions = axes.filter(d => belowFloor ? d.size < d.min : grow ? d.size < d.max : d.size > d.min)
     .sort((a, b) => Number(b.axis === (preferWidth ? 'width' : 'height')) - Number(a.axis === (preferWidth ? 'width' : 'height')));
   let best, candidate = 0;
   for (const d of dimensions) {
-    const goal = Math.ceil(control.targetArea / d.other);
+    const goal = belowFloor ? d.min : Math.ceil(control.targetArea / d.other);
     // Blank preservation must not turn a 2D world into an ever longer strip.
     const min = Math.max(d.min, d.axis === 'width' ? d.other : Math.ceil(d.other / 4));
     const max = Math.min(d.max, d.axis === 'width' ? d.other * 4 : d.other);

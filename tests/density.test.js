@@ -70,11 +70,28 @@ test('finishing a growth cycle leaves headroom instead of chasing every new char
 });
 
 test('physical limits are explicit and never cause repeated no-op topology events', t => {
-  const w=new World({width:32,height:16,now:()=>60000});t.after(()=>w.close());
+  const w=new World({width:DENSITY.minWidth,height:DENSITY.minHeight,now:()=>60000});t.after(()=>w.close());
   w.densityController.lowSince=0;
   assert.equal(w.adapt([],{cooldown:0}).reason,'limit');
   assert.equal(w.epoch,1);
   const c=new DensityController(0,400000);
   const r=c.decide({now:1000,occupied:400000,width:1024,height:512,lastResize:0});
   assert.equal(r.reason,'limit');assert.ok(r.density>DENSITY.upper);
+});
+
+test('an idle restored world raises each undersized axis by normal steps, even above the floor area', t => {
+  for (const [width, height] of [[32,16], [80,100], [480,32]]) {
+    const world = new World({width, height}); t.after(() => world.close());
+    world.applyWrite({author:'seed',id:'word',epoch:1,x:0,y:0,text:'글A'});
+    for (let tick=0; world.width < DENSITY.minWidth || world.height < DENSITY.minHeight; tick++) {
+      assert.ok(tick < 35);
+      const area = world.width * world.height;
+      const result = world.adapt([], {cooldown:0,seed:tick});
+      assert.ok(result.changed);
+      assert.ok(world.width * world.height <= area * 1.125);
+    }
+    assert.equal(world.width, Math.max(width,DENSITY.minWidth));
+    assert.equal(world.height, Math.max(height,DENSITY.minHeight));
+    assert.equal(world.ink,3);
+  }
 });
