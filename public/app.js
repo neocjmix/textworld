@@ -9,6 +9,7 @@ import { projectLocalCells } from './local-world.js';
 import { createNativeSurface } from './native-surface.js';
 import { createCameraMotion } from './camera-motion.js';
 import { cursorFill, createPeerCursorLayer } from './cursor-colors.js';
+import { jumpPose, JUMP_DURATION } from './jump-motion.js';
 import { createKeyboardViewport } from './keyboard-viewport.js';
 import { decodeWire, WIRE_VERSION } from '/shared/wire.js';
 import { createPaintDamage, visibleInstances } from './paint-damage.js';
@@ -685,12 +686,21 @@ input.addEventListener('keydown', event => {
 });
 function jump() {
   const now = performance.now();
-  if (!connected || now - lastJump < 480 || !send({ type: 'jump' })) return;
+  if (!connected || now - lastJump < JUMP_DURATION || !send({ type: 'jump' })) return;
   lastJump = now;
   const cursorElement = $('cursor');
-  cursorElement.classList.remove('jumping');
-  void cursorElement.offsetWidth;
-  cursorElement.classList.add('jumping');
+  const animateJump = time => {
+    if (lastJump !== now) return;
+    if (time - now >= JUMP_DURATION) {
+      cursorElement.style.transform = '';
+      return;
+    }
+    const pose = jumpPose(time - now);
+    const offset = (-pose.rise + (1 - pose.height) / 2) * dimensions().height;
+    cursorElement.style.transform = `translate(-50%, -50%) translateY(${offset}px) scale(${pose.width}, ${pose.height})`;
+    requestAnimationFrame(animateJump);
+  };
+  animateJump(now);
 }
 $('jump').addEventListener('pointerdown', event => {
   event.preventDefault();

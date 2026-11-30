@@ -106,11 +106,6 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   height: var(--cell-height);
   background: var(--cursor-fill);
 }
-#cursor.jumping { animation: jump 480ms ease-in-out; }
-@keyframes jump {
-  0%, 100% { transform: translate(-50%, -50%); }
-  50% { transform: translate(-50%, calc(-50% - var(--cell-height))); }
-}
 .jump-button {
   position: absolute;
   z-index: 3;

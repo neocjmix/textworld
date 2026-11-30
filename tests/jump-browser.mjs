@@ -33,7 +33,7 @@ try {
   await observer.waitForTimeout(150);
   assert.equal(jumps.filter(id => id === selfId).length, 1, 'observer receives the jump once');
   assert.ok(await first.locator('#cursor').evaluate(element => element.getBoundingClientRect().top) < baseCursorTop - 3, 'local cursor rises');
-  assert.equal(await observer.locator('#peer-cursors').evaluate(element => element.width), baseCanvasWidth * 4, 'remote canvas animates at subcell resolution');
+  assert.equal(await observer.locator('#peer-cursors').evaluate(element => element.width), baseCanvasWidth * 8, 'remote canvas animates at subcell resolution');
   assert.deepEqual(await first.evaluate(() => window.textworld.inspect().cursor), before, 'jump leaves the cursor coordinate unchanged');
   await first.locator('#jump').tap();
   await observer.waitForTimeout(100);

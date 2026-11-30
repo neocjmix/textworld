@@ -1,4 +1,5 @@
 import { visibleInstances } from './paint-damage.js';
+import { jumpPose, JUMP_DURATION } from './jump-motion.js';
 
 // Each swatch leaves even the lightest fresh author ink (#707070) readable
 // when multiplied over it. The assigned ink also identifies the same hue on
@@ -41,8 +42,8 @@ export function createPeerCursorLayer(canvas) {
     draw(peers, selfId, world, camera, view, cell) {
       args = [peers, selfId, world, camera, view, cell];
       const now = performance.now();
-      for (const [id, started] of jumps) if (now - started >= 480) jumps.delete(id);
-      const scale = jumps.size ? 4 : 1;
+      for (const [id, started] of jumps) if (now - started >= JUMP_DURATION) jumps.delete(id);
+      const scale = jumps.size ? 8 : 1;
       const x = Math.floor(camera.x), y = Math.floor(camera.y);
       const cols = Math.ceil(view.cols) + 1, rows = Math.ceil(view.rows) + 1;
       if (canvas.width !== cols * scale) { canvas.width = cols * scale; dirty = true; }
@@ -56,11 +57,11 @@ export function createPeerCursorLayer(canvas) {
       for (const peer of peers.values()) {
         if (peer.id === selfId) continue;
         context.fillStyle = cursorFill(peer.color);
-        const elapsed = now - jumps.get(peer.id);
-        const rise = jumps.has(peer.id) ? Math.sin(Math.PI * Math.min(1, elapsed / 480)) : 0;
+        const pose = jumps.has(peer.id) ? jumpPose(now - jumps.get(peer.id)) : { rise: 0, width: 1, height: 1 };
         for (const py of visibleInstances(peer.y, world.height, y, y + rows - 1)) {
           for (const px of visibleInstances(peer.x, world.width, x, x + cols - 1)) {
-            context.fillRect((px - x) * scale, (py - y - rise) * scale, scale, scale);
+            context.fillRect((px - x + (1 - pose.width) / 2) * scale,
+              (py - y - pose.rise + 1 - pose.height) * scale, pose.width * scale, pose.height * scale);
           }
         }
       }
