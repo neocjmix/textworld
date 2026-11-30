@@ -20,7 +20,16 @@ try {
   assert.equal((await (await call('GET')).json()).revision, revision);
   const changed = structuredClone(state.config);
   changed.identity.name = '0002';
-  let response = await call('POST', { command: 'apply', revision, config: changed });
+  const running = call('POST', { command: 'preview', action: 'pause' });
+  for (let i = 0; i < 30 && !(await (await call('GET')).json()).busy; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal((await (await call('GET')).json()).busy, true);
+  const applying = call('POST', { command: 'apply', revision, config: changed });
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal((await (await call('GET')).json()).revision, revision, 'running action retains old settings');
+  assert.equal((await call('POST', { command: 'preview', action: 'step' })).status, 409);
+  await call('POST', { command: 'cancel' });
+  await running;
+  let response = await applying;
   assert.equal(response.status, 200);
   const saved = await response.json();
   assert.equal(saved.name, '0002');

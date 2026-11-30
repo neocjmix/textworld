@@ -9,7 +9,7 @@ const problem = (message, status = 400) => Object.assign(new Error(message), { s
 export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random }) {
   const store = createGMConfigStore(world.db);
   let current = store.current(), actor, timer, active = false, mode = 'auto', closed = false;
-  let last = '머무르는 중', failedAuth = 0, lockedUntil = 0, generation = 0, specialAt = 0;
+  let last = '머무르는 중', failedAuth = 0, lockedUntil = 0, generation = 0, specialAt = 0, applying = false;
   let state = null, stateUntil = 0, direction = 0, eventDue = new Map(), cooldowns = new Map();
   const vectors = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   const between = ([min, max]) => Math.floor(min + random() * (max - min + 1));
@@ -129,7 +129,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
     let delay = between(current.config.rhythm.idlePollMs);
     try {
       if (!actor || actor.closed) actor = createActor(current.config.identity.name);
-      if (mode === 'auto' && !active) {
+      if (mode === 'auto' && !active && !applying) {
         const config = current.config, now = Date.now();
         const event = config.events.find(item => now >= eventDue.get(item.action));
         if (event) {
@@ -176,11 +176,18 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         if (command === 'validate') { validateGMConfig(body.config); return json(res, 200, { valid: true }); }
         if (command === 'apply' || command === 'rollback') {
           if (!Number.isSafeInteger(body.revision)) throw problem('기준 버전이 필요합니다.');
-          if (active) throw problem('실행 중인 행동이 끝나거나 중단된 후 적용하세요.', 409);
-          const next = command === 'apply' ? store.save(body.config, body.revision) : store.rollback(body.version, body.revision);
-          install(next);
-          return json(res, 200, { ...status(), config: current.config, versions: store.versions() });
+          if (applying) throw problem('다른 설정 적용이 진행 중입니다.', 409);
+          if (command === 'apply') validateGMConfig(body.config);
+          applying = true;
+          try {
+            while (active && !closed) await wait(25);
+            if (closed) throw problem('서버가 종료 중입니다.', 503);
+            const next = command === 'apply' ? store.save(body.config, body.revision) : store.rollback(body.version, body.revision);
+            install(next);
+            return json(res, 200, { ...status(), config: current.config, versions: store.versions() });
+          } finally { applying = false; }
         }
+        if (applying && command !== 'cancel') throw problem('설정을 적용하고 있습니다.', 409);
         if (command === 'auto' || command === 'manual') {
           if (mode !== command && active) { generation++; runner.cancel(actor); }
           mode = command;

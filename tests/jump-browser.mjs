@@ -58,6 +58,15 @@ try {
   await first.locator('#field').tap({ position: { x: 250, y: 250 } });
   await first.keyboard.insertText('한');
   await first.waitForFunction(() => window.textworld.inspect().cells.some(cell => cell.text === '한'));
+  await first.setViewportSize({ width: 390, height: 400 });
+  await first.waitForTimeout(500);
+  const box = await first.locator('#jump').boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 400, 'jump button stays visible in the reduced viewport');
+  await first.waitForTimeout(500);
+  await first.locator('#jump').tap();
+  assert.equal(await first.evaluate(() => document.activeElement.id), 'input', 'jump preserves input focus');
+  await first.keyboard.insertText('글');
+  await first.waitForFunction(() => window.textworld.inspect().cells.some(cell => cell.text === '글'));
   assert.deepEqual(errors, []);
   console.log('mobile two-participant jump, landing cooldown, concurrent two-finger drag, pinch isolation, and Korean input passed');
 } finally {
