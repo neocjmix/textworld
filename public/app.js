@@ -804,9 +804,10 @@ function syncSelfAppearance() {
 }
 const menu = $('menu-panel'), profilePanel = $('profile-panel');
 function closeMenu() { menu.hidden = true; $('menu-open').setAttribute('aria-expanded', 'false'); }
+function closeProfile() { if (profilePanel.contains(document.activeElement)) document.activeElement.blur(); profilePanel.hidden = true; }
 $('menu-open').onclick = () => {
   const opening = menu.hidden;
-  profilePanel.hidden = true;
+  closeProfile();
   menu.hidden = !opening;
   $('menu-open').setAttribute('aria-expanded', String(opening));
 };
@@ -818,10 +819,10 @@ $('profile-open').onclick = () => {
   $('profile-error').textContent = '';
   profilePanel.hidden = false;
 };
-$('profile-close').onclick = () => { profilePanel.hidden = true; };
+$('profile-close').onclick = closeProfile;
 document.addEventListener('pointerdown', event => {
   if (!menu.hidden && !$('menu-open').contains(event.target) && !menu.contains(event.target)) closeMenu();
-  if (!profilePanel.hidden && !profilePanel.contains(event.target) && !$('profile-open').contains(event.target)) profilePanel.hidden = true;
+  if (!profilePanel.hidden && !profilePanel.contains(event.target) && !$('profile-open').contains(event.target)) closeProfile();
 });
 for (const [index, color] of PROFILE_COLORS.entries()) {
   const label = document.createElement('label');
@@ -1014,7 +1015,7 @@ function connect() {
         try { localStorage.setItem('textworld-profile', JSON.stringify(profilePreference)); } catch { /* Continue for this session. */ }
         profilePending = null;
         $('profile-form').querySelector('[type="submit"]').disabled = false;
-        profilePanel.hidden = true;
+        closeProfile();
       }
     } else if (message.type === 'jump') {
       if (message.id !== selfId) peerCursors.jump(message.id);

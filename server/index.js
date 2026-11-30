@@ -273,13 +273,13 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     measurements.record('presence.ms', performance.now() - started);
     measurements.record('presence.recipients', recipients);
   };
-  const setProfile = (actor, value) => {
+  const setProfile = (actor, value, { charge = true } = {}) => {
     const { name, palette } = value;
     if (typeof name !== 'string' || !name.trim() || name.length > 24 || /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(name)) {
       throw new PolicyError('BAD_NAME', '이름은 1~24자로 입력해 주세요.');
     }
     if (palette !== undefined && !profileColor(palette)) throw new PolicyError('BAD_COLOR', '팔레트에서 색상을 선택해 주세요.');
-    actor.policy.charge('other', [actor.policy.move, actor.network?.move], 1, () => admitAction(1, actor.peer, actor.peer));
+    if (charge) actor.policy.charge('other', [actor.policy.move, actor.network?.move], 1, () => admitAction(1, actor.peer, actor.peer));
     if (palette !== undefined && actor.palette !== palette) {
       actor.peer.color = world.setAuthorPalette(actor.peer.id, palette);
       actor.palette = palette;
@@ -517,12 +517,12 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           if (view) actor.observer.setView(view);
           if (typeof message.name === 'string' && message.name.trim()) {
             const name = message.name.replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 24) || peer.name;
-            if (message.palette !== undefined) setProfile(actor, { name, palette: message.palette });
+            if (message.palette !== undefined) setProfile(actor, { name, palette: message.palette }, { charge: false });
             else peer.name = name;
           }
           presence(actor);
         } else if (message.type === 'profile') {
-          if (actor.nextProfileAt > policyNow()) throw new PolicyError('RATE_LIMITED', '프로필 변경이 너무 빠릅니다.', { status: 429, retryAfterMs: Math.ceil(actor.nextProfileAt - policyNow()) });
+          if (actor.nextProfileAt > policyNow()) throw new PolicyError('RATE_LIMITED', '프로필 변경이 너무 빠릅니다.', { status: 429, retryAfterMs: Math.max(1, Math.ceil(actor.nextProfileAt - policyNow())) });
           if (typeof message.id !== 'string' || message.id.length > 64 || !message.id || Object.keys(message).some(key => !['type', 'id', 'name', 'palette'].includes(key))) throw new PolicyError('BAD_PROFILE', '프로필 입력을 확인해 주세요.');
           setProfile(actor, message);
           actor.nextProfileAt = policyNow() + 1000;
