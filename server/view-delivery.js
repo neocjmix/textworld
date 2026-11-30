@@ -33,7 +33,7 @@ export function createViewDelivery({ write, record, intervalMs = 50, frameBytes 
 
   function enqueue(socket, message, started) {
     const compact = socket.textworldWireVersion === 1;
-    const encoded = compact ? encodeCompactView(message) : encodeView(message);
+    const encoded = compact ? encodeCompactView(message, socket.textworldPaletteColors === true) : encodeView(message);
     const bytes = Buffer.byteLength(encoded);
     let queue = pending.get(socket);
     if (queue && queue.bytes + 1 + bytes > frameBytes) {

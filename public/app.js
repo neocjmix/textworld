@@ -991,7 +991,7 @@ function connect() {
       if (!wasConnected) browserMeasurements.connected();
       if (!sameSession) {
         const view = requestedView();
-        send({ type: 'hello', batchVersion: 1, wireVersion: WIRE_VERSION, topologyDelta: 1, view, ...(profilePreference ? { name: profilePreference.name, ...(profilePreference.palette == null ? {} : { palette: profilePreference.palette }) } : {}) });
+        send({ type: 'hello', batchVersion: 1, wireVersion: WIRE_VERSION, paletteColors: 1, topologyDelta: 1, view, ...(profilePreference ? { name: profilePreference.name, ...(profilePreference.palette == null ? {} : { palette: profilePreference.palette }) } : {}) });
         sentView = JSON.stringify(view);
       } else reportView({ immediate: true });
       if (firstSnapshot) {

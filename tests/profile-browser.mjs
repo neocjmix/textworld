@@ -21,6 +21,13 @@ try {
  await first.locator('#menu-open').tap();
  await first.locator('#profile-open').tap();
  await first.screenshot({path:'/workspace/scratch/textworld-profile-panel.png'});
+ const originalViewport = first.viewportSize();
+ await first.setViewportSize({width:originalViewport.width,height:400});
+ await first.waitForTimeout(350);
+ const panelBox = await first.locator('#profile-panel').boundingBox();
+ assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= 400, 'profile stays inside reduced viewport');
+ await first.setViewportSize(originalViewport);
+ await first.waitForTimeout(350);
  await first.locator('#profile-name').fill('구름 여행자');
  await first.locator('input[name="profile-color"][value="7"]').check({force:true});
  await first.locator('.profile-save').tap();

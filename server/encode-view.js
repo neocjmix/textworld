@@ -2,7 +2,11 @@
 // view and CJK closure. Their immutable projections are shared across observers.
 // Only these public records may contribute reusable wire bytes.
 import { sections, cellColumns, peerColumns } from '../shared/wire.js';
-const encodedRecords = new WeakMap(), compactCells = new WeakMap(), compactPeers = new WeakMap();
+import { PROFILE_COLORS } from '../shared/profile-colors.js';
+const paletteIndices = new Map(PROFILE_COLORS.map((color, index) => [color.ink, index]));
+const wireColor = color => paletteIndices.get(color) ?? color;
+const wireColors = colors => Object.fromEntries(Object.entries(colors).map(([version, color]) => [version, wireColor(color)]));
+const encodedRecords = new WeakMap(), compactCells = new WeakMap(), compactPeers = new WeakMap(), compactPalettePeers = new WeakMap();
 const compactWorlds = new WeakMap();
 const counters = { records: 0, reused: 0, compactViews: 0 };
 export const encodingCounters = () => ({ ...counters });
@@ -16,27 +20,28 @@ function encodeRecord(record) {
   return encoded;
 }
 
-function compactRecord(record, columns, cache) {
+function compactRecord(record, columns, cache, palette = false) {
   let encoded = Object.isFrozen(record) ? cache.get(record) : undefined;
   if (encoded !== undefined) { counters.reused++; return encoded; }
-  encoded = JSON.stringify(columns.map(key => record[key]));
+  encoded = JSON.stringify(columns.map(key => palette && key === 'color' ? wireColor(record[key]) : record[key]));
   counters.records++;
   if (Object.isFrozen(record)) cache.set(record, encoded);
   return encoded;
 }
 const compactCellList = cells => '[' + cells.map(cell => compactRecord(cell, cellColumns, compactCells)).join(',') + ']';
-const compactPeerList = peers => '[' + peers.map(peer => compactRecord(peer, peerColumns, compactPeers)).join(',') + ']';
+const compactPeerList = (peers, palette = false) => '[' + peers.map(peer => compactRecord(peer, peerColumns, palette ? compactPalettePeers : compactPeers, palette)).join(',') + ']';
 const pointList = points => JSON.stringify(points.map(({ x, y }) => [x, y]));
 const markList = marks => JSON.stringify(marks.map(({ x, y, version }) => [x, y, version]));
 
-function compactObservation(o) {
+function compactObservation(o, palette = false) {
   const values = [];
   let mask = 0;
   for (let i = 0; i < sections.length; i++) {
     const key = sections[i], value = o[key];
     if (!value || !(Array.isArray(value) ? value.length : Object.keys(value).length)) continue;
     mask |= 1 << i;
-    values.push(key === 'cells' ? compactCellList(value) : key === 'peers' ? compactPeerList(value)
+    values.push(key === 'cells' ? compactCellList(value) : key === 'peers' ? compactPeerList(value, palette)
+      : key === 'colors' && palette ? JSON.stringify(wireColors(value))
       : key === 'forget' || key === 'unmark' ? pointList(value) : key === 'marks' ? markList(value) : JSON.stringify(value));
   }
   const { x, y, cols, rows } = o.view;
@@ -44,7 +49,7 @@ function compactObservation(o) {
     + (values.length ? ',' + values.join(',') : '') + ']';
 }
 
-export function encodeCompactView(message) {
+export function encodeCompactView(message, palette = false) {
   counters.compactViews++;
   const w = message.world;
   let metadata = Object.isFrozen(w) ? compactWorlds.get(w) : undefined;
@@ -52,13 +57,14 @@ export function encodeCompactView(message) {
     metadata = JSON.stringify([w.width, w.height, w.epoch, w.textLayout]);
     if (Object.isFrozen(w)) compactWorlds.set(w, metadata);
   }
-  return '[' + metadata + ',' + compactObservation(message.observation) + ']';
+  return '[' + metadata + ',' + compactObservation(message.observation, palette) + ']';
 }
 
-export function encodeCompactSnapshot(message) {
+export function encodeCompactSnapshot(message, palette = false) {
   const { type, cells, peers, marks, patch, ...metadata } = message;
-  const contents = patch ? 'null,' + compactObservation(patch)
-    : compactCellList(cells) + ',' + compactPeerList(peers) + ',' + markList(marks || []);
+  if (palette && metadata.colors) metadata.colors = wireColors(metadata.colors);
+  const contents = patch ? 'null,' + compactObservation(patch, palette)
+    : compactCellList(cells) + ',' + compactPeerList(peers, palette) + ',' + markList(marks || []);
   return '["tw1","s",' + JSON.stringify(metadata) + ',' + contents + ']';
 }
 

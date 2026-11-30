@@ -202,7 +202,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     // barriers: the client applies any preceding changes first.
     if (message.type !== 'ack') delivery.flush(socket);
     if (message.type === 'error') measurements.record(message.status === 429 ? 'ws.error_429' : 'ws.error_other');
-    return writeEncoded(socket, socket.textworldWireVersion === 1 && message.type === 'snapshot' ? encodeCompactSnapshot(message)
+    return writeEncoded(socket, socket.textworldWireVersion === 1 && message.type === 'snapshot' ? encodeCompactSnapshot(message, socket.textworldPaletteColors === true)
       : sharedSnapshot ? encodeSnapshot(message) : JSON.stringify(message));
   };
   const notify = () => { for (const listener of listeners.values()) listener(); };
@@ -509,6 +509,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           if (message.batchVersion === 1) {
             socket.textworldBatchVersion = 1;
             socket.textworldWireVersion = message.wireVersion === 1 ? 1 : 0;
+            socket.textworldPaletteColors = socket.textworldWireVersion === 1 && message.paletteColors === 1;
             socket.topologyDelta = message.topologyDelta === 1;
           }
           const view = message.view && validateView(message.view);

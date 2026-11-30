@@ -96,6 +96,10 @@ export class World {
     const meta = saved ? JSON.parse(saved.value) : { width, height, epoch: 1, seq: 0 };
     Object.assign(this, meta);
     this.cells = new Map(this.db.prepare('SELECT c.x,c.y,c.text,c.width,c.leadX,c.version,c.author,t.updatedAt,c.groupId AS "group" FROM cells c JOIN change_times t ON t.version=(SELECT MAX(version) FROM change_times WHERE version<=c.version)').all().map(cell => [cellKey(cell.x, cell.y), cell]));
+    this.lastAuthorVersion = new Map();
+    for (const cell of this.cells.values()) {
+      this.lastAuthorVersion.set(cell.author, Math.max(this.lastAuthorVersion.get(cell.author) || 0, cell.version));
+    }
     this.lastResize = this.now();
     this.ink = [...this.cells.values()].reduce((sum, cell) => sum + inkArea(cell), 0);
     this.densityController = new DensityController(this.now(), this.ink);
@@ -194,6 +198,7 @@ export class World {
       this.db.exec('COMMIT');
     } catch (error) { this.db.exec('ROLLBACK'); throw error; }
     this.seq = seq;
+    this.lastAuthorVersion.set(author, seq);
     for (const cell of cells) {
       const key = cellKey(cell.x, cell.y);
       this.ink += inkArea(cell) - inkArea(this.cells.get(key));
@@ -219,9 +224,17 @@ export class World {
     if (!color) throw new WorldError('BAD_COLOR', '색상을 선택해 주세요.');
     this.persistAuthor(author);
     const version = this.seq + 1;
-    this.db.prepare('INSERT OR REPLACE INTO author_color_changes(author,version,palette) VALUES (?,?,?)').run(author, version, palette);
     const changes = this.colorChanges.get(author) || [];
-    if (changes.length && changes.at(-1).version === version) changes.pop();
+    const previous = changes.at(-1);
+    // Repeated selections before this participant writes need only the latest.
+    const replace = previous && previous.version > (this.lastAuthorVersion.get(author) || 0);
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      if (replace) this.db.prepare('DELETE FROM author_color_changes WHERE author=? AND version=?').run(author, previous.version);
+      this.db.prepare('INSERT OR REPLACE INTO author_color_changes(author,version,palette) VALUES (?,?,?)').run(author, version, palette);
+      this.db.exec('COMMIT');
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    if (replace) changes.pop();
     changes.push({ version, palette });
     this.colorChanges.set(author, changes);
     return color.ink;
@@ -236,6 +249,7 @@ export class World {
     if (!this.persistedAuthors.has(author)) {
       this.db.prepare('DELETE FROM author_color_changes WHERE author=?').run(author);
       this.colorChanges.delete(author);
+      this.lastAuthorVersion.delete(author);
       this.usedColors.delete(this.authorColors.get(author));
       this.authorColors.delete(author);
     }

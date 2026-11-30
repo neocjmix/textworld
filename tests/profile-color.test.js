@@ -18,7 +18,12 @@ test('palette changes preserve the color of old writing across restart and allow
   const second = write('two', 3, 'B');
   world.setAuthorPalette('one', 7);
   const third = write('three', 4, '한');
-  world.reserveAuthor('two', '#234567'); world.setAuthorPalette('two', 7); world.persistAuthor('two');
+  world.reserveAuthor('two', '#234567');
+  world.setAuthorPalette('two', 2);
+  world.applyWrite({ author:'other', id:'other', epoch:world.epoch, x:8, y:2, text:'D' });
+  world.setAuthorPalette('two', 7);
+  assert.equal(world.db.prepare('SELECT COUNT(*) AS count FROM author_color_changes WHERE author=?').get('two').count, 1, 'selections before writing are coalesced');
+  world.persistAuthor('two');
   const fourth = world.applyWrite({ author:'two', id:'same-palette', epoch:world.epoch, x:6, y:2, text:'C' });
   assert.equal(world.authorColorAt('one', first.seq), '#123456');
   assert.equal(world.authorColorAt('one', second.seq), PROFILE_COLORS[1].ink);
@@ -28,6 +33,12 @@ test('palette changes preserve the color of old writing across restart and allow
   let observation = new Observer({world,peer,view:{cols:20,rows:8}}).read([]);
   assert.equal(observation.colors[second.seq], PROFILE_COLORS[1].ink);
   assert.equal(observation.colors[third.seq], PROFILE_COLORS[7].ink);
+  world.resize(136,64,[],{seed:42});
+  for (const [version, color] of [[first.seq,'#123456'], [second.seq,PROFILE_COLORS[1].ink], [third.seq,PROFILE_COLORS[7].ink]]) {
+    const cell = [...world.cells.values()].find(item => item.version === version && item.text);
+    assert.ok(cell, 'resize preserves this sparse test glyph');
+    assert.equal(world.authorColorAt(cell.author,cell.version),color);
+  }
   world.close(); world = new World({ storagePath:path });
   observation = new Observer({world,peer,view:{cols:20,rows:8}}).read([]);
   assert.equal(observation.colors[first.seq], '#123456');
