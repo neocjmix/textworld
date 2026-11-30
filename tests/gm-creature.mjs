@@ -12,11 +12,11 @@ try {
  do { await new Promise(r=>setTimeout(r,300)); s=await (await call('GET')).json(); } while(s.busy);
  const execution=call('POST',{command:'creature'});
  let body;
- for(let i=0;i<20&&!body;i++) { await new Promise(r=>setTimeout(r,20)); body=[...app.world.cells.values()].find(c=>c.text==='‹'); }
+ for(let i=0;i<20&&!body;i++) { await new Promise(r=>setTimeout(r,20)); body=[...app.world.cells.values()].find(c=>c.text==='<'); }
  assert.ok(body,'visible creature frame');
  app.world.applyWrite({author:'other',id:'overwrite',epoch:app.world.epoch,x:body.x,y:body.y,text:'X'});
  const response=await execution; assert.equal(response.status,200);
  assert.equal(app.world.getCell(body.x,body.y).text,'X','conditional cleanup preserves a competing overwrite');
- assert.ok([...app.world.cells.values()].some(c=>c.text==='✧'),'creature leaves a trail');
+ assert.ok([...app.world.cells.values()].some(c=>c.text==='·'),'creature leaves a trail');
  console.log('creature animation, trail and concurrent overwrite preservation passed');
 } finally { await app.close(); }

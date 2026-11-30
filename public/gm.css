@@ -1,1 +1,11 @@
 :root{font-family:system-ui,sans-serif;color:#242424;background:#f4f5f7}*{box-sizing:border-box}body{margin:0}main{max-width:540px;margin:auto;padding:48px 24px 72px}header{margin-bottom:30px}.eyebrow{font-size:12px;letter-spacing:.14em;font-weight:800;color:#536276}h1{font-size:36px;margin:8px 0}p{line-height:1.5;color:#626262}section{background:#fff;border:1px solid #d8dde3;border-radius:18px;padding:22px;box-shadow:0 5px 24px #17263c0a}label{display:block;font-weight:800;margin:18px 0 8px}.row{display:flex;gap:8px;flex-wrap:wrap}input{flex:1;min-width:130px;border:1px solid #c7ced5;border-radius:10px;padding:12px;font:inherit}button{border:0;border-radius:10px;background:#303e51;color:white;font:700 14px system-ui;padding:12px 16px;cursor:pointer}button:disabled{opacity:.4}.secondary,.grid button,.arrows button{background:#edf0f4;color:#283746}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:20px 0}.status{display:flex;gap:10px;align-items:center;margin-bottom:18px}.status #dot{color:#607897}.status #position{margin-left:auto;font-size:13px;color:#777}.arrows{display:grid;justify-items:center;gap:5px;margin:22px 0}.arrows div{display:flex;gap:5px}.arrows button{min-width:52px}a{color:#365679;font-weight:800}.hint{font-size:12px}#message{min-height:24px;color:#95584e}[hidden]{display:none!important}
+#panel { display: grid; gap: 18px; }
+h2 { font-size: 20px; margin: 0 0 10px; }
+select { flex: 1; min-width: 120px; border: 1px solid #c7ced5; border-radius: 10px; padding: 10px; background: #fff; font: inherit; }
+#editor { border: 1px solid #c7ced5; border-radius: 10px; overflow: hidden; }
+#editor .cm-editor { font: 13px/1.5 ui-monospace, monospace; max-height: 55vh; }
+#editor .cm-scroller { overflow: auto; }
+.toolbar { margin-top: 12px; }
+.file-button { display: inline-flex; align-items: center; margin: 0; padding: 10px 14px; background: #edf0f4; border-radius: 10px; font-size: 14px; cursor: pointer; }
+.file-button input { width: 1px; height: 1px; opacity: 0; position: absolute; }
+#message { white-space: pre-wrap; position: sticky; bottom: 8px; background: #fff; }

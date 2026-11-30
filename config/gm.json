@@ -1,0 +1,325 @@
+{
+  "version": 1,
+  "identity": {
+    "id": "gm-0001",
+    "name": "0001"
+  },
+  "rhythm": {
+    "stepPauseMs": [
+      350,
+      800
+    ],
+    "idlePollMs": [
+      500,
+      900
+    ],
+    "nearbyCells": 8,
+    "specialCooldownMs": 30000
+  },
+  "states": [
+    {
+      "id": "wander",
+      "label": "돌아다니기",
+      "weight": 5,
+      "durationMs": [
+        8000,
+        24000
+      ],
+      "actions": [
+        "step",
+        "step",
+        "turn",
+        "pause"
+      ]
+    },
+    {
+      "id": "linger",
+      "label": "서성거리기",
+      "weight": 3,
+      "durationMs": [
+        8000,
+        22000
+      ],
+      "actions": [
+        "step",
+        "turn",
+        "pause",
+        "turn"
+      ]
+    },
+    {
+      "id": "rest",
+      "label": "머무르기",
+      "weight": 2,
+      "durationMs": [
+        5000,
+        20000
+      ],
+      "actions": [
+        "pause",
+        "pause",
+        "small_jump"
+      ]
+    }
+  ],
+  "events": [
+    {
+      "action": "mark",
+      "intervalMs": [
+        50000,
+        120000
+      ],
+      "condition": "empty"
+    },
+    {
+      "action": "mutter",
+      "intervalMs": [
+        120000,
+        300000
+      ],
+      "condition": "always"
+    },
+    {
+      "action": "encounter",
+      "intervalMs": [
+        120000,
+        300000
+      ],
+      "condition": "near"
+    },
+    {
+      "action": "drawing",
+      "intervalMs": [
+        600000,
+        1800000
+      ],
+      "condition": "empty"
+    },
+    {
+      "action": "creature",
+      "intervalMs": [
+        900000,
+        1800000
+      ],
+      "condition": "empty"
+    }
+  ],
+  "phrases": {
+    "mutter": [
+      "이쪽이었나",
+      "조금만 더",
+      "아무것도 없네",
+      "한 번 더 해 볼까",
+      "어, 아니네",
+      "그냥 두자",
+      "배고프다",
+      "이상하다. 방금 봤는데",
+      "거의 다 왔어",
+      "으음",
+      "그게 거기 있었구나",
+      "잠깐만"
+    ],
+    "encounter": [
+      "어, 안녕",
+      "여기 있었구나",
+      "같이 보고 있었어?",
+      "안녕. 나도 지나가는 중이야",
+      "방금 뭐 지나가지 않았어?",
+      "반가워"
+    ],
+    "marks": [
+      "·",
+      "○",
+      "∴",
+      "~",
+      "!"
+    ]
+  },
+  "pictures": [
+    "  .--.\n /    \\\n|  ..  |\n \\____/",
+    "     /\\\n    /  \\\n---/----\\---\n  /______\\",
+    " (  )\n(    )\n  ||\n  ||"
+  ],
+  "animation": {
+    "frames": [
+      "<(·)>",
+      "<(  )>",
+      "<(·)>",
+      "<(  )>"
+    ],
+    "frameMs": 500,
+    "trail": "·",
+    "advance": 5
+  },
+  "actions": {
+    "step": {
+      "label": "한두 칸 걷기",
+      "cooldownMs": 0,
+      "sequence": [
+        {
+          "type": "move",
+          "dx": 1,
+          "dy": 0,
+          "rotate": true
+        }
+      ]
+    },
+    "turn": {
+      "label": "방향 바꾸기",
+      "cooldownMs": 0,
+      "sequence": [
+        {
+          "type": "turn"
+        },
+        {
+          "type": "wait",
+          "ms": [
+            300,
+            1000
+          ]
+        }
+      ]
+    },
+    "pause": {
+      "label": "잠깐 멈추기",
+      "cooldownMs": 0,
+      "sequence": [
+        {
+          "type": "wait",
+          "ms": [
+            900,
+            3000
+          ]
+        }
+      ]
+    },
+    "small_jump": {
+      "label": "점프",
+      "cooldownMs": 2500,
+      "sequence": [
+        {
+          "type": "jump"
+        },
+        {
+          "type": "wait",
+          "ms": [
+            400,
+            1000
+          ]
+        }
+      ]
+    },
+    "mark": {
+      "label": "작은 표식",
+      "cooldownMs": 30000,
+      "sequence": [
+        {
+          "type": "choose",
+          "list": "marks"
+        },
+        {
+          "type": "move",
+          "dx": -1,
+          "dy": 0,
+          "rotate": true
+        },
+        {
+          "type": "wait",
+          "ms": [
+            1800,
+            3500
+          ]
+        }
+      ]
+    },
+    "mutter": {
+      "label": "혼잣말",
+      "cooldownMs": 120000,
+      "sequence": [
+        {
+          "type": "choose",
+          "list": "mutter"
+        },
+        {
+          "type": "wait",
+          "ms": [
+            1000,
+            2500
+          ]
+        }
+      ]
+    },
+    "encounter": {
+      "label": "만남",
+      "cooldownMs": 120000,
+      "sequence": [
+        {
+          "type": "choose",
+          "list": "encounter"
+        },
+        {
+          "type": "wait",
+          "ms": [
+            800,
+            1800
+          ]
+        }
+      ]
+    },
+    "drawing": {
+      "label": "그림",
+      "cooldownMs": 600000,
+      "sequence": [
+        {
+          "type": "special",
+          "name": "picture"
+        },
+        {
+          "type": "wait",
+          "ms": [
+            1500,
+            3000
+          ]
+        }
+      ]
+    },
+    "creature": {
+      "label": "생명체",
+      "cooldownMs": 600000,
+      "sequence": [
+        {
+          "type": "special",
+          "name": "creature"
+        }
+      ]
+    },
+    "hop_walk": {
+      "label": "점프하고 걷기",
+      "cooldownMs": 0,
+      "sequence": [
+        {
+          "type": "jump"
+        },
+        {
+          "type": "move",
+          "dx": 1,
+          "dy": 0,
+          "rotate": true
+        },
+        {
+          "type": "wait",
+          "ms": [
+            350,
+            650
+          ]
+        },
+        {
+          "type": "move",
+          "dx": 1,
+          "dy": 0,
+          "rotate": true
+        }
+      ]
+    }
+  }
+}

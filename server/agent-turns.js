@@ -78,7 +78,7 @@ function prepare(request) {
       case 'jump':
         fields(action, ['type']);
         normalized = { type: 'jump' };
-        steps = [{ kind: 'jump', durationMs: 480 }];
+        steps = [{ kind: 'jump', durationMs: 1 }];
         break;
       case 'wait':
         fields(action, ['type', 'ms']);
