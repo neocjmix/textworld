@@ -16,6 +16,7 @@ import { createTurnRunner } from './agent-turns.js';
 import { createAgentHTTP } from './agent-http.js';
 import { createLivePlaytest } from './live-playtest.js';
 import { createGMBot } from './gm-bot.js';
+import { GM_NAME } from './gm-behavior.js';
 import { Measurements, route as measurementRoute, metricStatus } from './measurements.js';
 import { dashboardSeries } from './dashboard-metrics.js';
 import { UsageSession, USAGE_SAMPLE } from './usage-patterns.js';
@@ -347,7 +348,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const gm = gmToken ? createGMBot({ token: gmToken, world, runner, publish,
     peers: actor => spatial.peersFor(actor), removeActor,
     createActor: () => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },
-      { name: '달콩', view: { cols: 48, rows: 20 } }); presence(actor); return actor; } }) : null;
+      { name: GM_NAME, view: { cols: 48, rows: 20 } }); presence(actor); return actor; } }) : null;
   const mcp = createMCPAgent({ agentHTTP,
     acceptRequest: req => networks.get(identifyNetwork(req)).request.spend() });
   const json = (res, status, value) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };

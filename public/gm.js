@@ -9,7 +9,9 @@ async function request(command, extra = {}) {
   return data;
 }
 function render(state) {
-  $('activity').textContent = state.online ? state.activity : '접속 중';
+  $('activity').textContent = state.busy ? state.activity : '대기 중';
+  if (!state.online) $('activity').textContent = '접속 중';
+  $('last-action').textContent = state.online && !state.busy ? '직전 행동 · ' + state.activity.replace(/ 중$/, '') : '';
   $('position').textContent = state.cursor ? `${state.cursor.x}, ${state.cursor.y}` : '';
   $('mode').textContent = state.mode === 'auto' ? '자동 활동 중' : '직접 조종 중';
   if (state.cursor) $('visit').href = `/#x=${state.cursor.x}&y=${state.cursor.y}`;
