@@ -15,6 +15,7 @@ import { SpatialSubscriptions } from './spatial-subscriptions.js';
 import { createTurnRunner } from './agent-turns.js';
 import { createAgentHTTP } from './agent-http.js';
 import { createLivePlaytest } from './live-playtest.js';
+import { createGMBot } from './gm-bot.js';
 import { Measurements, route as measurementRoute, metricStatus } from './measurements.js';
 import { dashboardSeries } from './dashboard-metrics.js';
 import { UsageSession, USAGE_SAMPLE } from './usage-patterns.js';
@@ -67,7 +68,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   metricsPath, metricsToken = process.env.TEXTWORLD_METRICS_TOKEN || '', metricsEnabled = true,
   trustProxy = process.env.TEXTWORLD_TRUST_PROXY || (process.env.RAILWAY_ENVIRONMENT_ID ? 'railway' : false),
   identifyNetwork = req => networkKey(req, trustProxy),
-  playtestToken = process.env.TEXTWORLD_PLAYTEST_TOKEN || '', playtestDirectory = resolve(dirname(storagePath), 'playtests') } = {}) {
+  playtestToken = process.env.TEXTWORLD_PLAYTEST_TOKEN || '', playtestDirectory = resolve(dirname(storagePath), 'playtests'),
+  gmToken = process.env.TEXTWORLD_GM_TOKEN || '' } = {}) {
   if (!Number.isSafeInteger(maxParticipants) || maxParticipants < 1) throw new RangeError('Invalid participant capacity');
   if (!Number.isSafeInteger(compressionThreshold) || compressionThreshold < 1024) throw new RangeError('Invalid compression threshold');
   if (!Number.isSafeInteger(actionRate) || actionRate < 1 || !Number.isSafeInteger(actionBurst) || actionBurst < 1) throw new RangeError('Invalid world action budget');
@@ -342,6 +344,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     listeners.set(actor, listener);
     return () => listeners.delete(actor);
   } });
+  const gm = gmToken ? createGMBot({ token: gmToken, world, runner, publish,
+    peers: actor => spatial.peersFor(actor), removeActor,
+    createActor: () => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },
+      { name: '달콩', view: { cols: 48, rows: 20 } }); presence(actor); return actor; } }) : null;
   const mcp = createMCPAgent({ agentHTTP,
     acceptRequest: req => networks.get(identifyNetwork(req)).request.spend() });
   const json = (res, status, value) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };
@@ -360,6 +366,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     res.once('finish',account);res.once('close',account);
     try {
       const url = new URL(req.url, 'http://textworld.local');
+      if (url.pathname === '/api/gm') {
+        if (!gm) return json(res, 404, { error: 'Not found' });
+        return await gm.handle(req, res, json);
+      }
       if (url.pathname === '/api/playtest') {
         if (!live) return json(res, 404, { error: 'Not found' });
         return await live.handle(req, res, url, json);
@@ -605,6 +615,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     close: async () => {
       closing = true; clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
       await live?.close();
+      await gm?.close();
       await stopResize(world);
       agentHTTP.close(); await runner.shutdown(); await mcp.close();
       for (const actor of actors) removeActor(actor);

@@ -8,7 +8,7 @@ export async function buildAssets(root, directory = resolve(root, '.build')) {
   // Never publish HTML pointing at an incomplete build. Production builds run
   // in the next deployment's container, before it can receive any traffic.
   await rm(directory, { recursive: true, force: true });
-  const entries = { entry: 'public/entry.js', app: 'public/app.js', cost: 'public/cost.js', style: 'public/style.css', sarasa: 'public/fonts/sarasa.css' };
+  const entries = { entry: 'public/entry.js', app: 'public/app.js', cost: 'public/cost.js', gm: 'public/gm.js', gmstyle: 'public/gm.css', style: 'public/style.css', sarasa: 'public/fonts/sarasa.css' };
   const result = await build({ absWorkingDir: root, entryPoints: entries,
     outdir: resolve(directory, 'assets'), entryNames: '[name]-[hash]', chunkNames: 'chunk-[hash]',
     bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022',
