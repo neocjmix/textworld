@@ -33,11 +33,14 @@ test('only an operator grant can edit the resident GM through the private ChatGP
   const params=new URLSearchParams({client_id,redirect_uri,resource,state:'test',response_type:'code',scope:'gm.behavior',
     code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
   const approval=path('authorization_endpoint')+'?'+params;
-  assert.equal((await request(approval)).status,200);
+  const consentPage = await request(approval);
+  assert.equal(consentPage.status, 200);
+  assert.equal(consentPage.headers['referrer-policy'], 'same-origin');
   assert.equal((await request(approval,form({key:gmToken},{origin:'https://example.com'}))).status,403);
   assert.equal((await request(approval,form({key:'incorrect'},{origin:issuer}))).status,403);
   const consent=await request(approval,form({key:gmToken},{origin:issuer}));
   assert.equal(consent.status,303);
+  assert.equal(consent.headers['referrer-policy'], 'no-referrer');
   const redirect=new URL(consent.headers.location);
   assert.equal(redirect.searchParams.get('iss'),issuer);
   assert.equal(redirect.searchParams.get('state'),'test');

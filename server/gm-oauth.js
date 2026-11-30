@@ -126,6 +126,8 @@ export function createGMOAuth({token, db, issuer, charge, verifyOperator, now = 
         const params=url.searchParams, client=authorizeRequest(params);
         res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'; base-uri 'none'");
         if (req.method === 'GET') {
+          // A native form POST needs its same-origin Origin for the consent check below.
+          res.setHeader('Referrer-Policy', 'same-origin');
           res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(consent);
         } else {
           if (req.method !== 'POST') throw fail('method_not_allowed',405);
