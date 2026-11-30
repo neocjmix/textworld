@@ -84,6 +84,11 @@ export class World {
     indexMaintenance(this.db);
     this.now = now;
     this.reservedAuthors = new Set();
+    // A crash can leave the choice of an active but unwritten participant
+    // after housekeeping discarded its unused author record.
+    this.db.exec(`DELETE FROM author_color_changes WHERE
+      NOT EXISTS (SELECT 1 FROM author_colors a WHERE a.author=author_color_changes.author)
+      AND NOT EXISTS (SELECT 1 FROM cells c WHERE c.author=author_color_changes.author)`);
     this.authorColors = new Map(this.db.prepare("SELECT author,color FROM author_colors").all().map(row => [row.author,row.color]));
     this.colorChanges = new Map();
     for (const row of this.db.prepare('SELECT author,version,palette FROM author_color_changes ORDER BY author,version').all()) {

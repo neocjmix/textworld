@@ -50,3 +50,19 @@ test('palette changes preserve the color of old writing across restart and allow
   assert.equal(observation.colors[third.seq], PROFILE_COLORS[7].ink);
  } finally { world.close(); rmSync(dir, {recursive:true,force:true}); }
 });
+
+test('restart discards orphaned choices without deleting colors still referenced by cells', () => {
+ const dir=mkdtempSync(join(tmpdir(),'textworld-orphan-')), path=join(dir,'world.sqlite');
+ let world=new World({storagePath:path});
+ try {
+  world.reserveAuthor('orphan','#123456'); world.setAuthorPalette('orphan',1);
+  world.reserveAuthor('survivor','#234567'); world.setAuthorPalette('survivor',7);
+  world.applyWrite({author:'survivor',id:'text',epoch:world.epoch,x:3,y:2,text:'X'});
+  world.db.prepare('DELETE FROM author_colors WHERE author=?').run('orphan');
+  world.db.prepare('DELETE FROM author_colors WHERE author=?').run('survivor');
+  world.close(); world=new World({storagePath:path});
+  assert.equal(world.colorChanges.has('orphan'),false);
+  const cell=[...world.cells.values()].find(item=>item.text==='X');
+  assert.equal(world.authorColorAt('survivor',cell.version),PROFILE_COLORS[7].ink);
+ } finally {world.close();rmSync(dir,{recursive:true,force:true});}
+});
