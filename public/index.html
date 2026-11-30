@@ -22,7 +22,10 @@
       <div id="viewport">
         <canvas id="field" aria-label="공유 글자 지도. 드래그하거나 스크롤하면 중앙 커서가 이동합니다. 지도를 탭하고 중앙 칸에 입력하세요."></canvas>
         <div id="input" contenteditable="false" role="textbox" aria-multiline="true" aria-disabled="true" tabindex="0" inputmode="text" enterkeyhint="enter" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="지도 커서 위치에 바로 입력" aria-describedby="map-instructions"></div>
-        <div id="cursor" aria-hidden="true" hidden></div>
+        <div id="cursor-layer" aria-hidden="true">
+          <canvas id="peer-cursors" width="1" height="1"></canvas>
+          <div id="cursor" hidden></div>
+        </div>
         <p id="map-instructions" class="sr-only">지도를 움직이면 입력 위치가 바뀝니다. 커서는 중심부를 따라가며 움직임이 끝나면 중심보다 조금 위에 놓입니다. 지도를 탭하면 키보드를 열어 커서 위치에 입력합니다. 방향키로 이동하고, Enter로 글을 시작한 열의 다음 행에 갑니다. 입력은 기존 글자를 덮어씁니다.</p>
       </div>
 

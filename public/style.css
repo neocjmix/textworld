@@ -89,20 +89,23 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   -webkit-text-fill-color: var(--author-color, var(--ink));
 }
 #input[data-native-preview]::selection { color: var(--ink); background: #dedede; }
+#cursor-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+#peer-cursors { position: absolute; top: 0; left: 0; image-rendering: pixelated; }
 #cursor {
   position: absolute;
-  z-index: 1;
   left: var(--cursor-x, 50%);
   top: var(--cursor-y, 50%);
   transform: translate(-50%, -50%);
-  width: calc(var(--cell-width) - 2px);
-  height: calc(var(--cell-height) - 2px);
-  border: 2px solid var(--accent);
-  background: #20202014;
-  pointer-events: none;
+  width: var(--cell-width);
+  height: var(--cell-height);
+  background: var(--cursor-fill);
 }
-#cursor::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); }
-#input:focus ~ #cursor { background: #20202029; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .surface { background: var(--paper); border: 1px solid #d9d9d9; box-shadow: 0 1px 4px #0000000d; }

@@ -8,6 +8,7 @@ import { createNativeInput } from './native-input.js';
 import { projectLocalCells } from './local-world.js';
 import { createNativeSurface } from './native-surface.js';
 import { createCameraMotion } from './camera-motion.js';
+import { cursorFill, createPeerCursorLayer } from './cursor-colors.js';
 import { createKeyboardViewport } from './keyboard-viewport.js';
 import { decodeWire, WIRE_VERSION } from '/shared/wire.js';
 import { createPaintDamage, visibleInstances } from './paint-damage.js';
@@ -17,6 +18,7 @@ const $ = id => document.getElementById(id);
 const app = $('app');
 const canvas = $('field');
 const ctx = canvas.getContext('2d');
+const peerCursors = createPeerCursorLayer($('peer-cursors'));
 const input = $('input');
 const nativeSurface = createNativeSurface(input);
 const baseCell = { width: 9, height: 26 };
@@ -214,7 +216,7 @@ function updateCursorSurface() {
   app.style.setProperty('--cursor-y', `${y}px`);
   const position = cursorMotion.position;
   const far = Math.hypot(x - position.x, y - position.y) > Math.max(size.width, size.height) / 2;
-  cursorMotion.setTarget({ x, y }, { immediate: !cursorPositionReady || far || composing || viewportMotion, timeConstant: 90 });
+  cursorMotion.setTarget({ x, y }, { immediate: !cursorPositionReady || far || composing || viewportMotion, timeConstant: 65 });
   cursorPositionReady = true;
   updateNativeSurface();
 }
@@ -306,23 +308,13 @@ function labelWidth(label) {
   }
   return width;
 }
-function paintCursor(peer, x, y, d) {
-  const own = peer.id === selfId, color = own ? ink : peer.color || ink;
-  ctx.fillStyle = color;
-  ctx.globalAlpha = own ? .1 : .15;
-  ctx.fillRect(x + 1, y + 1, d.width - 2, d.height - 2);
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = own ? 2 : 1.5;
-  ctx.strokeRect(x + 1, y + 1, d.width - 2, d.height - 2);
-  ctx.fillRect(x + 2, y + d.height - 4, d.width - 4, 2);
-  if (!own) {
-    ctx.font = '10px Arial';
-    const label = peer.name || '방문자', width = labelWidth(label);
-    ctx.fillRect(x, y - 15, width, 14);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(label, x + 4, y - 4);
-  }
+function paintName(peer, x, y) {
+  ctx.font = '10px Arial';
+  const label = peer.name || '방문자', width = labelWidth(label);
+  ctx.fillStyle = peer.color || ink;
+  ctx.fillRect(x, y - 15, width, 14);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(label, x + 4, y - 4);
 }
 function paintText(text, x, y, d, columns, fonts) {
   // Sarasa Fixed has genuine 1:2 advances; do not squeeze proportional glyphs.
@@ -351,6 +343,7 @@ function draw(cameraFrame = false) {
     ctx.fillStyle = paper; ctx.fillRect(0, 0, paintWidth, paintHeight); return;
   }
   const d = dimensions(), v = visible();
+  peerCursors.draw(peers, selfId, world, camera, v, d);
   const startX = Math.floor(camera.x), startY = Math.floor(camera.y);
   const fonts = { normal: `${18 * zoom}px ${mapFont}`, compact: `${9 * zoom}px ${mapFont}`, current: null };
   const glyphs = [], cursors = [];
@@ -462,13 +455,13 @@ function draw(cameraFrame = false) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   for (const item of cursors) {
-    if (damage.includes(item.bounds)) paintCursor(item.peer, item.px, item.py, d);
+    if (damage.includes(item.bounds)) paintName(item.peer, item.px, item.py);
   }
   if (cameraFrame) for (const peer of peers.values()) {
     if (peer.id === selfId) continue;
     for (const y of visibleInstances(peer.y, world.height, startY, camera.y + v.rows))
       for (const x of visibleInstances(peer.x, world.width, startX, camera.x + v.cols))
-        paintCursor(peer, (x - camera.x) * d.width, (y - camera.y) * d.height, d);
+        paintName(peer, (x - camera.x) * d.width, (y - camera.y) * d.height);
   }
   ctx.restore();
   lastPaint.glyphs = drawnGlyphs;
@@ -804,6 +797,7 @@ function applyView(message) {
   return true;
 }
 function installObservation(observation, metadata) {
+  if (!observation.partial || observation.peers.length || observation.departed?.length) peerCursors.invalidate();
   if (observation.partial) {
     for (const version of observation.forgetVersions || []) {
       delete freshnessBands[version];
@@ -890,8 +884,10 @@ function connect() {
         peers = new Map(message.peers.map(peer => [peer.id, peer]));
       }
       awaitingViewSnapshot = false;
-      $('cursor').hidden = false;
       const me = peers.get(selfId);
+      peerCursors.invalidate();
+      $('cursor').style.setProperty('--cursor-fill', cursorFill(me?.color));
+      $('cursor').hidden = false;
       input.style.setProperty("--author-color", me?.color || ink);
       try { reconcileInput(message.input); }
       catch { actions.clear(); pending.clear(); cursorInput.restore(message.input.state); cursor = { ...cursorInput.cursor }; }
