@@ -487,12 +487,24 @@ function positionViewport() {
   if (y !== viewportOrigin.y) app.style.setProperty('--app-top', `${y}px`);
   viewportOrigin = { x, y };
 }
+function keepInputInView(height) {
+  // The invisible focused DOM host can make Safari scroll, even when the
+  // world correctly ignores a suspect reading. An active IME paints at the cell.
+  const limit = `${Math.max(height / 2, height - dimensions().height / 2)}px`;
+  if (input.style.getPropertyValue('--input-max-y') !== limit) input.style.setProperty('--input-max-y', limit);
+}
 function fitVisualViewport() {
   viewportFrame = null;
   positionViewport();
   const now = performance.now(), v = window.visualViewport, dpr = window.devicePixelRatio || 1;
-  const visualWidth = v?.width || innerWidth, visualHeight = v?.height || innerHeight;
+  const visualWidth = v?.width ?? innerWidth, visualHeight = v?.height ?? innerHeight;
   const layoutWidth = app.clientWidth, layoutHeight = app.clientHeight, pageScale = Math.abs((v?.scale || 1) - 1) < .02;
+  // While no content can be displayed keep the last camera and subscription.
+  // ResizeObserver or the visual viewport will wake the map as space returns.
+  if (Math.min(layoutWidth, layoutHeight, visualWidth, visualHeight) <= 0) {
+    if (now < sampleUntil && !document.hidden) viewportFrame = requestAnimationFrame(fitVisualViewport);
+    return;
+  }
   // Fractional viewport noise at native scale must not clear a retina canvas.
   const width = pageScale && Math.abs(visualWidth - layoutWidth) <= 1 ? layoutWidth : visualWidth;
   const rect = navigator.virtualKeyboard?.boundingRect;
@@ -505,6 +517,7 @@ function fitVisualViewport() {
     pageScale, focused: document.activeElement === input,
     docked, margin: Math.max(56, dimensions().height * 1.5), reduced: reducedMotion() }, now);
   const { height } = geometry;
+  keepInputInView(Math.min(availableHeight, height));
   keyboardPlacement = geometry.placement;
   // Let CSS fill its own layout viewport. Only give the inner map an
   // explicit clip when the independently observed available area differs.
@@ -547,6 +560,7 @@ function fitVisualViewport() {
 }
 function queueViewport() {
   positionViewport();
+  keepInputInView(Math.min(size.height, window.visualViewport?.height || innerHeight));
   if (document.activeElement === input || keyboardVisible) sampleUntil = performance.now() + keyboardViewport.watchMs;
   sampleViewportOnce();
 }

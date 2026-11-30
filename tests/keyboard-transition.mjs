@@ -142,7 +142,7 @@ async function checkDocumentScroll(page) {
   const before = await page.locator('#cursor').boundingBox();
   await page.addStyleTag({ content: 'html, body { height: 1800px; overflow: visible; }' });
   await page.evaluate(() => scrollTo(0, 80));
-  await page.waitForFunction(() => scrollY >= 79 && Math.abs(document.querySelector('#app').getBoundingClientRect().top) < 1);
+  await page.waitForFunction(() => scrollY >= 79 && Math.abs(document.querySelector('#field').getBoundingClientRect().top) < 1);
   const after = await page.locator('#cursor').boundingBox();
   assert.ok(Math.abs(after.y - before.y) <= 1, 'a real document scroll must not move the same cell on screen');
   await page.evaluate(() => scrollTo(0, 0));

@@ -28,7 +28,7 @@ export function createKeyboardViewport() {
       }
       const visual = reduced || docked ? raw : median(olderVisual, previousVisual, raw);
       olderVisual = previousVisual; previousVisual = raw;
-      if (!pageScale) return { height: raw, controlsHeight: raw, anchor: Math.min(raw * .5, anchor),
+      if (!pageScale) return { height: raw, controlsHeight: raw, anchor: visible ? Math.max(raw * .5, raw - margin) : raw * .43,
         resting, visible, placement: 'zoom', measuring: false, inputReady: false };
 
       const active = focused || visible;
@@ -63,10 +63,11 @@ export function createKeyboardViewport() {
         else { accepted = height; dropSince = null; }
         placement = docked ? 'keyboard' : useLayout && !layoutFailed ? 'layout' : 'reveal';
         const bottom = Math.max(height / 2, height - margin);
+        const alignDelay = bottom - anchor > margin ? confirmationMs : reduced ? 0 : 100;
         if (placement === 'reveal') anchor = Math.min(anchor, bottom);
         // The layout clip applies immediately. Moving a readable cell down
         // can wait for the first size to settle; revealing a covered cell cannot.
-        else if (!pending && focused && (bottom <= anchor || docked || reduced || (!mismatch && quiet >= 100))) anchor = bottom;
+        else if (!pending && focused && (bottom <= anchor || (!mismatch && quiet >= alignDelay))) anchor = bottom;
         inputReady = !pending && (docked || quiet >= confirmationMs) && height <= raw + 1;
       } else {
         if (dismissed || !focused) {

@@ -28,10 +28,14 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 #app {
   position: absolute;
   inset: 0;
-  transform: translate3d(var(--app-left, 0px), var(--app-top, 0px), 0);
   isolation: isolate;
 }
-#map-surface { position: relative; width: var(--app-width, 100%); height: var(--app-height, 100%); overflow: clip; }
+#map-surface {
+  position: relative;
+  width: var(--app-width, 100%); height: var(--app-height, 100%);
+  transform: translate3d(var(--app-left, 0px), var(--app-top, 0px), 0);
+  overflow: clip;
+}
 #mobile-only { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
 #mobile-only h1 { margin: 0; font-size: clamp(38px, 5vw, 64px); letter-spacing: -.065em; line-height: 1; }
 #mobile-only p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--muted); word-break: keep-all; }
@@ -42,7 +46,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   position: absolute;
   z-index: 1;
   left: var(--cursor-x, 50%);
-  top: var(--cursor-y, 50%);
+  top: min(var(--cursor-y, 50%), var(--input-max-y, 100%));
   width: var(--cell-width);
   height: var(--cell-height);
   min-width: 1px;
@@ -71,7 +75,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 /* Safari scrolls the native caret into view when the keyboard appears. Keep
    the invisible touch target inside even a short viewport. An active IME
    paints its own range at the addressed cell as usual. */
-#input[data-touch-focus]:not([data-native-preview]) { top: min(44px, 15%); }
+#input[data-touch-focus]:not([data-native-preview]) { top: min(44px, 15%, var(--input-max-y, 100%)); }
 #input[data-native-preview] {
   left: 0;
   top: 0;

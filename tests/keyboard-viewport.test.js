@@ -16,7 +16,7 @@ function fixture(resting = 714) {
 }
 
 test('the CSS viewport docks at any height, including a shallow keyboard and a very short remaining screen', () => {
-  for (const height of [704, 651, 518, 406, 349, 267, 178, 113, 74]) {
+  for (const height of [704, 651, 518, 406, 349, 267, 178, 113, 74, 13, 1]) {
     const { read, hold } = fixture();
     const view = read(50, height, { layoutHeight: height });
     assert.equal(view.height, height); assert.equal(view.placement, 'layout');
@@ -31,7 +31,8 @@ test('a hardware keyboard, a different keyboard on reopen, and a page-scale chan
   keyboard.blur(); hold(900, 714, { focused: false });
   const warm = read(1300, 714);
   assert.equal(warm.visible, false); assert.equal(warm.anchor, 714 * .43);
-  assert.equal(read(1316, 293, { pageScale: false }).placement, 'zoom');
+  const zoom = read(1316, 293, { pageScale: false });
+  assert.equal(zoom.placement, 'zoom'); assert.equal(zoom.anchor, 293 * .43);
   assert.equal(hold(1350, 582).anchor, 714 * .43);
 });
 
@@ -85,6 +86,19 @@ test('an actual reversal in the CSS box switches only that opening to reveal; a 
     assert.equal(view.anchor, end - 56);
     keyboard.blur(); hold(1050, 714, { focused: false });
     assert.equal(hold(1450, 510, { layoutHeight: 510 }).placement, 'layout');
+  }
+});
+
+test('a pause on the way to a taller keyboard does not pull a readable cell towards an intermediate bottom', () => {
+  for (const reduced of [false, true]) {
+    const { read } = fixture(844);
+    let view;
+    for (let t = 0; t < 1100; t += 16) {
+      const h = t < 100 ? 844 : t < 245 ? 650 : t < 277 ? 530 : 398;
+      view = read(t, h, { layoutHeight: h, reduced });
+      assert.ok(view.anchor <= 844 * .43);
+    }
+    assert.equal(view.anchor, 342);
   }
 });
 

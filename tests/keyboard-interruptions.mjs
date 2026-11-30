@@ -19,7 +19,9 @@ async function checkLayoutResize(page, engine) {
   await page.goto(url + '/#x=16&y=8');
   await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
   await page.touchscreen.tap(165, 180);
+  await page.waitForFunction(() => document.activeElement.id === 'input');
   const first = await page.evaluate(() => window.textworld.inspect().cursor);
+  const backing = await page.locator('#field').evaluate(field => field.height);
   const rows = [];
   for (const height of [651, 507, 267, 113, 74, 714]) {
     await page.setViewportSize({ width: 402, height });
@@ -28,7 +30,15 @@ async function checkLayoutResize(page, engine) {
       return document.querySelector('#app').clientHeight === height && !s.viewportSettling && !s.cameraActive && !s.cursorActive
         && Math.abs(s.viewport.rows * 26 * s.zoom - height) < .1
         && s.keyboardPlacement === (height === 714 ? 'reading' : 'layout');
-    }, height, { timeout: 6000 });
+    }, height, { timeout: 6000 }).catch(async error => {
+      const actual = await page.evaluate(() => {
+        const s = window.textworld.inspect();
+        return { dom: document.querySelector('#app').clientHeight, visible: visualViewport.height, scale: visualViewport.scale,
+          field: document.querySelector('#field').clientHeight, placement: s.keyboardPlacement,
+          settling: s.viewportSettling, camera: s.cameraActive, focus: document.activeElement.id };
+      });
+      throw Error(`${engine} layout height ${height}: ${JSON.stringify(actual)}`, { cause: error });
+    });
     const result = await page.evaluate(() => {
       const app = document.querySelector('#app'), field = document.querySelector('#field');
       const caret = document.querySelector('#cursor').getBoundingClientRect();
@@ -37,6 +47,7 @@ async function checkLayoutResize(page, engine) {
     });
     const y = height === 714 ? 714 * .43 : Math.max(height / 2, height - 56);
     assert.deepEqual(result, { dom: height, map: height, caret: Math.round(y), clip: '', cursor: first });
+    assert.equal(await page.locator('#field').evaluate(field => field.height), backing);
     rows.push([height, result.caret]);
   }
   console.log(engine, 'CSS layout and cursor', JSON.stringify(rows));
@@ -54,6 +65,8 @@ async function replayPhoneOpenings(page, engine) {
   for (const [name, steps, layouts, endY, expectedPlacement] of [
     ['first-native', first, [406,406,406], 350, 'layout'],
     ['second-native', second, [406,406,406], 350, 'layout'],
+    ['switch-while-open', [[84,406], [1000,178], [1166,406]], [406,406,406], 350, 'layout'],
+    ['paused-slide', [[84,600], [229,500], [329,336]], [600,500,336], 280, 'layout'],
     ['visual-only', first, [714,714,714], 307, 'reveal'],
     ['layout-reversal', second, [406,178,406], null, 'reveal'],
     ['persistent-visual', persistent, [714,714], 122, 'reveal'],
@@ -66,9 +79,10 @@ async function replayPhoneOpenings(page, engine) {
       window.phoneTrace = new Promise((resolve, reject) => host.addEventListener('focus', () => {
         const start = performance.now(), first = window.textworld.inspect(), row = 26 * first.zoom;
         let delivered = 0, lastResize = 0, compactReported = 0;
+        const secondHeight = steps[1][1];
         steps.forEach(([after, height], index) => setTimeout(() => {
           lastResize = performance.now() - start; delivered++;
-          if (height === 178) compactReported = lastResize;
+          if (height === secondHeight) compactReported = lastResize;
           document.querySelector('#app').style.height = layouts[index] + 'px';
           Object.defineProperty(visualViewport, 'height', { configurable: true, value: height });
           visualViewport.dispatchEvent(new Event('resize'));
@@ -85,17 +99,17 @@ async function replayPhoneOpenings(page, engine) {
             reject(Error('Phone replay did not settle')); return;
           }
           const end = frames.at(-1), round = Math.round;
-          const compact = frames.find(f => f.height === 178);
+          const compact = frames.find(f => f.height === secondHeight);
           function detour(key) {
             const travel = frames.slice(1).reduce((n, f, i) => n + Math.abs(f[key] - frames[i][key]), 0);
             return round((travel - Math.abs(end[key] - frames[0][key])) / 2);
           }
           resolve({ caretReverse: detour('caret'), cellReverse: detour('cell'), gpsReverse: detour('gps'),
-            lowFrames: frames.filter(f => f.raw === 178).length, minField: Math.min(...frames.map(f => f.height)),
+            lowFrames: frames.filter(f => f.raw === secondHeight).length, minField: Math.min(...frames.map(f => f.height)),
             hostOverflow: round(Math.max(0, ...frames.map(f => f.hostBottom - f.raw))),
             hostOnCell: Math.abs(host.getBoundingClientRect().top + host.offsetHeight / 2 - end.caret) <= 1,
             compactDelay: compact ? round(compact.time - compactReported) : null,
-            domAtLow: frames.find(f => f.raw === 178)?.dom, placement: state.keyboardPlacement,
+            domAtLow: frames.find(f => f.raw === secondHeight)?.dom, placement: state.keyboardPlacement,
             endCaret: round(end.caret), endCell: round(end.cell), endField: end.height,
             focused: document.activeElement === host, sameCell: first.cursor.x === state.cursor.x && first.cursor.y === state.cursor.y });
         }

@@ -132,6 +132,19 @@ test('keyboard motion resumes from the last painted position after UIKit stalls 
   h.finish(); assert.equal(h.motion.position.y, 120);
 });
 
+test('a stable keyboard target reaches its cell even if only one frame per second is painted', () => {
+  const h = harness(), options = { continuous: true, timeConstant: 90 };
+  h.motion.setTarget({ x: 0, y: 120 }, options);
+  h.frame(1000);
+  assert.ok(h.motion.position.y > 0 && h.motion.position.y < 24);
+  h.motion.setTarget({ x: 0, y: 150 }, options);
+  h.frame(1000);
+  assert.ok(h.motion.position.y < 52, 'a new keyboard boundary still gets a smooth first frame');
+  h.motion.setTarget({ x: 0, y: 150 }, options);
+  h.frame(1000);
+  assert.equal(h.motion.position.y, 150); assert.equal(h.motion.active, false);
+});
+
 test('invalid coordinates or parameters cannot poison a running camera, and exposed positions are copies', () => {
   const h = harness(); h.motion.setTarget({ x: 2, y: 4 });
   assert.throws(() => h.motion.setTarget({ x: NaN, y: 1 }), TypeError);
