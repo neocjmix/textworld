@@ -356,8 +356,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   } });
   const gm = gmToken ? createGMBot({ token: gmToken, world, runner, publish,
     peers: actor => spatial.peersFor(actor), removeActor, presence,
-    createActor: name => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },
-      { name, view: { cols: 48, rows: 20 } }); presence(actor); return actor; } }) : null;
+    createActor: (name, position) => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },
+      { name, position, view: { cols: 48, rows: 20 } }); presence(actor); return actor; } }) : null;
   const mcp = createMCPAgent({ agentHTTP,
     acceptRequest: req => networks.get(identifyNetwork(req)).request.spend() });
   const json = (res, status, value) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };

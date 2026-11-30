@@ -8,7 +8,7 @@ const problem = (message, status = 400) => Object.assign(new Error(message), { s
 
 export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random }) {
   const store = createGMConfigStore(world.db);
-  let current = store.current(), actor, timer, active = false, mode = 'auto', closed = false;
+  let current = store.current(), actor, resumePosition, timer, active = false, mode = 'auto', closed = false;
   let last = '머무르는 중', failedAuth = 0, lockedUntil = 0, generation = 0, specialAt = 0, applying = false;
   let state = null, stateUntil = 0, direction = 0, eventDue = new Map(), cooldowns = new Map();
   const vectors = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -29,6 +29,12 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
     cursor: actor && { x: actor.peer.x, y: actor.peer.y }, world: { width: world.width, height: world.height },
     name: current.config.identity.name, identity: current.config.identity.id, revision: current.revision,
     actions: Object.entries(current.config.actions).map(([id, action]) => ({ id, label: action.label })) });
+  function retireActor() {
+    if (!actor) return;
+    resumePosition = { x: actor.peer.x, y: actor.peer.y };
+    removeActor(actor);
+    actor = null;
+  }
   function install(next) {
     current = next;
     resetRhythm();
@@ -128,7 +134,10 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
     if (closed) return;
     let delay = between(current.config.rhythm.idlePollMs);
     try {
-      if (!actor || actor.closed) actor = createActor(current.config.identity.name);
+      if (!actor || actor.closed) {
+        actor = createActor(current.config.identity.name, resumePosition);
+        resumePosition = undefined;
+      }
       if (mode === 'auto' && !active && !applying) {
         const config = current.config, now = Date.now();
         const event = config.events.find(item => now >= eventDue.get(item.action));
@@ -147,7 +156,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       }
     } catch (error) {
       last = error.status === 429 ? '잠시 쉬는 중' : '다시 연결하는 중';
-      if (error.code === 'SESSION_TURN_LIMIT' && actor) { removeActor(actor); actor = null; }
+      if (error.code === 'SESSION_TURN_LIMIT') retireActor();
       console.error('GM activity:', error.message);
     }
     schedule(delay);
@@ -212,7 +221,10 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
           await execute(aliases[command] || command, current.config, { preview: true });
         }
         return json(res, 200, status());
-      } catch (error) { return json(res, error.status || 500, { error: error.message }); }
+      } catch (error) {
+        if (error.code === 'SESSION_TURN_LIMIT') { retireActor(); schedule(0); }
+        return json(res, error.status || 500, { error: error.message });
+      }
     },
     async close() { closed = true; generation++; clearTimeout(timer); if (actor) { runner.cancel(actor); while (active) await wait(10); removeActor(actor); } },
   };
