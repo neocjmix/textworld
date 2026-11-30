@@ -111,7 +111,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       nextMove = design.moveMs,
       heading = 'east',
       nextFrame = 0;
-    sprite = createSprite(world, actor, publish);
+    sprite = createSprite(world, actor, publish, design);
     organism = { id, endsAt: Date.now() + life, visibleCells: 0 };
     try {
       while (!signal.aborted) {
@@ -121,13 +121,12 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         if (t >= nextMove) {
           const [dx, dy] = design.path[pathIndex % design.path.length];
           pathIndex++;
-          const previous = { x: actor.peer.x, y: actor.peer.y },
-            epoch = world.epoch;
+          const epoch = world.epoch;
           if (dx || dy) {
             if (!(await turn([{ type: 'move', dx, dy }])) || signal.aborted) break;
             heading = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north';
             const text = trail?.onMove();
-            if (text != null && epoch === world.epoch) mark = { ...previous, text };
+            if (text != null && epoch === world.epoch) mark = sprite.trailBehind(actor.peer, dx, dy, text);
           }
           nextMove = t + design.moveMs;
         }
@@ -145,7 +144,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         nextFrame = (1 + Math.floor(t / design.frameMs)) * design.frameMs;
         await abortableDelay(Math.max(1, start + Math.min(nextFrame, nextMove, life) - performance.now()), signal);
       }
-      if (!visible && !signal.aborted) throw problem('시야에 표시할 빈칸이나 입력 예산이 부족했습니다.', 429);
+      if (!visible && !signal.aborted) throw problem('표시할 본체 문자가 없거나 입력 예산이 부족했습니다.', 429);
     } finally {
       try {
         if (signal.aborted || design.ending === 'erase' || life < design.lifeMs) sprite.paint(null, actor.peer);

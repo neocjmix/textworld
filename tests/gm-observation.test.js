@@ -60,7 +60,7 @@ test('live observation plays every action deterministically, repeats only the se
   await request({ command: 'preview', design: 'pausing' });
   await until(() => cell(0, -1) === '∗' && cell(0, 1) === 'v');
   await until((s) => !s.busy);
-  assert.notEqual(cell(0, 0), '~', 'stationary path steps do not count toward trail frequency');
-  assert.equal(cell(1, 0), '~', 'only the second real move leaves a trail');
+  assert.notEqual(cell(-1, 0), '~', 'stationary path steps do not count toward trail frequency');
+  assert.equal(cell(0, 0), '~', 'the second real move leaves a trail beyond the body perimeter');
   assert.equal(cell(2, -1), '', 'the three-row body is retired at the end of life');
 });

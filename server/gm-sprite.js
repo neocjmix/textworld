@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { cellKey, occupiedCell, wrap, writePlan } from '../shared/world.js';
+import { cellKey, graphemes, graphemeWidth, occupiedCell, wrap, writePlan } from '../shared/world.js';
 
 // One instance per creature invocation. Blocked marks remain due on the next move.
 export function createTrail(config, random) {
@@ -30,27 +30,75 @@ export function createTrail(config, random) {
   };
 }
 
-// A footprint contains only cells this instance still owns, identified by world version.
-export function createSprite(world, actor, publish) {
-  let owned = new Map(),
+function bodyBounds(design) {
+  const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  for (const frame of [...design.frames, ...Object.values(design.facings || {}).flat()]) {
+    for (const [row, line] of frame.rows.entries()) {
+      let x = -frame.anchor[0];
+      const y = row - frame.anchor[1];
+      for (const text of graphemes(line)) {
+        const width = graphemeWidth(text);
+        if (text !== ' ' || design.spaces === 'ink') {
+          bounds.left = Math.min(bounds.left, x);
+          bounds.right = Math.max(bounds.right, x + width - 1);
+          bounds.top = Math.min(bounds.top, y);
+          bounds.bottom = Math.max(bounds.bottom, y);
+        }
+        x += width;
+      }
+    }
+  }
+  return Number.isFinite(bounds.left) ? bounds : null;
+}
+
+export function createSprite(world, actor, publish, design) {
+  const bounds = design?.trail ? bodyBounds(design) : null;
+  // Only this invocation's marks can be retired when it turns back over them.
+  let marks = new Map();
+  let footprint = new Map(),
     credit = 0;
   const get = (c) => world.getCell(c.x, c.y);
   const key = (c) => cellKey(c.x, c.y);
+  function inside(cell, position) {
+    return bounds && wrap(cell.x - position.x - bounds.left, world.width) <= bounds.right - bounds.left
+      && wrap(cell.y - position.y - bounds.top, world.height) <= bounds.bottom - bounds.top;
+  }
+  function trailBehind(position, dx, dy, text) {
+    const step = Math.max(Math.abs(dx), Math.abs(dy));
+    if (!step) return null;
+    const width = graphemeWidth(text);
+    // Start at the vacated anchor. Follow the reverse movement ray until both
+    // halves of the mark clear the envelope, before wrapping world addresses.
+    for (let distance = step; ; distance++) {
+      const x = -Math.round(distance * dx / step), y = -Math.round(distance * dy / step);
+      if (!bounds || x + width - 1 < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom)
+        return {x: wrap(position.x + x, world.width), y: wrap(position.y + y, world.height), text};
+    }
+  }
   function remap(resize) {
     const next = new Map();
-    for (const cell of owned.values()) {
+    for (const cell of footprint.values()) {
       const mapped = resize.mapping(cell.x, cell.y);
       const live = mapped && get(mapped);
+      if (mapped) next.set(key(mapped), { ...cell, ...mapped });
       if (live?.version === cell.version && live.author === cell.author)
         for (const part of world.spanAt(live.x, live.y)) next.set(key(part), part);
     }
-    owned = next;
+    footprint = next;
+    const movedMarks = new Map();
+    for (const mark of marks.values()) {
+      const mapped = resize.mapping(mark.x, mark.y);
+      const live = mapped && get(mapped);
+      if (live?.version === mark.version && live.author === mark.author && live.text === mark.text)
+        movedMarks.set(key(live), live);
+    }
+    marks = movedMarks;
   }
   function paint(frame, position, spaces, trail) {
     const retained = new Map(),
       changes = new Map(),
       desired = new Map();
-    const ours = (c) => owned.has(key(c)) && owned.get(key(c)).version === get(c)?.version;
+    const ours = (c) => footprint.has(key(c)) && footprint.get(key(c)).version === get(c)?.version;
     // A space in a row advances the pen. In ink mode it also occupies a world cell.
     if (frame)
       for (const [row, line] of frame.rows.entries()) {
@@ -61,7 +109,6 @@ export function createSprite(world, actor, publish) {
           if (c.width === 0 || (c.text === ' ' && spaces === 'transparent')) continue;
           const glyph = [c];
           if (c.width === 2) glyph.push({ x: wrap(c.x + 1, world.width), y: c.y, text: '', width: 0, leadX: c.x });
-          if (glyph.some((p) => occupiedCell(get(p)) && !ours(p))) continue;
           for (const p of glyph) desired.set(key(p), p);
           // When one half changes, write both halves at the same version.
           if (
@@ -77,33 +124,54 @@ export function createSprite(world, actor, publish) {
           } else for (const p of glyph) changes.set(key(p), p);
         }
       }
-    for (const [k, c] of owned) {
-      if (!desired.has(k) && ours(c)) changes.set(k, { x: c.x, y: c.y, text: '' });
+    // Leaving a painted address is a world erase, even after another writer
+    // has replaced it. Transparent gaps were never part of the footprint.
+    for (const [k, c] of footprint) {
+      if (!desired.has(k) && occupiedCell(get(c))) changes.set(k, { x: c.x, y: c.y, text: '' });
+    }
+    const retiredMarks = [];
+    if (frame) for (const [id, mark] of marks) {
+      if (get(mark)?.version !== mark.version) { marks.delete(id); continue; }
+      const span = world.spanAt(mark.x, mark.y);
+      if (!span.some(p => inside(p, position))) continue;
+      retiredMarks.push(id);
+      for (const p of span) {
+        if (!desired.has(key(p))) changes.set(key(p), {x:p.x,y:p.y,text:''});
+      }
     }
     // Check the entire glyph (including a wrapped continuation) before touching either cell.
-    // The body has priority and only its own footprint is retained for later cleanup.
+    // The complete trail must be outside the body, including transparent holes.
     let trailPlaced = false;
     if (trail) {
       const glyph = writePlan(trail.text, trail.x, trail.y, world).cells;
-      if (glyph.every(p => !desired.has(key(p)) && (!occupiedCell(get(p)) || ours(p)))) {
+      if (glyph.every(p => !inside(p,position) && !desired.has(key(p)))) {
         for (const p of glyph) changes.set(key(p), p);
         trailPlaced = true;
       }
     }
     if (!changes.size) {
-      owned = retained;
-      return { visibleCells: owned.size, trailPlaced };
+      footprint = retained;
+      return { visibleCells: footprint.size, trailPlaced };
+    }
+    // World overwrites and erases displace a whole glyph. Resolve neighbours
+    // from the old world before the single commit, including seam continuations.
+    for (const p of changes.values()) {
+      if ((get(p)?.width ?? 1) === 1) continue;
+      for (const part of world.spanAt(p.x, p.y)) {
+        const k = key(part);
+        if (!changes.has(k) && !desired.has(k)) changes.set(k, {x:part.x,y:part.y,text:''});
+      }
     }
     const edits = [...changes.values()];
-    // Prepay retirement when ink is created. Removing owned ink spends that reservation;
-    // an interrupted animation can therefore always release its final footprint.
-    const cost = edits.filter((c) => c.text !== '' || c.width === 0).length;
-    while (credit < cost * 2) {
-      const portion = Math.min(64, cost * 2 - credit);
+    // Each written cell prepays its retirement. As in a participant erase,
+    // removing the companion half of a wide glyph is part of the same edit.
+    const cost = 2 * edits.filter(c => c.text !== '' || c.width === 0).length;
+    while (credit < cost) {
+      const portion = Math.min(64, cost - credit);
       chargeEffect(actor, portion, edits);
       credit += portion;
     }
-    credit -= cost * 2;
+    credit -= cost;
     world.persistAuthor(actor.peer.id);
     const result = world.commit(edits, {
       author: actor.peer.id,
@@ -112,11 +180,13 @@ export function createSprite(world, actor, publish) {
       reason: 'gm-sprite'
     });
     for (const c of result.cells) if (desired.has(key(c))) retained.set(key(c), c);
-    owned = retained;
+    footprint = retained;
+    for (const id of retiredMarks) marks.delete(id);
+    if (trailPlaced && bounds) marks.set(key(trail), get(trail));
     publish(result, actor);
-    return { visibleCells: owned.size, trailPlaced };
+    return { visibleCells: footprint.size, trailPlaced };
   }
-  return { paint, remap };
+  return { paint, remap, trailBehind };
 }
 
 export function chargeEffect(actor, cost, affected) {

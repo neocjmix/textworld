@@ -12,7 +12,7 @@ function instance(world, id) {
   return createSprite(world, actor, () => {});
 }
 
-test('frames keep the anchor, spanning and transparent cells and only retire their own ink', (t) => {
+test('body stamps overwrite later writers on painted addresses and leave transparent gaps alone', (t) => {
   const w = new World({ storagePath: ':memory:' });
   t.after(() => w.close());
   const a = instance(w, 'a'),
@@ -25,22 +25,22 @@ test('frames keep the anchor, spanning and transparent cells and only retire the
   assert.equal(w.getCell(0, 1).width, 0);
   b.paint(frame(['CDE']), anchor, 'ink');
   assert.equal(w.getCell(2, 0).text, 'E');
-  assert.equal(w.getCell(1, 0).text, 'B');
+  assert.equal(w.getCell(1, 0).text, 'D');
   w.applyWrite({ author: 'reader', id: 'overwrite', epoch: w.epoch, x: 0, y: 1, text: 'X' });
   a.paint(frame(['🌱'], 0, 1), anchor, 'transparent');
-  assert.equal(w.getCell(0, 1).text, 'X');
+  assert.equal(w.getCell(0, 1).text, '');
   assert.equal(w.getCell(0, w.height - 1).text, '🌱');
   a.paint(null, anchor);
   b.paint(null, anchor);
-  assert.equal(w.getCell(0, 1).text, 'X');
-  assert.equal(w.getCell(0, 0).text, 'R');
+  assert.equal(w.getCell(0, 1).text, '');
+  assert.equal(w.getCell(0, 0).text, '');
   assert.equal(w.getCell(0, w.height - 1).text, '');
   a.paint(frame([' A']), { x: 4, y: 0 }, 'ink');
   assert.equal(w.getCell(4, 0).text, ' ');
   a.paint(null, anchor);
 });
 
-test('remeshing a visible sprite transports only surviving owned versions', (t) => {
+test('remeshing a visible sprite transports its surviving erase addresses', (t) => {
   const w = new World({ storagePath: ':memory:' });
   t.after(() => w.close());
   const a = instance(w, 'a'),
@@ -51,7 +51,7 @@ test('remeshing a visible sprite transports only surviving owned versions', (t) 
   w.applyWrite({ author: 'reader', id: 'after', epoch: w.epoch, x: p.x, y: p.y, text: '내' });
   a.paint(null, p);
   assert.ok(![...w.cells.values()].some((c) => c.author === 'a' && (c.text || c.width === 0)));
-  assert.equal(w.getCell(p.x, p.y).text, '내');
+  assert.equal(w.getCell(p.x, p.y).text, '');
 });
 
 test('frame repetition and direction use the animation clock alone', () => {
@@ -103,4 +103,22 @@ test('previous configuration and rollback preserve authored timing and support i
   w.db.prepare('INSERT INTO gm_config_versions(created_at,body) VALUES (?,?)').run(0, body);
   assert.equal(createGMConfigStore(w.db).current().config.creatures.legacy.trail, null);
   assert.ok(w.db.prepare('SELECT revision FROM gm_config_versions WHERE body=?').get(body));
+});
+
+test('repainting and vacating either half of newer ink clear complete glyphs in the same commit', t => {
+  const w = new World({storagePath:':memory:'});
+  t.after(()=>w.close());
+  const sprite = instance(w,'gm');
+  const pos = {x:0,y:2};
+  const write = (id,x,text) => w.applyWrite({author:'person',id,epoch:w.epoch,x,y:2,text});
+  const at = x => w.getCell(x,2);
+  write('before',w.width-1,'글');
+  sprite.paint(frame(['o']),pos,'transparent');
+  assert.deepEqual([at(-1).text,at(0).text,at(-1).version], ['', 'o',at(0).version]);
+  write('during',0,'界');
+  sprite.paint(frame(['o']),pos,'transparent');
+  assert.deepEqual([at(0).text,at(1).text],['o','']);
+  write('later',w.width-1,'별');
+  sprite.paint(null,pos);
+  assert.deepEqual([at(-1).text,at(0).text,at(-1).version],['','',at(0).version]);
 });

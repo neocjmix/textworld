@@ -51,7 +51,7 @@ test('trail schemas accept single world graphemes and bound character lists and 
     assert.equal(schema.safeParse(invalid).success,false);
 });
 
-test('wide trails respect both cells, budget, body ownership and ordinary version-checked weathering across a seam', t => {
+test('wide trails overwrite both cells atomically, obey budgets and weather normally across a seam', t => {
   const w = new World({storagePath:':memory:'});
   t.after(()=>w.close());
   let deny = false, published = 0;
@@ -62,13 +62,10 @@ test('wide trails respect both cells, budget, body ownership and ordinary versio
   const frame = {rows:['B'],anchor:[0,0]};
   assert.equal(sprite.paint(frame,position,'transparent',tail).trailPlaced,false); // tail would cover body
   w.applyWrite({author:'person',id:'ink',epoch:w.epoch,...position,text:'X'});
-  assert.equal(sprite.paint(null,position,'transparent',tail).trailPlaced,false);
-  assert.equal(w.getCell(0,2).text,'X');
-  assert.equal(w.getCell(tail.x,2),undefined);
-  w.erase({author:'person',id:'erase',epoch:w.epoch,...position});
   deny=true;
   assert.throws(()=>sprite.paint(null,position,'transparent',tail),/busy/);
   assert.equal(w.getCell(tail.x,2),undefined);
+  assert.equal(w.getCell(0,2).text,'X');
   deny=false;
   const before = published;
   assert.equal(sprite.paint(null,position,'transparent',tail).trailPlaced,true);
@@ -81,4 +78,31 @@ test('wide trails respect both cells, budget, body ownership and ordinary versio
   assert.deepEqual([w.getCell(head.x,2).text,w.getCell(0,2).text],['','']);
   assert.equal(sprite.paint(null,position,'transparent',{...tail,text:'e\u0301'}).trailPlaced,true);
   assert.equal(w.getCell(head.x,2).text,'é');
+});
+
+test('large hollow sprites emit behind the union of anchored poses in every direction, including seams', t => {
+  const w = new World({storagePath:':memory:'});
+  t.after(()=>w.close());
+  const actor={peer:{id:'resident'},policy:{charge(){}}};
+  const frame={rows:['+     +','       ','+     +'],anchor:[3,1]};
+  const wing={rows:['   界'],anchor:[0,2]};
+  const sprite=createSprite(w,actor,()=>{},{frames:[frame],facings:{east:[wing]},spaces:'transparent',trail:{text:'·',every:1}});
+  const pos={x:0,y:0};
+  const outside = (x,y) => w.getCell(x,y)?.text;
+  assert.deepEqual(sprite.trailBehind(pos,1,0,'界'),{x:w.width-5,y:0,text:'界'});
+  assert.deepEqual(sprite.trailBehind(pos,-1,0,'.'),{x:5,y:0,text:'.'});
+  assert.deepEqual(sprite.trailBehind(pos,0,1,'.'),{x:0,y:w.height-3,text:'.'});
+  assert.deepEqual(sprite.trailBehind(pos,1,-1,'.'),{x:w.width-2,y:2,text:'.'});
+  assert.deepEqual(sprite.trailBehind(pos,8,1,'.'),{x:w.width-8,y:w.height-1,text:'.'});
+  assert.equal(sprite.paint(frame,pos,'transparent',{x:w.width-4,y:0,text:'界'}).trailPlaced,false);
+  assert.equal(sprite.paint(frame,pos,'transparent',{...pos,text:'·'}).trailPlaced,false);
+  const mark=sprite.trailBehind(pos,1,0,'界');
+  assert.ok(sprite.paint(frame,pos,'transparent',mark).trailPlaced);
+  // Turn back until just the continuation enters the transparent middle row.
+  sprite.paint(frame,{x:w.width-1,y:0},'transparent');
+  assert.deepEqual([outside(-5,0),outside(-4,0)],['','']);
+  assert.ok(sprite.paint(frame,pos,'transparent',mark).trailPlaced);
+  w.applyWrite({author:'person',id:'replace',epoch:w.epoch,x:mark.x,y:0,text:'글'});
+  sprite.paint(frame,{x:w.width-1,y:0},'transparent');
+  assert.equal(outside(-5,0),'글','the empty interior is not filled or erased as a rectangle');
 });

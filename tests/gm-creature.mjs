@@ -16,7 +16,7 @@ try {
  assert.ok(body,'visible creature frame');
  app.world.applyWrite({author:'other',id:'overwrite',epoch:app.world.epoch,x:body.x,y:body.y,text:'X'});
  const response=await execution; assert.equal(response.status,200);
- assert.equal(app.world.getCell(body.x,body.y).text,'X','conditional cleanup preserves a competing overwrite');
+ assert.notEqual(app.world.getCell(body.x,body.y).text,'X','the creature can overwrite a newer user edit');
  assert.ok([...app.world.cells.values()].some(c=>c.text==='·'),'creature leaves a trail');
- console.log('creature animation, trail and concurrent overwrite preservation passed');
+ console.log('creature animation, trail and concurrent body overwrites passed');
 } finally { await app.close(); }
