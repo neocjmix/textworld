@@ -14,7 +14,7 @@ for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
   const app = createTextworld({ storagePath: ':memory:', now: () => now });
   app.world.densityController.decide = () => ({ changed: false, reason: 'pixel-fixture' });
   now -= 80000;
-  app.world.registerAuthor('seed', '#245389');
+  app.world.registerAuthor('seed', 7);
   for (let y = 24; y < 40; y++) app.world.applyWrite({ author: 'seed', id: String(y), epoch: app.world.epoch,
     x: 38, y, text: '한A日B😀é　'.repeat(4) });
   now += 80000;
@@ -71,7 +71,7 @@ for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
       const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { localAddress: '127.0.0.2' });
       writers.push(ws);
       let seq = 0, epoch;
-      const initial = new Promise(resolve => ws.once('message', raw => { epoch = JSON.parse(raw).world.epoch; resolve(); }));
+      const initial = new Promise(resolve => ws.once('message', raw => { epoch = decodeWire(JSON.parse(raw)).world.epoch; resolve(); }));
       await initial;
       const waits = new Map();
       ws.on('message', raw => {
@@ -82,7 +82,7 @@ for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
           if (m.type === 'error') waits.get(m.id)?.reject(Error(JSON.stringify(m)));
         }
       });
-      ws.send(JSON.stringify({ type: 'hello', name, batchVersion: 1, wireVersion: 1, topologyDelta: 1 }));
+      ws.send(JSON.stringify({ type: 'hello', name, batchVersion: 1, wireVersion: 2, topologyDelta: 1 }));
       return async action => {
         const id = 'test-' + ++seq, deferred = Promise.withResolvers(); waits.set(id, deferred);
         ws.send(JSON.stringify({ type: 'input', id, sequence: seq, epoch, action }));

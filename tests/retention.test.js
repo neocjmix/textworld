@@ -72,22 +72,22 @@ test('released colors are collected only after their cells and marks are gone', 
   let now = 1000;
   const world = new World({now: () => now});
   t.after(() => world.close());
-  world.reserveAuthor('active', '#112233');
+  world.reserveAuthor('active', 0);
   world.persistAuthor('active');
-  world.reserveAuthor('gone', '#112244');
+  world.reserveAuthor('gone', 1);
   world.persistAuthor('gone');
   world.applyWrite({author:'gone', id:'w', epoch:1, x:0, y:0, text:'Z'});
   world.releaseAuthor('gone');
   pruneRecords(world);
-  assert.equal(world.authorColors.get('gone'), '#112244');
-  assert.equal(world.authorColors.get('active'), '#112233');
+  assert.equal(world.authorColors.get('gone'), 1);
+  assert.equal(world.authorColors.get('active'), 0);
   now += RETENTION_MS + 1;
   expire(world);
   pruneRecords(world);
   assert.equal(world.authorColors.has('gone'), false);
-  assert.equal(world.usedColors.has('#112244'), false);
+  assert.equal(world.usedColors.has(1), false);
   world.releaseAuthor('active');
-  assert.equal(world.usedColors.has('#112233'), false);
+  assert.equal(world.usedColors.has(0), false);
 });
 
 test('a WebSocket input ordinal stays consumed after its receipt and glyph are gone', async t => {

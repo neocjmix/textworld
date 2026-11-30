@@ -22,7 +22,7 @@ const stream = (client, from) => client.messages.slice(from).flatMap(message => 
 const write = (client, id, x, y, text) => client.send({ type: 'write', epoch: 1, id, x, y, text });
 const move = (client, x, y) => client.send({ type: 'move', epoch: 1, x, y });
 const ack = (client, id) => client.next(message => message.type === 'ack' && message.id === id);
-const batchesWith = predicate => message => message.type === 'batch' && message.messages.some(predicate);
+const batchesWith = predicate => message => message.type === 'view' && predicate(message);
 
 test('live batch preserves each CJK overwrite and cursor move, filters hidden writes and reports departure', async t => {
   const { join } = await fixture(t);
@@ -52,8 +52,7 @@ test('resize flushes old epoch deltas first and a rejoined reader starts at the 
   const from = reader.messages.length;
   write(writer, 'old', 64, 32, '구');
   await ack(writer, 'old');
-  // A pre-negotiation client continues to receive the original observation.
-  assert.ok(writer.messages.some(message => message.type === 'view' && message.observation.cells.some(cell => cell.text === '구')));
+  await writer.next(message => message.type === 'view' && message.observation.cells.some(cell => cell.text === '구'));
   app.world.resize(256, 128);
   await reader.next(message => message.type === 'snapshot' && message.world.epoch === 2, from);
   const delivered = stream(reader, from);

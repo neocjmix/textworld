@@ -4,7 +4,7 @@ import { World } from '../server/world.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
 import { validateView, viewRectangle, contains, visibleCells, visiblePeers, Observer } from '../server/visibility.js';
 
-const peer = (id, x, y) => ({ id, x, y, name: `visitor-${id}`, color: '#123456', privateField: 'not public' });
+const peer = (id, x, y) => ({ id, x, y, name: `visitor-${id}`, color: 7, privateField: 'not public' });
 function fixture(t, options = {}) {
   const world = new World({ now: () => 1000, ...options });
   t.after(() => world.close());
@@ -341,7 +341,8 @@ test('shared age boundaries match a fresh spatial read through overwrites, depar
 });
 
 test('shared encoding uses only this view’s immutable public cell records', async t => {
-  const { encodeView } = await import('../server/encode-view.js');
+  const { encodeCompactView } = await import('../server/encode-view.js');
+  const { decodeWire } = await import('../shared/wire.js');
   const { world, write } = fixture(t, { width: 32, height: 16 });
   const self = peer('self', 5, 1), watcher = peer('watcher', 5, 1);
   self.name = '"한\\\n';
@@ -352,9 +353,9 @@ test('shared encoding uses only this view’s immutable public cell records', as
   assert.equal(views[0].cells[0], views[1].cells[0]);
   for (const observation of views) {
     assert.ok(Object.isFrozen(observation.cells));
-    const msg = { type: 'view', world: { epoch: world.epoch }, observation };
-    const encoded = encodeView(msg);
-    assert.deepEqual(JSON.parse(encoded), JSON.parse(JSON.stringify(msg)));
+    const msg = { type: 'view', world: { width:world.width, height:world.height, epoch:world.epoch, textLayout:2 }, observation };
+    const encoded = encodeCompactView(msg);
+    assert.deepEqual(decodeWire(JSON.parse('["tw2","v",' + encoded + ']')), JSON.parse(JSON.stringify(msg)));
     assert.ok(!encoded.includes('PRIVATE'));
     assert.ok(!encoded.includes('"text":"P"'));
   }

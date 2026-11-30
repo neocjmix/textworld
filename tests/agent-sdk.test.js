@@ -23,7 +23,7 @@ function service(responses) {
 test('SDK creates an anonymous session and keeps the bearer token out of public state', async () => {
   const mock = service([json(initial(), 201), json({ cancelled: false })]);
   const agent = await TextworldAgent.connect('https://example.test/', { name: '봇', fetch: mock.fetch });
-  assert.equal(mock.calls[0].url, 'https://example.test/api/agents/v1/sessions');
+  assert.equal(mock.calls[0].url, 'https://example.test/api/agents/v2/sessions');
   assert.deepEqual(mock.calls[0].body, { name: '봇' });
   assert.equal(mock.calls[0].headers.Authorization, undefined);
   assert.equal(agent.id, 'public-id');

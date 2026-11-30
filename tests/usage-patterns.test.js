@@ -58,7 +58,7 @@ test('public WS replay, HTTP turn replay and a short reader count once in their 
   const event = { type: 'input', epoch: 1, sequence: 1, id: 'once', action: { kind: 'type', text: '비' } };
   ws.send(event); await ws.next(m => m.type === 'ack' && m.id === 'once');
   ws.send(event); await ws.next(m => m.type === 'ack' && m.duplicate);
-  const path = base + '/api/agents/v1/sessions';
+  const path = base + '/api/agents/v2/sessions';
   const request = (path, method, body, token) => fetch(path, { method, body: body && JSON.stringify(body),
     headers: { 'content-type': 'application/json', ...(token && { authorization: 'Bearer ' + token }) } });
   async function joinSession() {

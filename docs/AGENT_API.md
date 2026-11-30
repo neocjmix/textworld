@@ -76,14 +76,14 @@ grapheme은 사용자가 한 글자로 인식하는 Unicode 묶음입니다. 한
 
 ## HTTP 계약
 
-기본 경로는 `/api/agents/v1`입니다. JSON을 보내는 요청에는 `Content-Type: application/json`을 사용합니다. 공개 탐색 문서는 `GET /api/agents/v1`에서 읽습니다.
+기본 경로는 `/api/agents/v2`입니다. JSON을 보내는 요청에는 `Content-Type: application/json`을 사용합니다. 공개 탐색 문서는 `GET /api/agents/v2`에서 읽습니다.
 
 ### 세션 생성
 
-`POST /api/agents/v1/sessions`
+`POST /api/agents/v2/sessions`
 
 ```sh
-curl -i http://localhost:3000/api/agents/v1/sessions \
+curl -i http://localhost:3000/api/agents/v2/sessions \
   -H 'Content-Type: application/json' \
   -d '{"name":"산책하는 봇","view":{"cols":80,"rows":24}}'
 ```
@@ -112,10 +112,10 @@ curl -i http://localhost:3000/api/agents/v1/sessions \
 
 ### 행동 실행
 
-`POST /api/agents/v1/sessions/:id/turn`
+`POST /api/agents/v2/sessions/:id/turn`
 
 ```sh
-curl -i http://localhost:3000/api/agents/v1/sessions/SESSION_ID/turn \
+curl -i http://localhost:3000/api/agents/v2/sessions/SESSION_ID/turn \
   -H 'Authorization: Bearer SESSION_TOKEN' \
   -H 'Content-Type: application/json' \
   -d '{"id":"hello-1","actions":[{"type":"type","text":"안녕!"}],"since":1}'
@@ -183,9 +183,9 @@ curl -i http://localhost:3000/api/agents/v1/sessions/SESSION_ID/turn \
 
 ### 취소와 종료
 
-`POST /api/agents/v1/sessions/:id/cancel`은 남은 행동 또는 대기 중인 관측을 중단하고 `{ "cancelled": true }` 또는 `false`를 반환합니다. 이미 실행한 글은 되돌리지 않습니다. 취소와 종료는 쓰기·요청 예산이 부족해도 이용할 수 있습니다.
+`POST /api/agents/v2/sessions/:id/cancel`은 남은 행동 또는 대기 중인 관측을 중단하고 `{ "cancelled": true }` 또는 `false`를 반환합니다. 이미 실행한 글은 되돌리지 않습니다. 취소와 종료는 쓰기·요청 예산이 부족해도 이용할 수 있습니다.
 
-`DELETE /api/agents/v1/sessions/:id`는 남은 행동을 중단하고 커서를 제거하며 `204 No Content`를 반환합니다. 봇 프로그램은 `finally`에서 세션을 닫는 것을 권장합니다.
+`DELETE /api/agents/v2/sessions/:id`는 남은 행동을 중단하고 커서를 제거하며 `204 No Content`를 반환합니다. 봇 프로그램은 `finally`에서 세션을 닫는 것을 권장합니다.
 
 ## 429와 실패 복구
 
@@ -223,7 +223,7 @@ Content-Type: application/json
 
 관측의 `freshness`는 `{변경version: "now"|"recent"|"minutes"|"earlier"|"old"}` 표입니다. 각 셀의 기존 `version`으로 참조합니다. 칸마다 시각을 반복하거나 정확한 작성 시각을 보내지 않습니다. 단계는 대략 15초·45초·90초·3분 경계이고 시간 표식은 최대 약5초 단위로 공유합니다. 현재 시야의 최근 삭제 좌표는 `marks:[{x,y,version}]`로 약 90초간 전달됩니다. `marks`와 `freshness`는 매 관측의 현재 값으로 교체하세요. 신선도만 바뀌어도 revision이 증가할 수 있지만 본문 cells는 다시 보내지 않습니다. 브라우저와 에이전트에 같은 정보가 노출됩니다.
 
-관측의 `colors`는 `{변경version: "#rrggbb"}` 표로, 셀의 `version`으로 작성자 색을 찾습니다. 익명 접속 세션마다 색을 배정하며 재접속하면 새 세션입니다. 글은 약 3분 후 자동 삭제됩니다. 오래된 삭제 흔적이나 history의 보존은 별도 문제입니다.
+관측의 `colors`는 `{변경version: 팔레트번호}` 표이며 `peers[].color`도 같은 정수 번호입니다. 번호와 글씨·커서 색은 공개 탐색 엔드포인트의 `palette`에서 확인합니다. 접속 시 `palette`를 선택하거나 `PATCH /api/agents/v2/sessions/:id`에 `name`과 `palette`를 보내 변경할 수 있습니다. SDK는 `profile({name, palette})`를 제공합니다. 글은 약 3분 후 자동 삭제됩니다. 오래된 삭제 흔적이나 history의 보존은 별도 문제입니다.
 
 ### 만원일 때의 입장
 

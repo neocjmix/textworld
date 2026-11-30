@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, devices, webkit } from 'playwright';
 import { cursorFill } from '../public/cursor-colors.js';
+import { PROFILE_COLORS } from '../shared/profile-colors.js';
 import { createTextworld } from '../server/index.js';
 
 const rgb = hex => [...Buffer.from(hex.slice(1), 'hex')];
@@ -11,8 +12,8 @@ const luma = channels => channels.reduce((sum, channel, index) => {
   const v = channel / 255;
   return sum + [.2126, .7152, .0722][index] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
 }, 0);
-const swatches = ['#700000', '#703800', '#707000', '#007000', '#007058', '#003870', '#540070', '#700040'].map(cursorFill);
-assert.equal(new Set(swatches).size, 8);
+const swatches = PROFILE_COLORS.map(color => cursorFill(color.ink));
+assert.equal(new Set(swatches).size, PROFILE_COLORS.length);
 for (const swatch of swatches) {
   const fill = rgb(swatch), lightestInk = fill.map(c => Math.ceil(c * 112 / 255));
   assert.ok((luma(fill) + .05) / (luma(lightestInk) + .05) >= 4.5, swatch);
@@ -80,7 +81,7 @@ async function checkPeerCopies(page, fill) {
 for (const engine of [chromium, webkit]) {
   const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000 });
   app.world.densityController.decide = () => ({ changed: false });
-  app.world.registerAuthor('fixture', '#707070');
+  app.world.registerAuthor('fixture', 11);
   app.world.applyWrite({ author: 'fixture', id: 'word', epoch: app.world.epoch, x: 64, y: 32, text: '한A' });
   const url = 'http://127.0.0.1:' + (await app.listen(0, '127.0.0.1')).port;
   const browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] } : {});

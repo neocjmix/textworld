@@ -1,23 +1,30 @@
 import { WebSocket } from 'ws';
+import { decodeWire } from '../shared/wire.js';
 
 export function connect(url) {
   const socket = new WebSocket(url), messages = [], waiters = [];
   const state = { cells: new Map(), peers: [], world: null, selfId: null, view: null };
   socket.on('error', () => {});
   socket.on('message', raw => {
-    const message = JSON.parse(raw.toString()); messages.push(message);
-    if (message.type === 'snapshot') {
-      state.cells = new Map(message.cells.map(cell => [`${cell.x},${cell.y}`, cell]));
-      Object.assign(state, { peers: message.peers, world: message.world, selfId: message.selfId, view: message.view });
-    } else if (message.type === 'view') {
-      const observation = message.observation;
-      if (observation.reset) state.cells.clear();
-      for (const cell of observation.forget) state.cells.delete(`${cell.x},${cell.y}`);
-      for (const cell of observation.cells) state.cells.set(`${cell.x},${cell.y}`, cell);
-      Object.assign(state, { peers: observation.peers, world: message.world, view: observation.view });
-    }
-    for (const waiter of [...waiters]) if (messages.length > waiter.after && waiter.predicate(message)) {
-      waiters.splice(waiters.indexOf(waiter), 1); clearTimeout(waiter.timer); waiter.resolve(message);
+    const envelope = decodeWire(JSON.parse(raw.toString()));
+    for (const message of envelope.type === 'batch' ? envelope.messages : [envelope]) {
+      messages.push(message);
+      if (message.type === 'snapshot') {
+        state.cells = new Map(message.cells.map(cell => [`${cell.x},${cell.y}`, cell]));
+        Object.assign(state, { peers: message.peers, world: message.world, selfId: message.selfId, view: message.view });
+      } else if (message.type === 'view') {
+        const observation = message.observation;
+        if (observation.reset) state.cells.clear();
+        for (const cell of observation.forget) state.cells.delete(`${cell.x},${cell.y}`);
+        for (const cell of observation.cells) state.cells.set(`${cell.x},${cell.y}`, cell);
+        const peers = new Map((observation.partial ? state.peers : []).map(peer => [peer.id, peer]));
+        for (const id of observation.departed || []) peers.delete(id);
+        for (const peer of observation.peers) peers.set(peer.id, peer);
+        Object.assign(state, { peers: [...peers.values()], world: message.world, view: observation.view });
+      }
+      for (const waiter of [...waiters]) if (messages.length > waiter.after && waiter.predicate(message)) {
+        waiters.splice(waiters.indexOf(waiter), 1); clearTimeout(waiter.timer); waiter.resolve(message);
+      }
     }
   });
   const next = (predicate, after = 0, timeout = 3000) => new Promise((resolve, reject) => {

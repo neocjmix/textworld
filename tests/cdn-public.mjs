@@ -29,7 +29,7 @@ try {
   if (process.env.PUBLIC_REVISION) assert.equal(live.revision, process.env.PUBLIC_REVISION);
   for (const path of ['/', '/index.html', '/cost.html', '/agents.html', ...Object.values(manifest.urls),
     Object.keys(manifest.files).find(path => path.includes('-core-')),
-    '/api/agents/v1', '/.well-known/textworld-agent.json']) {
+    '/api/agents/v2', '/.well-known/textworld-agent.json']) {
     let hit = false;
     for (let i = 0; i < 3; i++) {
       const response = await get(path); assert.equal(response.status, 200, path);
@@ -40,7 +40,7 @@ try {
     }
     assert.ok(hit, `No edge HIT for ${path}: ${JSON.stringify(records.filter(r => r.path === path))}`);
   }
-  for (const path of ['/health', '/api/metrics', '/api/playtest', '/api/agents/v1/sessions/missing',
+  for (const path of ['/health', '/api/metrics', '/api/playtest', '/api/agents/v2/sessions/missing',
     '/mcp', '/playtest', '/app.js', '/fonts/sarasa.css', '/assets/absent-AAAAAAAA.js']) {
     const response = await get(path);
     assert.match(response.policy, /no-store/, path);

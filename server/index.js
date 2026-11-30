@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createViewDelivery } from './view-delivery.js';
-import { encodeSnapshot, encodeCompactSnapshot, encodingCounters } from './encode-view.js';
+import { encodeCompactSnapshot, encodingCounters } from './encode-view.js';
 import { sampleResources } from '../experiments/playtest/cost.mjs';
 import { World, WorldError } from './world.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
@@ -27,7 +27,7 @@ import { adaptOnline, stopResize } from './resize-online.js';
 import { localContinuity } from './local-continuity.js';
 import { translateTrail } from '../shared/relocation.js';
 import { CursorInput, remapWriting } from '../shared/cursor-input.js';
-import { profileColor } from '../shared/profile-colors.js';
+import { profileColor, PROFILE_COLORS } from '../shared/profile-colors.js';
 import { createStaticAssets } from './static-assets.js';
 import { readAssetRelease, retainAssetRelease } from './asset-release.js';
 import { supportsMobileMap, ipadProtocol } from '../shared/mobile-access.js';
@@ -63,7 +63,7 @@ export function networkKey(req, trustProxy = false) {
 }
 
 export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || resolve(root, 'data/world.sqlite'),
-  staticRelease = null, compression = false, compressionThreshold = 1024,
+  staticRelease = null, compression = false, compressionThreshold = 1024, resetWorld = false,
   now = Date.now, policyNow = () => performance.now(), maxParticipants = 300,
   actionRate = 240, actionBurst = 192,
   metricsPath, metricsToken = process.env.TEXTWORLD_METRICS_TOKEN || '', metricsEnabled = true,
@@ -74,7 +74,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   if (!Number.isSafeInteger(maxParticipants) || maxParticipants < 1) throw new RangeError('Invalid participant capacity');
   if (!Number.isSafeInteger(compressionThreshold) || compressionThreshold < 1024) throw new RangeError('Invalid compression threshold');
   if (!Number.isSafeInteger(actionRate) || actionRate < 1 || !Number.isSafeInteger(actionBurst) || actionBurst < 1) throw new RangeError('Invalid world action budget');
-  const world = new World({ storagePath, now });
+  const world = new World({ storagePath, now, resetWorld });
   const serveStatic = createStaticAssets(root, { release: staticRelease });
   world.storagePath = storagePath;
   const outbound = { publicHttpBytes: 0, publicWebSocketBytes: 0 };
@@ -193,8 +193,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     return true;
   }
   const delivery = createViewDelivery({ write: writeEncoded, record: (name, value) => measurements.record(name, value) });
-  const send = (socket, message, sharedSnapshot = false) => {
-    if (socket.textworldBatchVersion === 1 && message.type === 'view') {
+  const send = (socket, message) => {
+    if (message.type === 'view') {
       delivery.enqueue(socket, message, inputStarted ?? performance.now());
       return;
     }
@@ -202,8 +202,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     // barriers: the client applies any preceding changes first.
     if (message.type !== 'ack') delivery.flush(socket);
     if (message.type === 'error') measurements.record(message.status === 429 ? 'ws.error_429' : 'ws.error_other');
-    return writeEncoded(socket, socket.textworldWireVersion === 1 && message.type === 'snapshot' ? encodeCompactSnapshot(message, socket.textworldPaletteColors === true)
-      : sharedSnapshot ? encodeSnapshot(message) : JSON.stringify(message));
+    return writeEncoded(socket, message.type === 'snapshot' ? encodeCompactSnapshot(message) : JSON.stringify(message));
   };
   const notify = () => { for (const listener of listeners.values()) listener(); };
   const scopedUpdate = (socket, actor, { snapshot = false, delta, frame, basis, translated, ...extra } = {}) => {
@@ -214,7 +213,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         if (delta) return;
         snapshot = true;
       }
-      const observation = delta && socket.textworldBatchVersion === 1
+      const observation = delta
         ? actor.observer.change(delta, () => spatial.peersFor(actor))
         : actor.observer.read(frame ? [] : spatial.peersFor(actor), { since: previous, force: snapshot, frame, topologyDelta:!!basis, translated });
       if (!observation) return;
@@ -287,6 +286,12 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     actor.peer.name = name.trim();
   };
   const presence = actor => dispatch(actor, []);
+  const updateProfile = (actor, value) => {
+    if (actor.nextProfileAt > policyNow()) throw new PolicyError('RATE_LIMITED', '프로필 변경이 너무 빠릅니다.', { status:429, retryAfterMs:Math.max(1,Math.ceil(actor.nextProfileAt-policyNow())) });
+    setProfile(actor, value);
+    actor.nextProfileAt = policyNow() + 1000;
+    presence(actor);
+  };
   const movement = actor => dispatch(actor, [], undefined, true);
   const publish = (result, actor) => { if (!result.duplicate) dispatch(actor, result.cells); };
   const jump = actor => {
@@ -304,28 +309,27 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const beginUsage = (actor, source) => {
     if (measurements.enabled) actor.policy.usage = new UsageSession(measurements, source);
   };
-  const createActor = (req, { name, view, position } = {}, source = 'agent_api') => {
+  const createActor = (req, { name, view, position, palette: requestedPalette } = {}, source = 'agent_api') => {
     const acceptedView = validateView(view);
+    if (requestedPalette !== undefined && !profileColor(requestedPalette)) throw new PolicyError('BAD_COLOR', '팔레트에서 색상을 선택해 주세요.');
     if (actors.size >= maxParticipants) {
       measurements.record('admission.full');
       measurements.record('usage.' + source + '.join_full');
       throw new PolicyError('WORLD_FULL', '현재 세계가 만원입니다. 잠시 뒤 다시 접속해 주세요.', { status: 503, retryAfterMs: 5000 });
     }
-    if (world.usedColors.size >= 113 ** 3) throw new PolicyError('COLOR_CAPACITY', '새 사용자 색을 배정할 수 없습니다.', { status: 503 });
     let network;
     try { network = networks.acquire(live?.network(req) ?? identifyNetwork(req)); }
     catch (error) {
       if (error.status === 429) measurements.record('usage.' + source + '.join_limited');
       throw error;
     }
-    const usedColors = world.usedColors;
-    let color;
-    do { color = '#' + [randomInt(113), randomInt(113), randomInt(113)].map(v => v.toString(16).padStart(2, '0')).join(''); } while (usedColors.has(color));
+    const palette = requestedPalette ?? randomInt(PROFILE_COLORS.length);
+    const color = palette;
     const peer = { id: randomUUID(), name: typeof name === 'string' ? name.replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 24) : '',
       color, x: Math.floor(world.width / 2), y: Math.floor(world.height / 2) };
     world.reserveAuthor(peer.id, color);
     peer.name ||= `여행자 ${actors.size + 1}`;
-    const actor = { peer, network, closed: false, hello: false, alive: true, lastSnapshotEpoch: null };
+    const actor = { peer, network, palette, closed: false, hello: false, alive: true, lastSnapshotEpoch: null };
     actor.policy = new ParticipantPolicy({ world, peer, now: policyNow, network, admitAction,
       isVisible: (x, y) => {
         const rectangle = viewRectangle(world, peer, actor.observer.view);
@@ -364,7 +368,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const agentHTTP = createAgentHTTP({ world, createActor: (req, options) => {
     const actor = createActor(req, options); queueMicrotask(() => { if (!actor.closed) presence(actor); }); return actor;
   }, sessionReady: actor => beginUsage(actor, 'agent_api'), removeActor,
-  peers: actor => spatial.peersFor(actor), runner, limits, subscribe: (listener, actor) => {
+  peers: actor => spatial.peersFor(actor), runner, limits, updateProfile, subscribe: (listener, actor) => {
     listeners.set(actor, listener);
     return () => listeners.delete(actor);
   } });
@@ -506,12 +510,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         if (message.type === 'hello') {
           if (actor.hello) return;
           actor.hello = true;
-          if (message.batchVersion === 1) {
-            socket.textworldBatchVersion = 1;
-            socket.textworldWireVersion = message.wireVersion === 1 ? 1 : 0;
-            socket.textworldPaletteColors = socket.textworldWireVersion === 1 && message.paletteColors === 1;
-            socket.topologyDelta = message.topologyDelta === 1;
-          }
+          if (message.wireVersion !== undefined && message.wireVersion !== 2) throw new PolicyError('CLIENT_UPDATE_REQUIRED', '새로고침해 주세요.', {status:409});
+          socket.topologyDelta = message.topologyDelta === 1;
           const view = message.view && validateView(message.view);
           if (message.x !== undefined || message.y !== undefined) policy.acceptMove({ x: message.x, y: message.y, epoch: world.epoch });
           if (view) actor.observer.setView(view);
@@ -522,11 +522,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           }
           presence(actor);
         } else if (message.type === 'profile') {
-          if (actor.nextProfileAt > policyNow()) throw new PolicyError('RATE_LIMITED', '프로필 변경이 너무 빠릅니다.', { status: 429, retryAfterMs: Math.max(1, Math.ceil(actor.nextProfileAt - policyNow())) });
           if (typeof message.id !== 'string' || message.id.length > 64 || !message.id || Object.keys(message).some(key => !['type', 'id', 'name', 'palette'].includes(key))) throw new PolicyError('BAD_PROFILE', '프로필 입력을 확인해 주세요.');
-          setProfile(actor, message);
-          actor.nextProfileAt = policyNow() + 1000;
-          presence(actor);
+          updateProfile(actor, message);
           send(socket, { type: 'profile-ack', id: message.id, name: peer.name, palette: actor.palette ?? null });
         } else if (message.type === 'telemetry') {
           try {measurements.mergeClient(message,actor);} catch {measurements.record('telemetry.rejected');}
@@ -668,7 +665,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const storagePath = process.env.TEXTWORLD_DB || resolve(root, 'data/world.sqlite');
   const staticRelease = await retainAssetRelease(await readAssetRelease(root), resolve(dirname(storagePath), 'static-assets'));
-  const app = createTextworld({ storagePath, staticRelease });
+  const app = createTextworld({ storagePath, staticRelease, resetWorld: true });
   const address = await app.listen(Number(process.env.PORT || 3000));
   console.log(`Textworld listening on http://localhost:${address.port}`);
   let closing = false;

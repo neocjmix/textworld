@@ -47,9 +47,9 @@ try {
   assert.ok([...app.world.cells.values()].some(c => c.text === '(' || c.text === '/'));
   assert.equal((await call('POST', { command: 'preview', action: 'drawing' })).status, 429);
   assert.equal((await call('POST', { command: 'type', text: 'oops' }, { ...headers, Origin: 'https://evil.example' })).status, 403);
-  response = await fetch(url + '/api/agents/v1/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'imposter' }) });
+  response = await fetch(url + '/api/agents/v2/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'imposter' }) });
   const session = await response.json();
-  response = await fetch(url + '/api/agents/v1/sessions/' + session.session.id + '/turn', {
+  response = await fetch(url + '/api/agents/v2/sessions/' + session.session.id + '/turn', {
     method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + session.session.token },
     body: JSON.stringify({ id: 'bad', actions: [{ type: 'special', name: 'picture' }] }),
   });

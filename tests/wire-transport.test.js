@@ -14,7 +14,7 @@ for (const compressed of [false, true]) test(`wire accounting counts transmitted
     const { port } = await app.listen(0, '127.0.0.1');
     ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { perMessageDeflate: compressed });
     const [raw] = await once(ws, 'message');
-    const snapshot = JSON.parse(raw);
+    const snapshot = decodeWire(JSON.parse(raw));
     assert.equal(snapshot.type, 'snapshot'); assert(snapshot.cells.length > 800);
     assert.equal(ws.extensions.includes('permessage-deflate'), compressed);
     await new Promise(resolve => setTimeout(resolve, 30));
@@ -25,9 +25,9 @@ for (const compressed of [false, true]) test(`wire accounting counts transmitted
     if (compressed) assert(wire < logical * .3, `${wire} / ${logical}`);
     else assert(wire >= logical && wire < logical + 1000);
     const response = once(ws, 'message');
-    ws.send(JSON.stringify({ type: 'hello', name: '한글', batchVersion: 1, wireVersion: 1, topologyDelta: 1 }));
+    ws.send(JSON.stringify({ type: 'hello', name: '한글', batchVersion: 1, wireVersion: 2, topologyDelta: 1 }));
     const [hello] = await response;
-    assert.equal(JSON.parse(hello)[0], 'tw1');
+    assert.equal(JSON.parse(hello)[0], 'tw2');
     const batch = decodeWire(JSON.parse(hello));
     assert.equal(batch.type, 'batch');
     assert(batch.messages.some(m => m.observation.peers.some(peer => peer.name === '한글')));

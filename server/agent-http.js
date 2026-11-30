@@ -1,9 +1,10 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { PolicyError } from './participant-policy.js';
 import { PAGE_CACHE } from './asset-release.js';
+import { PROFILE_COLORS } from '../shared/profile-colors.js';
 
 export const AGENT_HTTP_LIMITS = Object.freeze({ sessionIdleMs: 120_000, maxWaitMs: 25_000, bodyBytes: 65_536 });
-const base = '/api/agents/v1';
+const base = '/api/agents/v2';
 const fail = (code, message, status = 400, retryAfterMs = 0) => new PolicyError(code, message, { status, retryAfterMs });
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const ownKeys = (value, allowed) => Object.keys(value).every(key => allowed.includes(key));
@@ -52,7 +53,7 @@ function publicError(error) {
 
 /** Anonymous sessions add transport efficiency, never a privileged world handle. */
 export function createAgentHTTP({ world, createActor, removeActor, peers, runner, sessionReady, now = Date.now,
-  limits = {}, subscribe = () => () => {} }) {
+  limits = {}, updateProfile, subscribe = () => () => {} }) {
   const sessions = new Map();
   let closed = false;
   const metadata = () => ({ width: world.width, height: world.height, epoch: world.epoch, textLayout: 2 });
@@ -145,17 +146,18 @@ export function createAgentHTTP({ world, createActor, removeActor, peers, runner
       if (closed) throw fail('SERVER_CLOSING', '서버가 다시 시작 중입니다.', 503, 1000);
       if (path === base || path === '/.well-known/textworld-agent.json') {
         if (req.method !== 'GET') throw fail('METHOD_NOT_ALLOWED', 'GET 요청을 사용하세요.', 405);
-        json(res, 200, { version: 1, access: 'public-anonymous', sessions: `${base}/sessions`,
+        json(res, 200, { version: 2, access: 'public-anonymous', sessions: `${base}/sessions`,
           docs: '/agents.html', source: 'https://github.com/neocjmix/textworld/blob/main/docs/AGENT_API.md',
           mcp: '/mcp', mcpDocs: 'https://github.com/neocjmix/textworld/blob/main/docs/MCP.md',
           actions: ['type', 'move', 'jump', 'enter', 'backspace', 'delete', 'home', 'wait'],
+          palette: PROFILE_COLORS.map((color, id) => ({ id, ...color })),
           limits: { ...limits, http: AGENT_HTTP_LIMITS } }, 0, PAGE_CACHE);
         return true;
       }
       if (path === `${base}/sessions`) {
         if (req.method !== 'POST') throw fail('METHOD_NOT_ALLOWED', 'POST 요청을 사용하세요.', 405);
         const input = await readBody(req);
-        if (!record(input) || !ownKeys(input, ['name', 'view', 'position'])) throw fail('BAD_SESSION', '잘못된 세션 설정입니다.');
+        if (!record(input) || !ownKeys(input, ['name', 'view', 'position', 'palette'])) throw fail('BAD_SESSION', '잘못된 세션 설정입니다.');
         if (closed) throw fail('SERVER_CLOSING', '서버가 다시 시작 중입니다.', 503, 1000);
         const actor = createActor(req, input);
         try {
@@ -170,9 +172,18 @@ export function createAgentHTTP({ world, createActor, removeActor, peers, runner
         } catch (error) { removeActor(actor); throw error; }
         return true;
       }
-      const match = path.match(/^\/api\/agents\/v1\/sessions\/([^/]+)(?:\/(turn|cancel))?$/);
+      const match = path.match(/^\/api\/agents\/v2\/sessions\/([^/]+)(?:\/(turn|cancel))?$/);
       if (!match) throw fail('NOT_FOUND', '알 수 없는 경로입니다.', 404);
       session = authenticate(req, match[1]);
+      if (!match[2] && req.method === 'PATCH') {
+        const input = await readBody(req);
+        if (!record(input) || !ownKeys(input, ['name', 'palette']) || !Object.keys(input).length) throw fail('BAD_PROFILE', '이름 또는 색상을 지정하세요.');
+        session.actor.policy.acceptRequest({ networkCharged: context.networkCharged === true });
+        updateProfile(session.actor, { name: input.name ?? session.actor.peer.name, palette: input.palette });
+        session.touchedAt = now();
+        json(res, 200, payload(session));
+        return true;
+      }
       if (!match[2] && req.method === 'DELETE') {
         dispose(session); json(res, 204); return true;
       }

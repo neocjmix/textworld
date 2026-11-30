@@ -1,3 +1,4 @@
+import { decodeWire } from '../shared/wire.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -77,10 +78,12 @@ test('visiting is passive; one authenticated run shares cells with ordinary map 
   const browser = new WebSocket(f.base.replace('http:', 'ws:') + '/ws');
   let actorsSeen = false, inkSeen = false;
   browser.on('message', raw => {
-    const m = JSON.parse(raw);
-    const view = m.type === 'snapshot' ? m : m.observation;
-    if (view?.peers?.some(p => p.name.startsWith('글쓴이'))) actorsSeen = true;
-    if (view?.cells?.some(c => c.text?.trim())) inkSeen = true;
+    const m = decodeWire(JSON.parse(raw));
+    for (const item of m.type === 'batch' ? m.messages : [m]) {
+      const view = item.type === 'snapshot' ? item : item.observation;
+      if (view?.peers?.some(p => p.name.startsWith('글쓴이'))) actorsSeen = true;
+      if (view?.cells?.some(c => c.text?.trim())) inkSeen = true;
+    }
   });
   await once(browser, 'open');
   try {

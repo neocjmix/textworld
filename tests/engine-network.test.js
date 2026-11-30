@@ -47,7 +47,8 @@ test('independent sockets converge on overwrites, visible presence, stale epochs
   assert.equal(c.state.world.epoch, 2); assert.equal(c.state.world.width, 256);
   const after = a.messages.length;
   b.socket.close();
-  await a.next(message => observationOf(message)?.peers.length === 2 && hasPeer(message, c.state.selfId), after);
+  await a.next(message => observationOf(message)?.departed?.includes(b.state.selfId), after);
+  assert.ok(a.state.peers.some(peer => peer.id === c.state.selfId));
 });
 
 test('invalid frames and cross-origin browser connections do not mutate the world', async t => {
@@ -168,9 +169,10 @@ test('old clients receive an update instruction before incompatible writes can m
 test('two writers see each other’s distinct durable colors by version without author metadata', async t => {
   const { app, url } = await fixture(t);
   const a = await joined(url), b = await joined(url);
-  const aColor = a.state.peers.find(peer => peer.id === a.state.selfId).color;
-  const bColor = b.state.peers.find(peer => peer.id === b.state.selfId).color;
-  assert.notEqual(aColor, bColor);
+  a.socket.send(JSON.stringify({type:'profile',id:'color-a',name:'A',palette:3}));
+  b.socket.send(JSON.stringify({type:'profile',id:'color-b',name:'B',palette:7}));
+  await Promise.all([a.next(m=>m.type==='profile-ack'&&m.id==='color-a'), b.next(m=>m.type==='profile-ack'&&m.id==='color-b')]);
+  const aColor = 3, bColor = 7;
   await a.locate(10, 10); await b.locate(11, 10);
   a.send({ type: 'write', id: 'a-color', epoch: 1, x: 10, y: 10, text: 'A' });
   const aView = await b.next(message => hasCell(message, 10, 10, 'A'));

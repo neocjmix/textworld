@@ -1,9 +1,9 @@
-import { encodeView, encodeCompactView } from './encode-view.js';
+import { encodeCompactView } from './encode-view.js';
 
 // Limit time and bytes independently. A single large view (e.g. after a pan)
 // stays one application message, split into ordinary WebSocket continuations.
-const prefix = '{"type":"batch","messages":[';
-const suffix = ']}';
+const prefix = '["tw2","b",[';
+const suffix = ']]';
 const envelopeBytes = Buffer.byteLength(prefix + suffix);
 
 export function createViewDelivery({ write, record, intervalMs = 50, frameBytes = 64 * 1024, now = () => performance.now() }) {
@@ -18,7 +18,7 @@ export function createViewDelivery({ write, record, intervalMs = 50, frameBytes 
       clearTimeout(timer);
       timer = undefined;
     }
-    const encoded = queue.compact ? '["tw1","b",[' + queue.parts.join(',') + ']]' : prefix + queue.parts.join(',') + suffix;
+    const encoded = prefix + queue.parts.join(',') + suffix;
     if (write(socket, encoded)) {
       const ready = now();
       for (const start of queue.starts) reportDelay(ready - start);
@@ -32,8 +32,7 @@ export function createViewDelivery({ write, record, intervalMs = 50, frameBytes 
   }
 
   function enqueue(socket, message, started) {
-    const compact = socket.textworldWireVersion === 1;
-    const encoded = compact ? encodeCompactView(message, socket.textworldPaletteColors === true) : encodeView(message);
+    const encoded = encodeCompactView(message);
     const bytes = Buffer.byteLength(encoded);
     let queue = pending.get(socket);
     if (queue && queue.bytes + 1 + bytes > frameBytes) {
@@ -41,12 +40,12 @@ export function createViewDelivery({ write, record, intervalMs = 50, frameBytes 
       queue = undefined;
     }
     if (bytes + envelopeBytes > frameBytes) {
-      if (write(socket, compact ? '["tw1","v",' + encoded + ']' : encoded, frameBytes)) reportDelay(now() - started);
+      if (write(socket, '["tw2","v",' + encoded + ']', frameBytes)) reportDelay(now() - started);
       else record('delivery.undelivered_events', 1);
       return;
     }
     if (!queue) {
-      queue = { parts: [], starts: [], bytes: envelopeBytes, compact };
+      queue = { parts: [], starts: [], bytes: envelopeBytes };
       pending.set(socket, queue);
     }
     queue.bytes += bytes + Number(queue.parts.length > 0);

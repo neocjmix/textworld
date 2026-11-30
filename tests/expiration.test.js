@@ -57,11 +57,11 @@ test('author colors survive restart without storing color on every cell', async 
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, 'world.sqlite');
   let world = new World({ storagePath: path });
-  world.reserveAuthor('writer', '#123456'); world.persistAuthor('writer');
+  world.reserveAuthor('writer', 7); world.persistAuthor('writer');
   world.applyWrite({ author: 'writer', id: 'write', epoch: 1, x: 1, y: 1, text: '가A' });
   world.close(); world = new World({ storagePath: path });
-  assert.equal(world.authorColors.get(world.getCell(1, 1).author), '#123456');
-  assert.equal(world.authorColors.get(world.getCell(3, 1).author), '#123456');
+  assert.equal(world.authorColors.get(world.getCell(1, 1).author), 7);
+  assert.equal(world.authorColors.get(world.getCell(3, 1).author), 7);
   assert.ok(!('color' in world.getCell(1, 1)));
   world.close();
 });

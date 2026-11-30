@@ -37,15 +37,18 @@ async function fixture(t, { frozen = false, modern = true } = {}) {
   return { app, url, client, transport, call, join, raw };
 }
 
-test('modern MCP discovery exposes five bounded participant tools and short text summaries', async t => {
+test('modern MCP discovery exposes bounded participant tools and short text summaries', async t => {
   const f = await fixture(t);
   f.app.world.applyWrite({ author: 'seed', id: 'hidden', epoch: f.app.world.epoch, x: 2, y: 2, text: 'hidden' });
   const list = await f.client.listTools();
-  assert.deepEqual(list.tools.map(tool => tool.name).sort(), ['textworld_act', 'textworld_cancel', 'textworld_join', 'textworld_leave', 'textworld_look']);
+  assert.deepEqual(list.tools.map(tool => tool.name).sort(), ['textworld_act', 'textworld_cancel', 'textworld_join', 'textworld_leave', 'textworld_look', 'textworld_profile']);
   assert.equal(list.tools.find(tool => tool.name === 'textworld_act').annotations.destructiveHint, true);
   const a = await f.join();
   assert.notEqual(a.sessionId, a.token); assert.equal(a.result.observation.cells.length, 0);
+  const changed = await f.call('profile', { sessionId: a.sessionId, token: a.token, name: '봇', palette: 7 });
+  assert.equal(changed.structuredContent.status, 200);
   const observed = await f.call('look', { sessionId: a.sessionId, token: a.token });
+  assert.equal(observed.structuredContent.body.observation.peers.find(peer => peer.id === a.sessionId).color, 7);
   assert.equal(observed.structuredContent.status, 200);
   assert.ok(observed.content[0].text.length < 150);
   assert.equal(observed.content[0].text.includes(a.token), false);
@@ -144,7 +147,7 @@ test('MCP cancellation stops a running turn and does not undo completed text', a
 
 test('the same tool definitions work with an initialization-based MCP client', async t => {
   const f = await fixture(t, { modern: false });
-  assert.equal((await f.client.listTools()).tools.length, 5);
+  assert.equal((await f.client.listTools()).tools.length, 6);
   const a = await f.join();
   const looked = await f.call('look', { sessionId: a.sessionId, token: a.token });
   assert.equal(looked.structuredContent.status, 200); assert.equal(f.transport.sessionId, undefined);

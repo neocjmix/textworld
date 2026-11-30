@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { createTextworld } from '../server/index.js';
+import { decodeWire } from '../shared/wire.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 test('jump is ephemeral, limited until landing, and sent only to visible peers', async () => {
@@ -11,7 +12,7 @@ test('jump is ephemeral, limited until landing, and sent only to visible peers',
   async function join(id, x, y) {
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { 'x-test-id': id } });
     const messages = [];
-    socket.on('message', raw => messages.push(JSON.parse(raw)));
+    socket.on('message', raw => { const m = decodeWire(JSON.parse(raw)); messages.push(...(m.type === 'batch' ? m.messages : [m])); });
     await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
     sockets.push(socket);
     while (!messages.some(message => message.type === 'snapshot')) await wait(10);
@@ -37,12 +38,12 @@ test('jump is ephemeral, limited until landing, and sent only to visible peers',
     first.socket.send(JSON.stringify({ type: 'jump' }));
     await wait(80);
     assert.equal(near.messages.filter(message => message.type === 'jump' && message.id === firstId).length, 2);
-    const response = await fetch(`http://127.0.0.1:${port}/api/agents/v1/sessions`, {
+    const response = await fetch(`http://127.0.0.1:${port}/api/agents/v2/sessions`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-test-id': 'bot' },
       body: JSON.stringify({ name: 'bot', position: { x: 32, y: 16 }, view: { cols: 16, rows: 8 } }),
     });
     const joined = await response.json();
-    const result = await fetch(`http://127.0.0.1:${port}/api/agents/v1/sessions/${joined.session.id}/turn`, {
+    const result = await fetch(`http://127.0.0.1:${port}/api/agents/v2/sessions/${joined.session.id}/turn`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-test-id': 'bot', Authorization: `Bearer ${joined.session.token}` },
       body: JSON.stringify({ id: 'hop', actions: [{ type: 'jump' }, { type: 'move', dx: 2, dy: 0 }] }),
     });

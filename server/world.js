@@ -16,13 +16,13 @@ export class WorldError extends Error {
 
 /** Single-writer authority. SQLite commits are complete before patches are broadcast. */
 export class World {
-  constructor({ width = 128, height = 64, storagePath = ':memory:', now = Date.now } = {}) {
+  constructor({ width = 128, height = 64, storagePath = ':memory:', now = Date.now, resetWorld = false } = {}) {
     if (storagePath !== ':memory:') mkdirSync(dirname(storagePath), { recursive: true });
     this.db = new DatabaseSync(storagePath);
     recoverResizeTables(this.db);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS author_colors (author TEXT PRIMARY KEY, color TEXT NOT NULL UNIQUE);
+      CREATE TABLE IF NOT EXISTS author_colors (author TEXT PRIMARY KEY, color INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS author_color_changes (author TEXT NOT NULL, version INTEGER NOT NULL, palette INTEGER NOT NULL, PRIMARY KEY(author,version));
       CREATE TABLE IF NOT EXISTS cells (x INTEGER, y INTEGER, text TEXT NOT NULL,
         version INTEGER NOT NULL, author TEXT NOT NULL, updatedAt INTEGER NOT NULL,
@@ -33,6 +33,23 @@ export class World {
       CREATE INDEX IF NOT EXISTS history_cell ON history(x,y);
       CREATE INDEX IF NOT EXISTS history_group ON history(author,groupId);
       CREATE INDEX IF NOT EXISTS cells_group ON cells(author,groupId);`);
+    // Owner-authorized one-time reset. The marker and all deletions commit
+    // together, so restarts never erase subsequent writing.
+    if (resetWorld && !this.db.prepare("SELECT 1 FROM meta WHERE key='palette_world_reset_v1'").get()) {
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        this.db.exec(`DELETE FROM cells; DELETE FROM history; DELETE FROM operations;
+          DELETE FROM author_color_changes; DELETE FROM author_colors;
+          DROP TABLE author_colors;
+          CREATE TABLE author_colors (author TEXT PRIMARY KEY, color INTEGER NOT NULL);
+          DELETE FROM meta WHERE key='world';`);
+        for (const table of ['change_times', 'topology_events']) {
+          if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) this.db.exec(`DELETE FROM ${table}`);
+        }
+        this.db.prepare("INSERT INTO meta(key,value) VALUES ('palette_world_reset_v1','done')").run();
+        this.db.exec('COMMIT');
+      } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
+    }
     // Existing cells retain their exact addresses and one-column footprint.
     // Retyping upgrades their width; migration never overwrites a neighbour.
     const saved = this.db.prepare("SELECT value FROM meta WHERE key='world'").get();
@@ -220,9 +237,9 @@ export class World {
         const middle = Math.floor((low + high) / 2);
         if (changes[middle].version <= version) low = middle + 1; else high = middle;
       }
-      if (low) return profileColor(changes[low - 1].palette)?.ink || '#202020';
+      if (low) return changes[low - 1].palette;
     }
-    return this.authorColors.get(author) || '#202020';
+    return this.authorColors.get(author) ?? 0;
   }
   setAuthorPalette(author, palette) {
     const color = profileColor(palette);
@@ -242,9 +259,10 @@ export class World {
     if (replace) changes.pop();
     changes.push({ version, palette });
     this.colorChanges.set(author, changes);
-    return color.ink;
+    return palette;
   }
   reserveAuthor(author, color) {
+    if (!profileColor(color)) throw new WorldError('BAD_COLOR', '색상을 선택해 주세요.');
     this.reservedAuthors.add(author);
     this.authorColors.set(author, color);
     this.usedColors.add(color);
@@ -255,14 +273,16 @@ export class World {
       this.db.prepare('DELETE FROM author_color_changes WHERE author=?').run(author);
       this.colorChanges.delete(author);
       this.lastAuthorVersion.delete(author);
-      this.usedColors.delete(this.authorColors.get(author));
+      const color = this.authorColors.get(author);
       this.authorColors.delete(author);
+      if (![...this.authorColors.values()].includes(color)) this.usedColors.delete(color);
     }
   }
   persistAuthor(author) {
     if (!this.persistedAuthors.has(author) && this.authorColors.has(author)) this.registerAuthor(author, this.authorColors.get(author));
   }
   registerAuthor(author, color) {
+    if (!profileColor(color)) throw new WorldError('BAD_COLOR', '색상을 선택해 주세요.');
     this.db.prepare("INSERT INTO author_colors (author,color) VALUES (?,?)").run(author, color);
     this.authorColors.set(author, color);
     this.usedColors.add(color);

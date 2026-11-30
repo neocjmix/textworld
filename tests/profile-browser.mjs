@@ -38,7 +38,7 @@ try {
  await first.keyboard.insertText('한');
  await second.waitForFunction(()=>window.textworld.inspect().cells.some(c=>c.text==='한'));
  const written=[...app.world.cells.values()].find(cell=>cell.text==='한');
- assert.equal(app.world.authorColorAt(written.author,written.version),PROFILE_COLORS[7].ink);
+ assert.equal(app.world.authorColorAt(written.author,written.version),7);
  assert.equal(app.world.authorColorAt(firstCell.author,firstCell.version),oldColor,'earlier writing keeps its color');
  await first.reload();
  await first.waitForFunction(({color})=>{const s=window.textworld?.inspect();return s?.connected&&s.peers.some(p=>p.name==='구름 여행자'&&p.color===color)}, {color:PROFILE_COLORS[7].ink});

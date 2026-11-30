@@ -52,11 +52,11 @@ export class TextworldAgent {
   #closed = false;
 
   /** No account or pre-issued API key is required. The returned token is private. */
-  static async connect(baseUrl, { name, view, position, fetch: fetchImpl = globalThis.fetch, signal } = {}) {
-    const url = new URL('/api/agents/v1/sessions', baseUrl);
+  static async connect(baseUrl, { name, view, position, palette, fetch: fetchImpl = globalThis.fetch, signal } = {}) {
+    const url = new URL('/api/agents/v2/sessions', baseUrl);
     const response = await fetchImpl(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, view, position }), signal,
+      body: JSON.stringify({ name, view, position, palette }), signal,
     });
     const body = await decode(response);
     check(response, body);
@@ -73,6 +73,7 @@ export class TextworldAgent {
     this.id = response.session.id;
     this.cells = new Map();
     this.peers = [];
+    this.colors = {};
     this.revision = undefined;
     this.limits = response.limits;
     this.#apply(response);
@@ -86,7 +87,9 @@ export class TextworldAgent {
     if (body.turn) this.lastTurn = body.turn;
     const observation = body.observation;
     if (!observation) return;
-    if (observation.reset) this.cells.clear();
+    if (observation.reset) { this.cells.clear(); this.colors = {}; }
+    for (const version of observation.forgetVersions || []) delete this.colors[version];
+    Object.assign(this.colors, observation.colors || {});
     for (const { x, y } of observation.forget || []) this.cells.delete(`${x},${y}`);
     for (const cell of observation.cells || []) this.cells.set(`${cell.x},${cell.y}`, { ...cell });
     this.peers = (observation.peers || []).map(peer => ({ ...peer }));
@@ -116,6 +119,11 @@ export class TextworldAgent {
       if (body?.id && error && typeof error === 'object' && Object.isExtensible(error)) error.requestId = body.id;
       throw error;
     }
+  }
+
+  /** Update the public display name and/or palette selection. */
+  profile({ name, palette }, { signal } = {}) {
+    return this.#request('', { method: 'PATCH', body: { name, palette }, signal });
   }
 
   /** Execute a bounded batch. It is paced by the server, never replayed here. */

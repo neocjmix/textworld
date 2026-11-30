@@ -888,6 +888,8 @@ function applyView(message) {
   installObservation(observation, message.world);
   return true;
 }
+function displayPeer(peer) { return { ...peer, color: profileColor(peer.color)?.ink || ink }; }
+function displayColors(colors) { return Object.fromEntries(Object.entries(colors || {}).map(([version, id]) => [version, profileColor(id)?.ink || ink])); }
 function installObservation(observation, metadata) {
   if (!observation.partial || observation.peers.length || observation.departed?.length) peerCursors.invalidate();
   if (observation.partial) {
@@ -896,16 +898,16 @@ function installObservation(observation, metadata) {
       delete colorBands[version];
     }
     Object.assign(freshnessBands, observation.freshness);
-    Object.assign(colorBands, observation.colors);
+    Object.assign(colorBands, displayColors(observation.colors));
     for (const point of observation.unmark || []) freshnessMarks.delete(cellKey(point.x, point.y));
     for (const mark of observation.marks) freshnessMarks.set(cellKey(mark.x, mark.y), mark.version);
     for (const id of observation.departed || []) peers.delete(id);
-    for (const peer of observation.peers) peers.set(peer.id, peer);
+    for (const peer of observation.peers) peers.set(peer.id, displayPeer(peer));
   } else {
     freshnessBands = observation.freshness || {};
-    colorBands = observation.colors || {};
+    colorBands = displayColors(observation.colors);
     freshnessMarks = new Map((observation.marks || []).map(m => [cellKey(m.x, m.y), m.version]));
-    peers = new Map(observation.peers.map(peer => [peer.id, peer]));
+    peers = new Map(observation.peers.map(peer => [peer.id, displayPeer(peer)]));
   }
   world = metadata;
   syncSelfAppearance();
@@ -970,11 +972,11 @@ function connect() {
       } else {
         world = message.world; selfId = message.selfId;
         freshnessBands = message.freshness || {};
-        colorBands = message.colors || {};
+        colorBands = displayColors(message.colors);
         freshnessMarks = new Map((message.marks || []).map(m => [cellKey(m.x, m.y), m.version]));
         observedView = message.view || null; viewRevision = message.viewRevision || 0;
         cells = new Map(message.cells.filter(c => c.text || c.width === 0).map(c => [cellKey(c.x, c.y), c]));
-        peers = new Map(message.peers.map(peer => [peer.id, peer]));
+        peers = new Map(message.peers.map(peer => [peer.id, displayPeer(peer)]));
       }
       awaitingViewSnapshot = false;
       const me = peers.get(selfId);
@@ -992,7 +994,7 @@ function connect() {
       if (!wasConnected) browserMeasurements.connected();
       if (!sameSession) {
         const view = requestedView();
-        send({ type: 'hello', batchVersion: 1, wireVersion: WIRE_VERSION, paletteColors: 1, topologyDelta: 1, view, ...(profilePreference ? { name: profilePreference.name, ...(profilePreference.palette == null ? {} : { palette: profilePreference.palette }) } : {}) });
+        send({ type: 'hello', batchVersion: 1, wireVersion: WIRE_VERSION, topologyDelta: 1, view, ...(profilePreference ? { name: profilePreference.name, ...(profilePreference.palette == null ? {} : { palette: profilePreference.palette }) } : {}) });
         sentView = JSON.stringify(view);
       } else reportView({ immediate: true });
       if (firstSnapshot) {

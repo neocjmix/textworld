@@ -13,7 +13,7 @@ test('a full world keeps established input live and reuses one seat across trans
   const socketUrl = 'ws://127.0.0.1:' + port + '/ws';
   const writer = connect(socketUrl), reader = connect(socketUrl);
   await Promise.all([writer, reader].map(client => client.next(m => m.type === 'snapshot')));
-  const join = () => fetch(url + '/api/agents/v1/sessions', {
+  const join = () => fetch(url + '/api/agents/v2/sessions', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
   });
   const before = app.world.usedColors.size;
@@ -89,7 +89,7 @@ test('aggregate action pressure refuses before a write, keeps the read stream an
   clock += busy.retryAfterMs;
   reader.send({type:'input',id:'again',sequence:2,epoch:1,action:{kind:'type',text:'雨'}});
   await reader.next(m => m.type === 'ack' && m.id === 'again');
-  await walker.next(m => m.type === 'batch' && m.messages.some(v => v.observation.cells.some(c => c.text === '雨')));
+  await walker.next(m => m.type === 'view' && m.observation.cells.some(c => c.text === '雨'));
   assert.equal(app.world.seq,seq+1);
 });
 
@@ -105,7 +105,7 @@ test('edits and movement both pay for their crowd before taking effect', async t
   await writer.next(m => m.type === 'snapshot');
   writer.send({ type: 'hello', batchVersion: 1 });
   for (let i = 0; i < 71; i++) {
-    const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v1/sessions', {
+    const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v2/sessions', {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-test-network': String(i) }, body: '{}',
     });
     assert.equal(response.status, 201);
@@ -137,7 +137,7 @@ test('crowd cost keeps increasing beyond the old five-unit ceiling', async t => 
   await writer.next(m => m.type === 'snapshot');
   writer.send({ type: 'hello', batchVersion: 1 });
   for (let i = 0; i < 360; i++) {
-    const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v1/sessions', {
+    const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v2/sessions', {
       method: 'POST', headers: { 'content-type': 'application/json', 'x-test-network': String(i) }, body: '{}',
     });
     assert.equal(response.status, 201); await response.json();
@@ -166,7 +166,7 @@ test('a write at a tile edge pays for readers of its CJK continuation before mut
   await writer.next(m => m.type === 'ack' && m.id === '1');
   for (let i = 0; i < 71; i++) {
     clock += 1000;
-    const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v1/sessions', {
+    const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v2/sessions', {
       method:'POST', headers:{'content-type':'application/json','x-test-network':String(i)},
       body:JSON.stringify({position:{x:16,y:32},view:{cols:1,rows:1}}),
     });

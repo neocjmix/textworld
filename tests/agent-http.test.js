@@ -1,3 +1,4 @@
+import { decodeWire } from '../shared/wire.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -42,7 +43,7 @@ async function fixture(t) {
     if (!await api.handle(req, res)) { res.writeHead(404); res.end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}/api/agents/v1`;
+  const base = `http://127.0.0.1:${server.address().port}/api/agents/v2`;
   const request = async (path, { method = 'POST', value, session, signal, raw } = {}) => {
     const headers = session ? { Authorization: `Bearer ${session.token}` } : {};
     if (value !== undefined || raw !== undefined) headers['Content-Type'] = 'application/json';
@@ -220,7 +221,7 @@ test('real server, two SDK agents, and a browser WebSocket share input and enfor
   const { port } = await app.listen(0, '127.0.0.1');
   const base = `http://127.0.0.1:${port}`, messages = [];
   const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
-  socket.on('message', raw => messages.push(JSON.parse(raw.toString())));
+  socket.on('message', raw => { const m=decodeWire(JSON.parse(raw.toString())); messages.push(...(m.type==='batch'?m.messages:[m])); });
   const a = await TextworldAgent.connect(base, { name: 'SDK A', view: { cols: 9, rows: 7 } });
   const b = await TextworldAgent.connect(base, { name: 'SDK B', view: { cols: 9, rows: 7 } });
   t.after(async () => { await a.close(); await b.close(); socket.terminate(); await app.close(); });
@@ -231,6 +232,7 @@ test('real server, two SDK agents, and a browser WebSocket share input and enfor
   await b.turn([{ type: 'type', text: 'B' }], { id: 'sdk-b' });
   await a.observe();
   assert.equal([...a.cells.values()].find(cell => cell.x === position.x && cell.y === position.y)?.text, 'B');
+  for (let i = 0; i < 50 && !messages.some(message => message.type === 'view' && message.observation.cells.some(cell => cell.text === 'B')); i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.ok(messages.some(message => message.type === 'view' && message.observation.cells.some(cell => cell.text === '한')));
   assert.ok(messages.some(message => message.type === 'view' && message.observation.cells.some(cell => cell.text === 'B')));
   let limited;

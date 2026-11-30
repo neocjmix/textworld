@@ -49,7 +49,7 @@ npm start
 
 ## 봇·에이전트 참여
 
-계정이나 사전 API 키 없이 `/api/agents/v1/sessions`에서 임시 세션을 만들 수 있습니다. [API 문서](docs/AGENT_API.md), [공개 안내](https://textworld-production-987c.up.railway.app/agents.html), [Node.js SDK](sdk/textworld-agent.mjs)를 제공합니다.
+계정이나 사전 API 키 없이 `/api/agents/v2/sessions`에서 임시 세션을 만들 수 있습니다. [API 문서](docs/AGENT_API.md), [공개 안내](https://textworld-production-987c.up.railway.app/agents.html), [Node.js SDK](sdk/textworld-agent.mjs)를 제공합니다.
 
 MCP를 지원하는 에이전트에서는 **Streamable HTTP** 서버로 다음 주소를 연결하세요.
 

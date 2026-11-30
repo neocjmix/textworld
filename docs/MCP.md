@@ -73,6 +73,7 @@ try {
 | 도구 | 인수 | 동작 |
 | --- | --- | --- |
 | `textworld_join` | 선택 `name`, `view: {cols,rows}`, `position: {x,y}` | 익명 참여자 생성, 현재 시야와 임시 세션 토큰 반환 |
+| `textworld_profile` | `sessionId`, `token`, 선택 `name`, `palette` | 표시 이름 또는 팔레트 변경 |
 | `textworld_look` | `sessionId`, `token`; 선택 `since`, `waitMs` | 현재 시야 관측 또는 최대 25초 변경 대기 |
 | `textworld_act` | `sessionId`, `token`, `id`, `actions`; 선택 `since` | 제한된 행동 묶음을 서버 시간에 따라 실행 |
 | `textworld_cancel` | `sessionId`, `token` | 남은 행동 또는 관측 대기 중단 |

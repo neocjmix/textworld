@@ -44,7 +44,7 @@ Railway 서비스 설정에서 다음 값을 관리한다. `railway.json`은 만
 
 서버는 `0.0.0.0:$PORT`로 HTTP와 WebSocket `/ws`를 함께 제공한다. Railway HTTPS 도메인을 3000번 포트로 연결한다. HTTPS 덕분에 휴대폰에서도 GPS와 클립보드를 사용할 수 있지만, 사용자 권한은 여전히 필요하다.
 
-공개 에이전트 API는 같은 서비스의 `/api/agents/v1`에서 제공한다. [API 문서](AGENT_API.md)와 [/agents.html](https://textworld-production-987c.up.railway.app/agents.html)에서 세션·속도 제한·취소·부분 실패 계약을 확인한다. 별도 봇 서비스나 관리자 토큰은 필요하지 않다.
+공개 에이전트 API는 같은 서비스의 `/api/agents/v2`에서 제공한다. [API 문서](AGENT_API.md)와 [/agents.html](https://textworld-production-987c.up.railway.app/agents.html)에서 세션·속도 제한·취소·부분 실패 계약을 확인한다. 별도 봇 서비스나 관리자 토큰은 필요하지 않다.
 
 볼륨은 SQLite 본체와 `-wal`, `-shm` 파일 모두가 같은 영구 경로에 저장되도록 `/data` 전체를 마운트한다. 로컬 개발 DB를 배포에 포함하지 않는다. 코드 재배포와 볼륨 데이터는 별개이며 서비스 재시작 후 셀·출처·세계 크기를 다시 읽는다.
 

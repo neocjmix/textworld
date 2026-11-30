@@ -4,8 +4,9 @@ import { toNodeHandler, hostHeaderValidation, originValidation } from '@modelcon
 import * as z from 'zod/v4';
 import { AGENT_HTTP_LIMITS } from './agent-http.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
+import { PROFILE_COLORS } from '../shared/profile-colors.js';
 
-const API = '/api/agents/v1/sessions';
+const API = '/api/agents/v2/sessions';
 const integer = () => z.number().int().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
 const credentials = {
   sessionId: z.string().uuid().describe('Public participant id returned by textworld_join.'),
@@ -104,10 +105,15 @@ function participantServer(agentHTTP, req, res) {
     description, inputSchema: schema, outputSchema, annotations: { openWorldHint: true, ...annotations },
   }, execute);
   register('textworld_join', 'Join the public world without an account. Returns a private token and only a bounded view around your cursor.',
-    z.object({ name: z.string().optional(), view: z.object({ cols: z.number().int().min(1).max(VIEW_LIMITS.maxCols).optional(),
+    z.object({ name: z.string().optional(), palette: z.number().int().min(0).max(PROFILE_COLORS.length - 1).optional(), view: z.object({ cols: z.number().int().min(1).max(VIEW_LIMITS.maxCols).optional(),
       rows: z.number().int().min(1).max(VIEW_LIMITS.maxRows).optional() }).strict().optional(),
     position: z.object({ x: integer(), y: integer() }).strict().optional() }).strict(),
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false }, body => call(API, { body }));
+  register('textworld_profile', 'Change your public name or palette color.',
+    z.object({ ...credentials, name: z.string().min(1).max(24).optional(), palette: z.number().int().min(0).max(PROFILE_COLORS.length - 1).optional() }).strict()
+      .refine(value => value.name !== undefined || value.palette !== undefined, 'Supply a name or palette.'),
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    ({ sessionId, token, name, palette }) => call(`${API}/${sessionId}`, { method:'PATCH', token, body:{ ...(name === undefined ? {} : { name }), ...(palette === undefined ? {} : { palette }) } }));
   register('textworld_look', 'Observe the current bounded view. Supply its revision as since for a delta; waitMs can wait for a visible change (at most 25000ms).',
     z.object({ ...credentials, since, waitMs: z.number().int().min(0).max(25000).optional() }).strict(),
     { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
