@@ -42,16 +42,17 @@ export function createPeerCursorLayer(canvas) {
       args = [peers, selfId, world, camera, view, cell];
       const now = performance.now();
       for (const [id, started] of jumps) if (now - started >= 480) jumps.delete(id);
+      const scale = jumps.size ? 4 : 1;
       const x = Math.floor(camera.x), y = Math.floor(camera.y);
       const cols = Math.ceil(view.cols) + 1, rows = Math.ceil(view.rows) + 1;
-      if (canvas.width !== cols * 4) { canvas.width = cols * 4; dirty = true; }
-      if (canvas.height !== rows * 4) { canvas.height = rows * 4; dirty = true; }
+      if (canvas.width !== cols * scale) { canvas.width = cols * scale; dirty = true; }
+      if (canvas.height !== rows * scale) { canvas.height = rows * scale; dirty = true; }
       canvas.style.width = `${cols * cell.width}px`;
       canvas.style.height = `${rows * cell.height}px`;
       canvas.style.transform = `translate(${(x - camera.x) * cell.width}px, ${(y - camera.y) * cell.height}px)`;
       if (!dirty && left === x && top === y) return;
       dirty = false; left = x; top = y;
-      context.clearRect(0, 0, cols * 4, rows * 4);
+      context.clearRect(0, 0, cols * scale, rows * scale);
       for (const peer of peers.values()) {
         if (peer.id === selfId) continue;
         context.fillStyle = cursorFill(peer.color);
@@ -59,7 +60,7 @@ export function createPeerCursorLayer(canvas) {
         const rise = jumps.has(peer.id) ? Math.sin(Math.PI * Math.min(1, elapsed / 480)) : 0;
         for (const py of visibleInstances(peer.y, world.height, y, y + rows - 1)) {
           for (const px of visibleInstances(peer.x, world.width, x, x + cols - 1)) {
-            context.fillRect((px - x) * 4, (py - y - rise) * 4, 4, 4);
+            context.fillRect((px - x) * scale, (py - y - rise) * scale, scale, scale);
           }
         }
       }

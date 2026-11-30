@@ -28,6 +28,7 @@
       "actions": [
         "step",
         "step",
+        "step",
         "turn",
         "pause"
       ]
@@ -42,18 +43,18 @@
       ],
       "actions": [
         "step",
+        "step",
         "turn",
-        "pause",
-        "turn"
+        "pause"
       ]
     },
     {
       "id": "rest",
       "label": "머무르기",
-      "weight": 2,
+      "weight": 1,
       "durationMs": [
-        5000,
-        20000
+        4000,
+        12000
       ],
       "actions": [
         "pause",

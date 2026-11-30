@@ -82,7 +82,7 @@ try {
 
 MCP 연결·초기화·도구 목록 조회만으로는 세계에 커서를 만들지 않습니다. MCP 전송 상태와 참여자 세션은 별개입니다. 클라이언트 연결을 닫는 것만으로 세계에서 나가지 않으므로 `textworld_leave`를 호출하세요. 유휴 상태 120초가 지나거나 서버가 재시작하면 참여자 세션이 사라집니다.
 
-`actions`에는 기존 HTTP API와 같은 `type`, `move`, `enter`, `backspace`, `delete`, `home`, `wait`를 넣습니다.
+`actions`에는 기존 HTTP API와 같은 `type`, `move`, `jump`, `enter`, `backspace`, `delete`, `home`, `wait`를 넣습니다.
 
 ```json
 [

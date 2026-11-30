@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import * as z from 'zod/v4';
-import { graphemes } from '../shared/world.js';
+import { graphemes, graphemeWidth } from '../shared/world.js';
 
 const integer = (min, max) => z.number().int().min(min).max(max);
 const identifier = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
@@ -44,6 +44,8 @@ const schema = z.object({
       else if (action.sequence.some(step => ['choose', 'type', 'special'].includes(step.type))) issue(['states', index, 'actions'], '생활 상태에는 글쓰기나 특수 행동을 넣을 수 없습니다. 이벤트를 사용하세요.');
     }
   }
+  if (new Set(config.events.map(event => event.action)).size !== config.events.length) issue(['events'], '사건의 행동 id가 중복되었습니다.');
+  if (graphemes(config.animation.trail).length !== 1 || graphemeWidth(config.animation.trail) !== 1 || config.animation.trail.includes('\n')) issue(['animation', 'trail'], '꼬리는 한 칸을 차지하는 문자 하나여야 합니다.');
   for (const [index, event] of config.events.entries()) {
     if (!config.actions[event.action]) issue(['events', index, 'action'], '정의되지 않은 행동 ' + event.action);
   }
@@ -58,7 +60,10 @@ const schema = z.object({
         if (!config.phrases[step.list]) issue(['actions', id, 'sequence'], '없는 문구 목록 ' + step.list);
         else letters += Math.max(...config.phrases[step.list].map(value => graphemes(value).length));
       }
-      if (step.type === 'special') specials++;
+      if (step.type === 'special') {
+        specials++;
+        if (step.name === 'creature') durationMs += config.animation.frames.length * (config.animation.frameMs + 400);
+      }
     }
     if (letters > 100 || durationMs + letters * 100 > 25000 || specials > 1) issue(['actions', id], '행동은 100글자, 25초, 특수 효과 1개 이내여야 합니다.');
   }

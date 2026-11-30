@@ -43,7 +43,7 @@
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-json": "^6.0.2",
-    "@codemirror/lint": "^6.9.8",
+    "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
     "@modelcontextprotocol/node": "2.1.2",

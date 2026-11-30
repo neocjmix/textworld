@@ -92,7 +92,7 @@ function prepare(request) {
         normalized = { type: action.type };
         steps = [{ kind: action.type, durationMs: 1000 / TURN_LIMITS.typingPerSecond }];
         break;
-      default: bad('지원하는 행동은 type, move, enter, backspace, delete, home, wait입니다.');
+      default: bad('지원하는 행동은 type, move, jump, enter, backspace, delete, home, wait입니다.');
     }
     durationMs += steps.reduce((sum, step) => sum + step.durationMs, 0);
     if (durationMs > TURN_LIMITS.durationMs) tooLarge('한 번에 30초까지 행동을 예약할 수 있습니다.');

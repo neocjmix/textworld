@@ -148,7 +148,7 @@ export function createAgentHTTP({ world, createActor, removeActor, peers, runner
         json(res, 200, { version: 1, access: 'public-anonymous', sessions: `${base}/sessions`,
           docs: '/agents.html', source: 'https://github.com/neocjmix/textworld/blob/main/docs/AGENT_API.md',
           mcp: '/mcp', mcpDocs: 'https://github.com/neocjmix/textworld/blob/main/docs/MCP.md',
-          actions: ['type', 'move', 'enter', 'backspace', 'delete', 'home', 'wait'],
+          actions: ['type', 'move', 'jump', 'enter', 'backspace', 'delete', 'home', 'wait'],
           limits: { ...limits, http: AGENT_HTTP_LIMITS } }, 0, PAGE_CACHE);
         return true;
       }
