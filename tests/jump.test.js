@@ -37,5 +37,20 @@ test('jump is ephemeral, limited until landing, and sent only to visible peers',
     first.socket.send(JSON.stringify({ type: 'jump' }));
     await wait(80);
     assert.equal(near.messages.filter(message => message.type === 'jump' && message.id === firstId).length, 2);
+    const response = await fetch(`http://127.0.0.1:${port}/api/agents/v1/sessions`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-test-id': 'bot' },
+      body: JSON.stringify({ name: 'bot', position: { x: 32, y: 16 }, view: { cols: 16, rows: 8 } }),
+    });
+    const joined = await response.json();
+    const result = await fetch(`http://127.0.0.1:${port}/api/agents/v1/sessions/${joined.session.id}/turn`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-test-id': 'bot', Authorization: `Bearer ${joined.session.token}` },
+      body: JSON.stringify({ id: 'hop', actions: [{ type: 'jump' }, { type: 'move', dx: 2, dy: 0 }] }),
+    });
+    const turn = await result.json();
+    assert.equal(result.status, 200);
+    assert.equal(turn.cursor.x, 34);
+    assert.ok(turn.turn.elapsedMs < 480, 'movement follows the jump before landing');
+    await wait(80);
+    assert.equal(near.messages.filter(message => message.type === 'jump' && message.id === joined.session.id).length, 1);
   } finally { for (const socket of sockets) socket.terminate(); await app.close(); }
 });
