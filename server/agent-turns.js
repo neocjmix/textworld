@@ -75,6 +75,11 @@ function prepare(request) {
         steps = moveSteps(action.dx, action.dy);
         break;
       }
+      case 'jump':
+        fields(action, ['type']);
+        normalized = { type: 'jump' };
+        steps = [{ kind: 'jump', durationMs: 480 }];
+        break;
       case 'wait':
         fields(action, ['type', 'ms']);
         if (!Number.isSafeInteger(action.ms) || action.ms < 0) bad('wait의 ms는 0 이상의 정수여야 합니다.');
@@ -105,7 +110,7 @@ function prepare(request) {
  * Results contain progress only; the HTTP layer reads the final current view.
  */
 export function createTurnRunner({ world, publish = () => {}, presence = () => {},
-  now = () => performance.now(), delay = abortableDelay } = {}) {
+  now = () => performance.now(), delay = abortableDelay, jump = () => {} } = {}) {
   if (!world) throw new TypeError('A world is required.');
   const states = new WeakMap(), running = new Set();
   let stopped = false;
@@ -136,7 +141,9 @@ export function createTurnRunner({ world, publish = () => {}, presence = () => {
   const step = (actor, active, operation) => {
     const { peer, policy, writing } = actor;
     const common = { id: mutationId(active, active.completedSteps), epoch: world.epoch, layout: 2 };
-    if (operation.kind === 'type' || operation.kind === 'enter') {
+    if (operation.kind === 'jump') {
+      jump(actor);
+    } else if (operation.kind === 'type' || operation.kind === 'enter') {
       const text = operation.kind === 'enter' ? '\n' : operation.text;
       const plan = writing.plan(text, peer, world);
       const result = policy.acceptWrite({ ...common, ...point(peer), text, lineStartX: writing.lineStartX });
@@ -176,7 +183,7 @@ export function createTurnRunner({ world, publish = () => {}, presence = () => {
             active.completedSteps++;
             if (index === action.steps.length - 1) active.completedActions++;
             if (result) publish(result, actor);
-            else presence(actor);
+            else if (operation.kind !== 'jump') presence(actor);
             continue;
           }
           active.completedSteps++;

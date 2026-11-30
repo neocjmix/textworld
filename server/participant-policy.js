@@ -118,6 +118,7 @@ export class ParticipantPolicy {
     this.write = budget(LIMITS.write, now);
     this.move = budget(LIMITS.move, now);
     this.read = budget(LIMITS.read, now);
+    this.now = now; this.jumpUntil = 0;
     this.recent = new Map(); this.carets = new Map(); this.origins = new Set([peer.x]);
   }
   // Only an internal transport adapter may mark its already-accounted network
@@ -131,6 +132,12 @@ export class ParticipantPolicy {
       this.usage?.denied(kind, error, request);
       throw error;
     }
+  }
+  acceptJump() {
+    const time = this.now();
+    if (time < this.jumpUntil) throw new PolicyError('JUMP_COOLDOWN', '착지 후 다시 점프할 수 있습니다.', { status: 429, retryAfterMs: Math.ceil(this.jumpUntil - time) });
+    this.charge('other', [this.move, this.network?.move], 1, () => this.admitAction?.(1, this.peer, this.peer));
+    this.jumpUntil = time + 480;
   }
   acceptObservation(count) {
     if (!Number.isSafeInteger(count) || count < 0) throw new TypeError('Observation cost must be a non-negative address count.');

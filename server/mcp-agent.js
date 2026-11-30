@@ -13,6 +13,7 @@ const credentials = {
 };
 const since = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
 const actions = z.array(z.discriminatedUnion('type', [
+  z.object({ type: z.literal('jump') }).strict(),
   z.object({ type: z.literal('type'), text: z.string().min(1) }).strict(),
   z.object({ type: z.literal('move'), dx: integer(), dy: integer() }).strict(),
   ...['enter', 'backspace', 'delete', 'home'].map(type => z.object({ type: z.literal(type) }).strict()),

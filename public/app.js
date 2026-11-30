@@ -63,6 +63,7 @@ let preeditRange = null;
 let panRemainder = { x: 0, y: 0 };
 const pointers = new Map();
 let drag = null, pinch = null;
+let lastJump = -Infinity;
 let dragCameraOffset = null;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const cameraMotion = createCameraMotion({ reducedMotion, onUpdate(position) {
@@ -682,7 +683,27 @@ input.addEventListener('keydown', event => {
   else if (event.key === 'End') { event.preventDefault(); unsupportedInput('lineEnd'); }
   else if (event.key === 'Escape') { event.preventDefault(); cancelComposition(); input.blur(); }
 });
+function jump() {
+  const now = performance.now();
+  if (!connected || now - lastJump < 480 || !send({ type: 'jump' })) return;
+  lastJump = now;
+  const cursorElement = $('cursor');
+  cursorElement.classList.remove('jumping');
+  void cursorElement.offsetWidth;
+  cursorElement.classList.add('jumping');
+}
+$('jump').addEventListener('pointerdown', event => {
+  event.preventDefault();
+  event.stopPropagation();
+  jump();
+});
+$('jump').addEventListener('click', event => {
+  if (event.detail === 0) jump();
+});
 document.addEventListener('keydown', event => {
+  if (event.key === ' ' && !event.repeat && (event.target === document.body || event.target === canvas) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault(); jump(); return;
+  }
   if ((event.target === document.body || event.target === canvas) && !event.metaKey && !event.ctrlKey && !event.altKey && (event.key.length === 1 || event.key === 'Process')) focusInput();
 });
 
@@ -917,6 +938,8 @@ function connect() {
         cameraMotion.jump({ x: camera.x + shift.x, y: camera.y + shift.y });
       }
       center({ residual: resized && (motion.active || !!drag?.moved), direct: resized && !!drag?.moved });
+    } else if (message.type === 'jump') {
+      if (message.id !== selfId) peerCursors.jump(message.id);
     } else if (message.type === 'view' || message.type === 'batch') {
       receiveViews(message.type === 'batch' ? message.messages : [message]);
     } else if (message.type === 'ack') {

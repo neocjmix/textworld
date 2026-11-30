@@ -276,7 +276,17 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const presence = actor => dispatch(actor, []);
   const movement = actor => dispatch(actor, [], undefined, true);
   const publish = (result, actor) => { if (!result.duplicate) dispatch(actor, result.cells); };
-  const runner = createTurnRunner({ world, publish, presence:movement, now: policyNow });
+  const jump = actor => {
+    actor.policy.acceptJump();
+    const interested = new Set();
+    spatial.collect(actor.peer, interested);
+    const message = { type: 'jump', id: actor.peer.id };
+    for (const observer of interested) {
+      if (observer.socket && observer !== actor) send(observer.socket, message);
+    }
+    measurements.record('activity.jump');
+  };
+  const runner = createTurnRunner({ world, publish, presence:movement, now: policyNow, jump });
   const runTurn=runner.run.bind(runner);runner.run=async(...args)=>{const started=performance.now();try{const result=await runTurn(...args);measurements.record('turn.'+result.status);measurements.record('turn.steps',result.completedSteps);return result;}catch(error){measurements.record('turn.error');throw error;}finally{measurements.record('turn.ms',performance.now()-started);}};
   const beginUsage = (actor, source) => {
     if (measurements.enabled) actor.policy.usage = new UsageSession(measurements, source);
@@ -517,7 +527,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           if (message.epoch !== world.epoch) measurements.record('input.after_resize');
           dispatch(actor, result.cells || [], () => send(socket, { type: 'ack', id: message.id, inputSequence: message.sequence, seq: result.seq,
             viewRevision: actor.observer.revision + Number(!!actor.retry), epoch: world.epoch, cursor: { x: peer.x, y: peer.y } }), true);
-        } else if (message.type === 'move') { policy.acceptMove(message); movement(actor); }
+        } else if (message.type === 'jump') { jump(actor); }
+        else if (message.type === 'move') { policy.acceptMove(message); movement(actor); }
         else if (message.type === 'view') {
           actor.observer.setView({ cols: message.cols, rows: message.rows });
           spatial.update(actor);

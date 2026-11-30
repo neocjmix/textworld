@@ -23,29 +23,47 @@ export function cursorFill(ink) {
 // participants therefore tint the underlying text just once.
 export function createPeerCursorLayer(canvas) {
   const context = canvas.getContext('2d');
-  let left, top, dirty = true;
-  return {
+  let left, top, dirty = true, args, animation;
+  const jumps = new Map();
+  function animate() {
+    animation = null;
+    if (!args) return;
+    dirty = true;
+    layer.draw(...args);
+    if (jumps.size) animation = requestAnimationFrame(animate);
+  }
+  const layer = {
     invalidate() { dirty = true; },
+    jump(id) {
+      jumps.set(id, performance.now());
+      if (!animation) animation = requestAnimationFrame(animate);
+    },
     draw(peers, selfId, world, camera, view, cell) {
+      args = [peers, selfId, world, camera, view, cell];
+      const now = performance.now();
+      for (const [id, started] of jumps) if (now - started >= 480) jumps.delete(id);
       const x = Math.floor(camera.x), y = Math.floor(camera.y);
       const cols = Math.ceil(view.cols) + 1, rows = Math.ceil(view.rows) + 1;
-      if (canvas.width !== cols) { canvas.width = cols; dirty = true; }
-      if (canvas.height !== rows) { canvas.height = rows; dirty = true; }
+      if (canvas.width !== cols * 4) { canvas.width = cols * 4; dirty = true; }
+      if (canvas.height !== rows * 4) { canvas.height = rows * 4; dirty = true; }
       canvas.style.width = `${cols * cell.width}px`;
       canvas.style.height = `${rows * cell.height}px`;
       canvas.style.transform = `translate(${(x - camera.x) * cell.width}px, ${(y - camera.y) * cell.height}px)`;
       if (!dirty && left === x && top === y) return;
       dirty = false; left = x; top = y;
-      context.clearRect(0, 0, cols, rows);
+      context.clearRect(0, 0, cols * 4, rows * 4);
       for (const peer of peers.values()) {
         if (peer.id === selfId) continue;
         context.fillStyle = cursorFill(peer.color);
+        const elapsed = now - jumps.get(peer.id);
+        const rise = jumps.has(peer.id) ? Math.sin(Math.PI * Math.min(1, elapsed / 480)) : 0;
         for (const py of visibleInstances(peer.y, world.height, y, y + rows - 1)) {
           for (const px of visibleInstances(peer.x, world.width, x, x + cols - 1)) {
-            context.fillRect(px - x, py - y, 1, 1);
+            context.fillRect((px - x) * 4, (py - y - rise) * 4, 4, 4);
           }
         }
       }
     },
   };
+  return layer;
 }
