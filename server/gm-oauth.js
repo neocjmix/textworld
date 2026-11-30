@@ -28,10 +28,10 @@ async function form(req) {
 }
 
 const consent = `<!doctype html><html lang="ko"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Textworld GM 연결</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Literally GM 연결</title>
 <style>html{font:16px system-ui;color:#242424}main{max-width:25rem;margin:12vh auto;padding:1.5rem}h1{font-size:1.5rem}p{line-height:1.6}input,button{display:block;width:100%;box-sizing:border-box;font:inherit;margin:.6rem 0 1.2rem;padding:.75rem;border:1px solid #aaa;border-radius:.65rem}button{background:#222;color:white}</style>
 <main><h1>ChatGPT에 GM 연결</h1><p>이 연결로 bot-0001의 행동 설정을 읽고 바꾸거나, 공개 월드에서 행동을 실행할 수 있습니다.</p>
-<form method="post"><label>Textworld 운영자 키<input name="key" type="password" required autocomplete="current-password"></label>
+<form method="post"><label>Literally 운영자 키<input name="key" type="password" required autocomplete="current-password"></label>
 <button>연결 허용</button></form></main></html>`;
 
 export function createGMOAuth({token, db, issuer, charge, verifyOperator, now = Date.now}) {
@@ -117,7 +117,7 @@ export function createGMOAuth({token, db, issuer, charge, verifyOperator, now = 
       if (req.headers.host !== host) throw fail('invalid_request',403);
       if (path === metadataPath || path === issuerMetadata) {
         if (req.method !== 'GET') throw fail('method_not_allowed',405);
-        json(res,200,path === metadataPath ? {resource,authorization_servers:[issuer],scopes_supported:[gmScope],bearer_methods_supported:['header']} :
+        json(res,200,path === metadataPath ? {resource,resource_name:'Literally GM',authorization_servers:[issuer],scopes_supported:[gmScope],bearer_methods_supported:['header']} :
           {issuer, authorization_endpoint:issuer+authPath+'/authorize', token_endpoint:issuer+authPath+'/token',
             registration_endpoint:issuer+authPath+'/register', scopes_supported:[gmScope], response_types_supported:['code'],
             grant_types_supported:['authorization_code','refresh_token'], token_endpoint_auth_methods_supported:authMethods,

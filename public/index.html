@@ -4,7 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="theme-color" content="#ffffff">
-  <title>Textworld — 함께 쓰는 지도</title>
+  <title>Literally — 함께 쓰는 지도</title>
+  <meta name="application-name" content="Literally">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Literally">
+  <meta property="og:title" content="Literally — 함께 쓰는 지도">
+  <meta property="og:description" content="같은 지도 위에서 만나 글자를 남기는 공간입니다.">
   <link rel="stylesheet" href="/style.css">
   <template id="map-assets">
     <link rel="preload" href="/fonts/sarasa-fixed-k-core-0c7ffadb6c5c-1.0.43.woff2" as="font" type="font/woff2" crossorigin>
@@ -14,10 +19,10 @@
 </head>
 <body>
   <main id="mobile-only" hidden>
-    <h1>textworld</h1>
+    <h1>Literally</h1>
     <p>휴대폰이나 태블릿에서 이 링크를 열어 주세요.</p>
   </main>
-  <main id="app" aria-label="Textworld 공유 지도" hidden>
+  <main id="app" aria-label="Literally 공유 지도" hidden>
     <div id="map-surface">
       <div id="viewport">
         <canvas id="field" aria-label="공유 글자 지도. 드래그하거나 스크롤하면 중앙 커서가 이동합니다. 지도를 탭하고 중앙 칸에 입력하세요."></canvas>
@@ -64,7 +69,7 @@
         </svg>
       </button>
 
-      <div id="intro" aria-hidden="true" hidden><span class="intro-mark">t<span>_</span></span><span>textworld</span></div>
+      <div id="intro" aria-hidden="true" hidden><span class="intro-mark">L<span>_</span></span><span>Literally</span></div>
       <div id="notice" role="status" aria-live="polite" hidden></div>
     </div>
   </main>

@@ -23,6 +23,7 @@ try {
     await desktop.setViewportSize({ width, height: 844 });
     await desktop.goto(origin + path);
     await desktop.locator('#mobile-only').waitFor();
+    assert.equal(await desktop.locator('#mobile-only h1').innerText(), 'Literally');
     assert.equal(await desktop.locator('#app').isVisible(), false);
     assert.deepEqual(await desktop.evaluate(() => performance.getEntriesByType('resource')
       .map(entry => new URL(entry.name).pathname).filter(path => /\/fonts\/|\/assets\/(?:sarasa|app)-|\/app\.js$/.test(path))), []);
@@ -45,7 +46,12 @@ try {
     const s = window.textworld?.inspect(); return s?.connected && s.cursor.x === 16 && s.cursor.y === 8 && s.peers.length >= 2;
   });
   await Promise.all(pages.map(page => page.waitForFunction(() => document.getElementById('intro').hidden)));
-  for (const page of pages) assert.equal(await page.locator('#notice').textContent(), '');
+  for (const page of pages) {
+    assert.equal(await page.title(), 'Literally — 함께 쓰는 지도');
+    assert.equal(await page.locator('meta[property="og:site_name"]').getAttribute('content'), 'Literally');
+    assert.equal(await page.locator('#intro > span').last().textContent(), 'Literally');
+    assert.equal(await page.locator('#notice').textContent(), '');
+  }
   const [writer, reader] = pages;
   const health = await reader.evaluate(async () => (await fetch('/health', { cache: 'no-store' })).json());
   if (expected) assert.equal(health.revision, expected);

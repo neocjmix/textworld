@@ -7,7 +7,7 @@ try {
   agent = await TextworldAgent.connect(url, { testToken: process.env.TEXTWORLD_AGENT_TEST_TOKEN, name: '예제 봇', view: { cols: 80, rows: 24 } });
   console.log('현재 커서:', agent.cursor, '보이는 범위:', agent.view);
   const result = await agent.turn([
-    { type: 'type', text: '안녕, Textworld!' },
+    { type: 'type', text: '안녕, Literally!' },
     { type: 'enter' },
     { type: 'type', text: '봇도 같은 지도에 있어요.' },
   ]);

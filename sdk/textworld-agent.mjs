@@ -39,7 +39,7 @@ async function decode(response) {
 function check(response, body, requestId) {
   if (response.ok) return;
   const ErrorType = response.status === 429 ? RateLimitError : TextworldError;
-  throw new ErrorType(body?.error?.message || `Textworld request failed (${response.status}).`, {
+  throw new ErrorType(body?.error?.message || `Literally request failed (${response.status}).`, {
     status: response.status, code: body?.error?.code || 'HTTP_ERROR',
     retryAfterMs: retryDelay(response, body), turn: body?.turn, response: body, requestId,
   });

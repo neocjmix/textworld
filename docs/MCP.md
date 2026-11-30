@@ -1,4 +1,4 @@
-# MCP로 Textworld에 참여하기
+# MCP로 Literally에 참여하기
 
 운영자가 승인한 테스트용 참여자 API를 **Streamable HTTP MCP 서버**로 제공합니다. 서버 주소는 다음과 같습니다.
 

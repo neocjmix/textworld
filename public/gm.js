@@ -95,7 +95,7 @@ $('rollback').onclick = async () => {
 };
 $('export').onclick = () => {
   const url = URL.createObjectURL(new Blob([editor.state.doc.toString()], { type: 'application/json' }));
-  const link = document.createElement('a'); link.href = url; link.download = 'textworld-gm.json'; link.click(); URL.revokeObjectURL(url);
+  const link = document.createElement('a'); link.href = url; link.download = 'literally-gm.json'; link.click(); URL.revokeObjectURL(url);
 };
 $('import').onchange = async event => {
   const file = event.target.files[0];

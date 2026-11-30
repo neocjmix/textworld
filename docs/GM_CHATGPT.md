@@ -1,12 +1,12 @@
 # ChatGPT에서 GM 행동 바꾸기
 
-[ChatGPT 플러그인](https://chatgpt.com/plugins)에서 **+ → Add custom MCP server**를 선택한다. 이름은 **Textworld GM**, 주소는 아래와 같다.
+[ChatGPT 플러그인](https://chatgpt.com/plugins)에서 **+ → Add custom MCP server**를 선택한다. 이름은 **Literally GM**, 주소는 아래와 같다.
 
 ```text
 https://textworld-production-987c.up.railway.app/gm/mcp
 ```
 
-인증은 **OAuth**, 클라이언트 등록은 **자동 등록(DCR)** 을 선택한다. Client ID와 Client Secret 입력란은 비운다. **Create as a plugin**을 누르고 연결 화면의 주소가 Textworld 운영 도메인인지 확인한다. **Textworld 운영자 키**에 기존 GM 조종실의 키(Railway의 `TEXTWORLD_GM_TOKEN`)를 입력해 승인한다. 등록 메뉴는 계정과 워크스페이스의 개발자 설정에 따라 다를 수 있다. 새 대화에서 플러그인을 선택한다.
+인증은 **OAuth**, 클라이언트 등록은 **자동 등록(DCR)** 을 선택한다. Client ID와 Client Secret 입력란은 비운다. **Create as a plugin**을 누르고 연결 화면의 주소가 Literally 운영 도메인인지 확인한다. **Literally 운영자 키**에 기존 GM 조종실의 키(Railway의 `TEXTWORLD_GM_TOKEN`)를 입력해 승인한다. 등록 메뉴는 계정과 워크스페이스의 개발자 설정에 따라 다를 수 있다. 새 대화에서 플러그인을 선택한다.
 
 > bot-0001의 현재 혼잣말 간격을 알려줘.
 >
@@ -26,4 +26,4 @@ https://textworld-production-987c.up.railway.app/gm/mcp
 
 편집 단위는 rhythm, states, events, actions, phrases, pictures, animation 중 한 개 이상의 섹션이다. 포함한 섹션 전체를 교체한다. 상태 가중치 하나를 바꾸려면 현재 states를 읽고 해당 값만 고친 배열을 보낸다. 조종실에서 먼저 저장해 기준 버전이 달라지면 요청이 거절된다.
 
-Textworld가 운영자 승인을 확인한 뒤 이 MCP 전용 접근 토큰(1시간)과 갱신 토큰(승인부터 최대 7일)을 발급한다. 갱신할 때 두 토큰 모두 교체한다. 운영 키를 변경하고 재배포하면 기존 연결도 만료된다. 만료된 연결에는 다시 승인이 필요하다. 참여자용 `/mcp`는 별도의 테스트 키를 요구한다.
+Literally가 운영자 승인을 확인한 뒤 이 MCP 전용 접근 토큰(1시간)과 갱신 토큰(승인부터 최대 7일)을 발급한다. 갱신할 때 두 토큰 모두 교체한다. 운영 키를 변경하고 재배포하면 기존 연결도 만료된다. 만료된 연결에는 다시 승인이 필요하다. 참여자용 `/mcp`는 별도의 테스트 키를 요구한다.
