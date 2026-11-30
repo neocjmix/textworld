@@ -46,7 +46,9 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
           if (removed.cells.length) publish(removed, actor);
         }
         if (run !== generation || closed) break;
-        await turn([{ type: 'type', text: '✧' }, { type: 'move', dx: 2, dy: frame === 1 ? 1 : 0 }]);
+        const vacant = !world.getCell(actor.peer.x, actor.peer.y)?.text;
+        await turn([...(vacant ? [{ type: 'type', text: '✧' }] : []),
+          { type: 'move', dx: vacant ? 5 : 6, dy: frame === 1 ? 1 : 0 }]);
       }
     }
   }
