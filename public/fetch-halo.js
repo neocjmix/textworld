@@ -14,8 +14,8 @@ export function createFetchHalo() {
   stamp.width = stamp.height = 32;
   const brush = stamp.getContext('2d');
   const softness = brush.createRadialGradient(16, 16, 0, 16, 16, 16);
-  softness.addColorStop(0, 'rgba(0,0,0,0.20)');
-  softness.addColorStop(.42, 'rgba(0,0,0,0.095)');
+  softness.addColorStop(0, 'rgba(0,0,0,0.23)');
+  softness.addColorStop(.42, 'rgba(0,0,0,0.11)');
   softness.addColorStop(1, 'rgba(0,0,0,0)');
   brush.fillStyle = softness;
   brush.fillRect(0, 0, 32, 32);
