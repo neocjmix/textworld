@@ -12,12 +12,19 @@ const app = origin ? null : createTextworld({ storagePath: ':memory:', now: () =
 const url = origin || 'http://127.0.0.1:' + (await app.listen(0, '127.0.0.1')).port;
 const failures = [];
 
-// Change the browser window itself. There are no overridden viewport getters
-// or explicit map heights on this page. Playwright cannot raise an iOS IME.
-async function checkLayoutResize(page, engine) {
+async function openPhoneMap(page) {
+  // Chromium keeps both focus and overridden getters on a fragment-only
+  // navigation. Each independent fixture needs a new document and a cold tap.
+  await page.goto('about:blank');
   await page.setViewportSize({ width: 402, height: 714 });
   await page.goto(url + '/#x=16&y=8');
   await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
+}
+
+// Change the browser window itself. There are no overridden viewport getters
+// or explicit map heights on this page. Playwright cannot raise an iOS IME.
+async function checkLayoutResize(page, engine) {
+  await openPhoneMap(page);
   await page.touchscreen.tap(165, 180);
   await page.waitForFunction(() => document.activeElement.id === 'input');
   const first = await page.evaluate(() => window.textworld.inspect().cursor);
@@ -56,9 +63,7 @@ async function checkLayoutResize(page, engine) {
 // Geometry and intervals from the two openings of a 402 × 714 iPhone.
 // Inject only browser readings. The actual tap, map, caret and GPS use the app.
 async function replayPhoneOpenings(page, engine) {
-  await page.setViewportSize({ width: 402, height: 714 });
-  await page.goto(url + '/#x=16&y=8');
-  await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
+  await openPhoneMap(page);
   assert.match(await page.locator('meta[name="viewport"]').getAttribute('content'), /interactive-widget=resizes-content/);
   const first = [[95,406], [179,178], [345,406]], second = [[84,406], [180,178], [346,406]];
   const persistent = second.slice(0,2);
@@ -76,6 +81,7 @@ async function replayPhoneOpenings(page, engine) {
     await page.evaluate(({ steps, layouts }) => {
       const host = document.querySelector('#input'), field = document.querySelector('#field');
       const caret = document.querySelector('#cursor'), gps = document.querySelector('#gps');
+      if (document.activeElement === host) throw Error('Keyboard-opening replay must start with the input blurred');
       window.phoneTrace = new Promise((resolve, reject) => host.addEventListener('focus', () => {
         const start = performance.now(), first = window.textworld.inspect(), row = 26 * first.zoom;
         let delivered = 0, lastResize = 0, compactReported = 0;
