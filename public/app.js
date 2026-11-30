@@ -108,6 +108,8 @@ function send(message) {
   socket.send(JSON.stringify(message));
   return true;
 }
+// Dropping on the map must not navigate the tab or install browser-provided markup.
+for (const event of ['dragover','drop']) document.addEventListener(event, e => e.preventDefault());
 const browserMeasurements = createBrowserMeasurements(send);
 document.addEventListener('visibilitychange', browserMeasurements.visibilityChanged);
 setInterval(()=>{if(connected)browserMeasurements.flush();},60000);

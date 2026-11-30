@@ -22,6 +22,13 @@
       <label for="action">적용된 행동</label>
       <div class="row"><select id="action"></select><button id="preview">세계에서 실행</button></div>
       <p class="hint">직접 조종 모드에서 한 번 실행합니다. 실제 공개 세계에 표시됩니다.</p>
+      <label for="design">생명체 도안</label>
+      <div class="row"><select id="design"></select><button id="spawn">도안 실행</button></div>
+      <label for="repeats">집중 관찰 · 실제 월드</label>
+      <div class="row"><button id="observe-all">전체 순서대로</button><button id="observe-one">선택 행동 반복</button></div>
+      <div class="row"><label>반복 횟수 <input id="repeats" type="number" min="1" max="60" value="3"></label><label>간격(ms) <input id="gap" type="number" min="250" max="5000" value="700"></label></div>
+      <p id="observation" role="status"></p>
+      <details><summary>자동 사건 예정 시각과 조건</summary><ul id="due"></ul></details>
       <label for="text">직접 쓰기</label>
       <div class="row"><input id="text" maxlength="100" placeholder="남길 글"><button id="say">쓰기</button><button data-command="jump">점프</button></div>
       <div class="arrows"><button data-move="0,-4">↑</button><div><button data-move="-4,0">←</button><button data-move="0,4">↓</button><button data-move="4,0">→</button></div></div>

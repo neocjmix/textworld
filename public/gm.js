@@ -24,14 +24,35 @@ function showRevision() {
 function setDocument(value) {
   editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } });
 }
+// CodeMirror accepts text transactions; never delegate rich-only transfers to contenteditable.
+for (const type of ['drop','paste']) $('editor').addEventListener(type, event => {
+  event.preventDefault(); event.stopPropagation();
+  const data = event.clipboardData || event.dataTransfer;
+  if (!editor || !data?.types.includes('text/plain')) return;
+  const text = data.getData('text/plain');
+  if (text) editor.dispatch(editor.state.replaceSelection(text));
+}, true);
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => e.preventDefault());
 function render(state) {
-  $('activity').textContent = state.online ? (state.busy ? state.activity : '대기 중') : '접속 중';
+  $('activity').textContent = state.online ? (state.creature ? state.activity+' · '+state.creature.visibleCells+'칸' : state.activity) : '접속 중';
   $('position').textContent = state.cursor ? `${state.name} · ${state.cursor.x}, ${state.cursor.y}` : '';
   $('mode').textContent = state.mode === 'auto' ? '자동 활동 중' : '직접 조종 중';
   if (state.cursor) $('visit').href = `/#x=${state.cursor.x}&y=${state.cursor.y}`;
   const select = $('action'), selected = select.value;
   select.replaceChildren(...state.actions.map(action => new Option(action.label, action.id)));
   if (state.actions.some(action => action.id === selected)) select.value = selected;
+  const designs=$('design'), previous=designs.value;
+  designs.replaceChildren(...state.creatures.map(id=>new Option(id,id)));
+  if(state.creatures.includes(previous))designs.value=previous;
+  const o=state.observation;
+  const labels={running:'진행 중',finished:'완료',blocked:'제한으로 중단',cancelled:'중단'};
+  $('observation').textContent=o ? [labels[o.state],o.completed+'/'+o.total,o.current,o.sampled ? '시간 단축 '+o.sampled+'개' : '',o.error].filter(Boolean).join(' · ') : '';
+  if($('due').parentElement.open) $('due').replaceChildren(...state.events.map(e=>{
+    const li=document.createElement('li');
+    li.textContent=e.action+' · '+new Date(e.dueAt).toLocaleTimeString()+' · '+e.condition+(e.matches?'':' (조건 대기)');
+    return li;
+  }));
   if (state.revision !== revision && revision) $('message').textContent = '적용된 설정이 다른 곳에서 변경되었습니다. 다시 열어 주세요.';
 }
 function load(state) {
@@ -76,6 +97,9 @@ document.querySelectorAll('[data-move]').forEach(button => button.onclick = () =
 });
 $('say').onclick = () => run('type', { text: $('text').value });
 $('preview').onclick = () => run('preview', { action: $('action').value });
+$('spawn').onclick = () => run('preview',{design:$('design').value});
+$('observe-all').onclick = () => run('observe');
+$('observe-one').onclick = () => run('observe',{action:$('action').value,count:Number($('repeats').value),gapMs:Number($('gap').value)});
 $('validate').onclick = async () => {
   try { const result = await run('validate', { config: draft() }); if (result?.valid) $('message').textContent = '문법과 설정이 유효합니다.'; }
   catch (error) { $('message').textContent = error.message; }
@@ -103,4 +127,13 @@ $('import').onchange = async event => {
   else if (file) $('message').textContent = '파일은 60KB 이하여야 합니다.';
   event.target.value = '';
 };
-setInterval(async () => { if (key && !pending) { try { render(await request(null, {}, true)); } catch { $('message').textContent = '연결을 확인해 주세요.'; } } }, 5000);
+async function poll() {
+  let delay = 5000;
+  if (key && editor) try {
+    const state=await request(null,{},true);
+    render(state);
+    if (state.busy || state.observation?.state==='running') delay=700;
+  } catch { $('message').textContent='연결을 확인해 주세요.'; }
+  setTimeout(poll,delay);
+}
+setTimeout(poll,1000);

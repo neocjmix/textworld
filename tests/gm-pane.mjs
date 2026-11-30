@@ -46,8 +46,12 @@ try {
   await page.locator('#rollback').click();
   await page.getByText('선택한 버전을 새 버전으로 복원했습니다.').waitFor();
   await page.locator('#action').selectOption('hop_walk');
-  await page.locator('#preview').click();
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/gm') && r.request().postData()?.includes('"command":"preview"')),page.locator('#preview').click()]);
   await page.waitForFunction(() => !document.querySelector('#message').textContent);
+  await page.locator('#observe-one').click();
+  await page.waitForFunction(()=>document.querySelector('#observation').textContent.includes('/3'));
+  await page.locator('[data-command=cancel]').click();
+  await page.getByRole('status').filter({hasText:'중단'}).first().waitFor();
   assert.deepEqual(errors, []);
   console.log('operator editor syntax, validation, import/export, apply, rollback and real action preview passed');
 } finally { await browser.close(); await app.close(); }

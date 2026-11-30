@@ -46,7 +46,7 @@ try {
   response = await call('POST', { command: 'preview', action: 'drawing' });
   assert.equal(response.status, 200);
   assert.ok([...app.world.cells.values()].some(c => c.text === '(' || c.text === '/'));
-  assert.equal((await call('POST', { command: 'preview', action: 'drawing' })).status, 429);
+  assert.equal((await call('POST', { command: 'preview', action: 'drawing' })).status, 200);
   assert.equal((await call('POST', { command: 'type', text: 'oops' }, { ...headers, Origin: 'https://evil.example' })).status, 403);
   response = await fetch(url + '/api/agents/v2/sessions', { method: 'POST', headers: { ...testAuthorization, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'imposter' }) });
   const session = await response.json();
@@ -55,5 +55,5 @@ try {
     body: JSON.stringify({ id: 'bad', actions: [{ type: 'special', name: 'picture' }] }),
   });
   assert.equal(response.status, 400);
-  console.log('GM identity, auth, validated apply, conflict, rollback, preview, typing, special cooldown and public isolation passed');
+  console.log('GM identity, auth, validated apply, conflict, rollback, preview, typing, budgeted special previews and public isolation passed');
 } finally { await app.close(); }

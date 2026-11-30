@@ -24,6 +24,10 @@ https://textworld-production-987c.up.railway.app/gm/mcp
 | gm_rollback | 지정한 버전의 설정을 새 버전으로 복원 |
 | gm_mode · gm_preview · gm_cancel | 자동/직접 조종 전환, 등록된 행동을 공개 월드에서 한 번 실행, 진행 중 행동 중단 |
 
-편집 단위는 rhythm, states, events, actions, phrases, pictures, animation 중 한 개 이상의 섹션이다. 포함한 섹션 전체를 교체한다. 상태 가중치 하나를 바꾸려면 현재 states를 읽고 해당 값만 고친 배열을 보낸다. 조종실에서 먼저 저장해 기준 버전이 달라지면 요청이 거절된다.
+편집 단위는 rhythm, states, events, actions, phrases, pictures, creatures 중 한 개 이상의 섹션이다. 포함한 섹션 전체를 교체한다. 상태 가중치 하나를 바꾸려면 현재 states를 읽고 해당 값만 고친 배열을 보낸다. 조종실에서 먼저 저장해 기준 버전이 달라지면 요청이 거절된다.
 
 Literally가 운영자 승인을 확인한 뒤 이 MCP 전용 접근 토큰(1시간)과 갱신 토큰(승인부터 최대 7일)을 발급한다. 갱신할 때 두 토큰 모두 교체한다. 운영 키를 변경하고 재배포하면 기존 연결도 만료된다. 만료된 연결에는 다시 승인이 필요하다. 참여자용 `/mcp`는 별도의 테스트 키를 요구한다.
+
+## 집중 관찰과 도안 편집
+
+`gm_observe({})`는 현재 공개 월드에서 모든 등록 행동을 순서대로 시연한다. `gm_observe({action:"small_jump",count:5,gapMs:800})`는 선택 행동만 반복한다. 시작 응답은 접수 상태이며 이후의 진행과 오류는 gm_read의 observation에 표시한다. gm_cancel로 중단할 수 있다. 직접 조종에서 `gm_preview({design:"glider"})`를 호출하면 선택 도안을 원래 수명으로 볼 수 있다. gm_validate와 gm_apply의 creatures 섹션으로 도안을 관리한다. [시간·예산·편집 규칙](GM_BOT.md)

@@ -16,6 +16,7 @@
     "playtest": "node experiments/playtest/run.mjs",
     "playtest:live": "node experiments/playtest/control.mjs",
     "experiment:density": "node experiments/density.mjs && node experiments/local-continuity.mjs",
+    "test:plaintext": "node tests/plaintext-security.mjs",
     "test:input": "node tests/input-regression.mjs",
     "test:writing": "node tests/writing-interactions.mjs",
     "test:ime": "node tests/standard-input.mjs",

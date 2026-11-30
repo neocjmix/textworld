@@ -1,7 +1,9 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { readBody } from './agent-http.js';
 import { createGMConfigStore, validateGMConfig } from './gm-config.js';
-import { occupiedCell } from '../shared/world.js';
+import { abortableDelay } from './agent-turns.js';
+import { createSprite, frameAt, chargeEffect } from './gm-sprite.js';
+import { occupiedCell, graphemes, writePlan } from '../shared/world.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const problem = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -9,7 +11,8 @@ const problem = (message, status = 400) => Object.assign(new Error(message), { s
 export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random }) {
   const store = createGMConfigStore(world.db);
   let current = store.current(), actor, resumePosition, timer, active = false, mode = 'auto', closed = false;
-  let last = '머무르는 중', failedAuth = 0, lockedUntil = 0, generation = 0, specialAt = 0, applying = false;
+  let last = '머무르는 중', failedAuth = 0, lockedUntil = 0, generation = 0, applying = false;
+  let sprite, organism, controller, observation = null, observing = false;
   let state = null, stateUntil = 0, direction = 0, eventDue = new Map(), cooldowns = new Map();
   const vectors = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   const between = ([min, max]) => Math.floor(min + random() * (max - min + 1));
@@ -28,6 +31,8 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   const status = () => ({ online: !!actor && !actor.closed, mode, busy: active, activity: last,
     cursor: actor && { x: actor.peer.x, y: actor.peer.y }, world: { width: world.width, height: world.height },
     name: current.config.identity.name, identity: current.config.identity.id, revision: current.revision,
+    creature:organism && {...organism}, observation: observation && {...observation}, creatures:Object.keys(current.config.creatures),
+    events:current.config.events.map(e=>({action:e.action,condition:e.condition,matches:!!actor && conditionMatches(e.condition),dueAt:eventDue.get(e.action)})),
     actions: Object.entries(current.config.actions).map(([id, action]) => ({ id, label: action.label })) });
   function retireActor() {
     if (!actor) return;
@@ -53,46 +58,108 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       Math.min(Math.abs(peer.x - actor.peer.x), world.width - Math.abs(peer.x - actor.peer.x)),
       Math.min(Math.abs(peer.y - actor.peer.y), world.height - Math.abs(peer.y - actor.peer.y))) <= current.config.rhythm.nearbyCells);
   }
-  async function special(kind, config, run) {
-    if (Date.now() - specialAt < config.rhythm.specialCooldownMs) throw problem('특수 행동의 간격이 아직 지나지 않았습니다.', 429);
-    specialAt = Date.now();
-    if (kind === 'picture') {
-      const peer = actor.peer;
-      world.persistAuthor(peer.id);
-      const result = world.applyWrite({ author: peer.id, id: randomUUID(), epoch: world.epoch, x: peer.x, y: peer.y,
-        text: choice(config.pictures), lineStartX: peer.x });
-      peer.x = result.cursor.x; peer.y = result.cursor.y;
-      actor.writing.reset(peer); publish(result, actor);
-      return;
-    }
-    const animation = config.animation;
-    for (const frame of animation.frames) {
-      if (run !== generation || closed) break;
-      const peer = actor.peer, epoch = world.epoch;
-      world.persistAuthor(peer.id);
-      const body = world.applyWrite({ author: peer.id, id: randomUUID(), epoch, x: peer.x, y: peer.y,
-        text: frame, lineStartX: peer.x });
-      publish(body, actor);
-      await wait(animation.frameMs);
-      if (world.epoch === epoch) {
-        const removed = world.conditionalDelete({ id: randomUUID(), epoch, candidates: body.cells });
-        if (removed.cells.length) publish(removed, actor);
+  async function picture(config, signal) {
+    const chars = graphemes(choice(config.pictures)),
+      deadline = performance.now() + 25000;
+    let origin = actor.peer.x,
+      epoch = world.epoch;
+    for (let i = 0; i < chars.length; i += 24) {
+      const text = chars.slice(i, i + 24).join('');
+      while (!signal.aborted) {
+        if (performance.now() >= deadline) throw problem('월드 예산 부족으로 그림을 중단했습니다.', 429);
+        if (epoch !== world.epoch) {
+          epoch = world.epoch;
+          origin = actor.peer.x;
+        }
+        const peer = actor.peer,
+          args = {
+            author: peer.id,
+            id: randomUUID(),
+            epoch: world.epoch,
+            x: peer.x,
+            y: peer.y,
+            text,
+            lineStartX: origin
+          };
+        const plan = writePlan(text, peer.x, peer.y, world, { lineStartX: origin });
+        try {
+          chargeEffect(actor, Math.max(1, plan.cells.length), plan.cells);
+        } catch (error) {
+          if (error.status !== 429) throw error;
+          await abortableDelay(Math.max(100, error.retryAfterMs || 250), signal);
+          continue;
+        }
+        world.persistAuthor(peer.id);
+        const result = world.applyWrite(args);
+        Object.assign(peer, result.cursor);
+        actor.writing.reset(peer);
+        publish(result, actor);
+        break;
       }
-      if (run !== generation || closed) break;
-      const vacant = !occupiedCell(world.getCell(peer.x, peer.y));
-      const actions = [...(vacant ? [{ type: 'type', text: animation.trail }] : []),
-        { type: 'move', dx: animation.advance, dy: 0 }];
-      if (!await turn(actions)) break;
     }
   }
-  async function execute(id, config = current.config, { preview = false } = {}) {
+  async function creature(id, design, signal, limit = Infinity) {
+    const start = performance.now(),
+      life = Math.min(limit, design.lifeMs);
+    let moves = 0,
+      visible = false,
+      nextMove = design.moveMs,
+      heading = 'east',
+      nextFrame = 0;
+    sprite = createSprite(world, actor, publish);
+    organism = { id, endsAt: Date.now() + life, visibleCells: 0 };
+    try {
+      while (!signal.aborted) {
+        const t = performance.now() - start;
+        if (t >= life) break;
+        let trail;
+        if (t >= nextMove) {
+          const [dx, dy] = design.path[moves % design.path.length];
+          const previous = { x: actor.peer.x, y: actor.peer.y },
+            epoch = world.epoch;
+          if (dx || dy) {
+            if (!(await turn([{ type: 'move', dx, dy }])) || signal.aborted) break;
+            heading = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north';
+            if (design.trail && (moves + 1) % design.trail.every === 0 && epoch === world.epoch)
+              trail = { ...previous, text: design.trail.text };
+          }
+          moves++;
+          nextMove = t + design.moveMs;
+        }
+        try {
+          organism.visibleCells = sprite.paint(frameAt(design, t, heading), actor.peer, design.spaces, trail);
+          visible ||= organism.visibleCells > 0;
+        } catch (error) {
+          if (error.status !== 429) throw error;
+          // Keep the visible body until an affordable frame; never replay a backlog.
+          await abortableDelay(Math.min(life - t, Math.max(100, error.retryAfterMs || 250)), signal);
+          continue;
+        }
+        nextFrame = (1 + Math.floor(t / design.frameMs)) * design.frameMs;
+        await abortableDelay(Math.max(1, start + Math.min(nextFrame, nextMove, life) - performance.now()), signal);
+      }
+      if (!visible && !signal.aborted) throw problem('시야에 표시할 빈칸이나 입력 예산이 부족했습니다.', 429);
+    } finally {
+      try {
+        if (signal.aborted || design.ending === 'erase' || life < design.lifeMs) sprite.paint(null, actor.peer);
+      } finally {
+        sprite = null;
+        organism = null;
+      }
+    }
+  }
+  async function execute(id, config = current.config, { sample = false, design } = {}) {
     if (active) throw problem('행동 중입니다.', 409);
-    const action = config.actions[id];
+    const action = design
+      ? { label: config.creatures[design]?.label, sequence: [{ type: 'special', name: 'creature', design }] }
+      : Object.hasOwn(config.actions, id) && config.actions[id];
     if (!action) throw problem('행동을 찾을 수 없습니다.', 404);
-    if (!preview && !available(id, config, Date.now())) return;
+    if (!action.label) throw problem('생명체 도안을 찾을 수 없습니다.', 404);
     active = true;
     const run = generation;
-    cooldowns.set(id, Date.now());
+    controller = new AbortController();
+    const signal = controller.signal;
+    if (id && !sample) cooldowns.set(id, Date.now());
     last = action.label;
     try {
       // Each invocation owns its immutable config snapshot. Apply switches only
@@ -100,26 +167,37 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       let batch = [];
       const flush = async () => {
         if (!batch.length) return true;
-        const actions = batch; batch = [];
+        const actions = batch;
+        batch = [];
         return await turn(actions);
       };
       for (const step of action.sequence) {
         if (run !== generation || closed) break;
         if (step.type === 'special') {
-          if (!await flush()) break;
-          await special(step.name, config, run);
+          if (!(await flush())) break;
+          if (step.name === 'picture') await picture(config, signal);
+          else await creature(step.design, config.creatures[step.design], signal, sample ? 3200 : Infinity);
         } else if (step.type === 'turn') {
           direction = (direction + choice([1, 1, 2, 3])) % 4;
         } else if (step.type === 'move') {
           const [x, y] = vectors[direction];
-          batch.push({ type: 'move', dx: step.rotate ? step.dx * x - step.dy * y : step.dx,
-            dy: step.rotate ? step.dx * y + step.dy * x : step.dy });
-        } else if (step.type === 'wait') batch.push({ type: 'wait', ms: between(step.ms) });
+          batch.push({
+            type: 'move',
+            dx: step.rotate ? step.dx * x - step.dy * y : step.dx,
+            dy: step.rotate ? step.dx * y + step.dy * x : step.dy
+          });
+        } else if (step.type === 'wait')
+          batch.push({ type: 'wait', ms: sample ? Math.min(250, between(step.ms)) : between(step.ms) });
         else if (step.type === 'choose') batch.push({ type: 'type', text: choice(config.phrases[step.list]) });
         else batch.push(step);
       }
       if (run === generation && !closed) await flush();
-    } finally { active = false; }
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    } finally {
+      active = false;
+      controller = null;
+    }
   }
   function selectState(config) {
     const total = config.states.reduce((sum, item) => sum + item.weight, 0);
@@ -138,12 +216,13 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         actor = createActor(current.config.identity.name, resumePosition);
         resumePosition = undefined;
       }
-      if (mode === 'auto' && !active && !applying) {
+      if (mode === 'auto' && !active && !applying && !observing) {
         const config = current.config, now = Date.now();
-        const event = config.events.find(item => now >= eventDue.get(item.action));
+        const event = config.events.filter(item => now >= eventDue.get(item.action) && conditionMatches(item.condition))
+          .sort((a,b)=>eventDue.get(a.action)-eventDue.get(b.action))[0];
         if (event) {
           eventDue.set(event.action, now + between(event.intervalMs));
-          if (available(event.action, config, now) && conditionMatches(event.condition)) await execute(event.action, config);
+          await execute(event.action, config);
         } else {
           if (!state || now >= stateUntil) {
             state = selectState(config);
@@ -163,6 +242,77 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   }
   schedule(1500);
 
+  function interrupt() {
+    generation++;
+    controller?.abort(new Error('중단'));
+    if (actor) runner.cancel(actor);
+  }
+  function startObservation(body) {
+    if (observing || applying || closed) throw problem('진행 중인 행동을 먼저 중단하세요.', 409);
+    if (!actor || actor.closed) throw problem('접속 중입니다.', 503);
+    const ids = body.action ? [body.action] : Object.keys(current.config.actions);
+    if (!ids.length || ids.some((id) => !Object.hasOwn(current.config.actions, id)))
+      throw problem('등록된 행동이 필요합니다.');
+    const count = body.action ? (body.count ?? 1) : 1,
+      gap = body.gapMs ?? 700;
+    if (!Number.isInteger(count) || count < 1 || count > 60 || !Number.isInteger(gap) || gap < 250 || gap > 5000)
+      throw problem('반복은 1~60회, 간격은 250~5000ms입니다.');
+    const playlist = Array.from({ length: count }, () => ids).flat(),
+      total = playlist.length;
+    const slot = Math.floor((175000 - (total - 1) * gap) / total);
+    if (slot < 1200) throw problem('3분 안에 관찰할 수 있도록 간격이나 반복 수를 줄이세요.');
+    const session = (observation = {
+      state: 'running',
+      total,
+      completed: 0,
+      sampled: 0,
+      current: null,
+      startedAt: Date.now(),
+      error: null
+    });
+    const end = performance.now() + 180000;
+    observing = true;
+    if (active) interrupt();
+    const play = async () => {
+      try {
+        while (active && session.state === 'running' && !closed) await wait(20);
+        for (const id of playlist) {
+          if (session.state !== 'running' || closed) break;
+          session.current = id;
+          const budget = Math.min(slot, end - performance.now());
+          if (budget <= 0) throw problem('관찰 시간 만료');
+          let clipped = false;
+          const timer = setTimeout(() => {
+            clipped = true;
+            interrupt();
+          }, budget);
+          try {
+            await execute(id, current.config, { sample: true });
+          } finally {
+            clearTimeout(timer);
+          }
+          if (session.state !== 'running') break;
+          session.completed++;
+          if (clipped) session.sampled++;
+          if (session.completed < total) {
+            const until = performance.now() + gap;
+            while (session.state === 'running' && performance.now() < until)
+              await wait(Math.min(100, until - performance.now()));
+          }
+        }
+        if (session.state === 'running') session.state = 'finished';
+      } catch (error) {
+        session.state = 'blocked';
+        session.error = error.message;
+      } finally {
+        session.current = null;
+        observing = false;
+      }
+    };
+    void play();
+    return status();
+  }
+
   function authenticate(header) {
     const actual = Buffer.from(header || ''), expected = Buffer.from('Bearer ' + token);
     if (token && actual.length === expected.length && timingSafeEqual(actual, expected)) {
@@ -177,11 +327,12 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   async function executeCommand(body) {
     try {
       if (!body || typeof body !== 'object' || Array.isArray(body)
-        || Object.keys(body).some(key => !['command', 'text', 'dx', 'dy', 'config', 'revision', 'version', 'action'].includes(key))) throw problem('잘못된 명령입니다.');
+        || Object.keys(body).some(key => !['command', 'text', 'dx', 'dy', 'config', 'revision', 'version', 'action','design','count','gapMs'].includes(key))) throw problem('잘못된 명령입니다.');
       const { command } = body;
       if (command === 'validate') { validateGMConfig(body.config); return { valid: true }; }
       if (command === 'apply' || command === 'rollback') {
         if (!Number.isSafeInteger(body.revision)) throw problem('기준 버전이 필요합니다.');
+        if (observing) throw problem('관찰을 중단한 뒤 설정을 적용하세요.',409);
         if (applying) throw problem('다른 설정 적용이 진행 중입니다.', 409);
         if (command === 'apply') validateGMConfig(body.config);
         applying = true;
@@ -194,12 +345,18 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         } finally { applying = false; }
       }
       if (applying && command !== 'cancel') throw problem('설정을 적용하고 있습니다.', 409);
+      if (command === 'observe') {
+        if (body.action !== undefined && typeof body.action!=='string' || body.count!==undefined && !body.action) throw problem('반복할 행동을 지정하세요.');
+        return startObservation(body);
+      }
       if (command === 'auto' || command === 'manual') {
-        if (mode !== command && active) { generation++; runner.cancel(actor); }
+        if(observing) observation.state='cancelled';
+        if ((mode !== command || observing) && active) interrupt();
         mode = command;
         return status();
       }
-      if (command === 'cancel') { generation++; if (actor) runner.cancel(actor); return status(); }
+      if (command === 'cancel') { if(observing) observation.state='cancelled'; interrupt(); return status(); }
+      if (observing) throw problem('관찰이 진행 중입니다.',409);
       if (!actor || actor.closed) throw problem('접속 중입니다.', 503);
       if (mode !== 'manual') throw problem('먼저 직접 조종 모드로 전환하세요.', 409);
       if (command === 'type' || command === 'move' || command === 'jump') {
@@ -212,10 +369,15 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         active = true; last = '직접 조종 중';
         try { await turn([action]); } finally { active = false; }
       } else if (command === 'preview') {
-        await execute(body.action, current.config, { preview: true });
+        if (!!body.design === !!body.action) throw problem('행동 또는 생명체 하나를 선택하세요.');
+        if (body.design && !Object.hasOwn(current.config.creatures,body.design)) throw problem('없는 생명체 도안입니다.',404);
+        if(body.design) {
+          if(active)throw problem('행동 중입니다.',409);
+          void execute(undefined,current.config,{design:body.design}).catch(error=>{last=error.message;});
+        } else await execute(body.action,current.config);
       } else {
         const aliases = { wander: 'step', say: 'mutter', greet: 'encounter', art: 'drawing', echo: 'mark' };
-        await execute(aliases[command] || command, current.config, { preview: true });
+        await execute(aliases[command] || command, current.config);
       }
       return status();
     } catch (error) {
@@ -225,7 +387,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   }
 
   return {
-    state: status, inspect, authenticate, command: executeCommand,
+    remap: resize => sprite?.remap(resize), state: status, inspect, authenticate, command: executeCommand,
     async handle(req, res, json) {
       const denied = authenticate(req.headers.authorization);
       if (denied) return json(res, denied, { error: denied === 429 ? '잠시 후 다시 시도하세요.' : 'Not found' });
@@ -240,6 +402,6 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         return json(res, error.status || 500, { error: error.message });
       }
     },
-    async close() { closed = true; generation++; clearTimeout(timer); if (actor) { runner.cancel(actor); while (active) await wait(10); removeActor(actor); } },
+    async close() { closed = true; if(observing) observation.state='cancelled'; interrupt(); clearTimeout(timer); if (actor) { runner.cancel(actor); while (active) await wait(10); removeActor(actor); } },
   };
 }

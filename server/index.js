@@ -98,6 +98,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         view: viewRectangle(world, actor.peer, actor.observer.view) }]));
       const result=resizeWorld(width,height,[...new Set([...participants,...peers()])],options);
       if(result.changed){
+        gm?.remap(result);
         measurements.record('topology.changed');measurements.record('topology.lost_text_cells',result.lostTextCells);measurements.record('topology.broken_adjacencies',result.brokenAdjacencies);measurements.record('topology.destroyed_cells',result.destroyedCells);measurements.record('topology.surviving_cells',result.survivingCells);
         const relocations = new Map();
         const browserActors = new Set(clients.values());
@@ -139,10 +140,13 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   // Bound synchronous fanout before accepting a mutation; readers and already
   // committed views continue. Movement is a public change with an audience too.
   const worldActions = new Budget({rate:actionRate, capacity:actionBurst, now:policyNow});
-  const admitAction = (units = 1, point, previous, affected) => {
+  const admitAction = (units = 1, point, previous, affected, background = false) => {
     const audience = point ? spatial.candidateCount(point, previous, affected) : 0;
     const weight = Math.max(1, audience / 70);
-    try { worldActions.spend(units * weight); }
+    try {
+      if (background) worldActions.check(units * weight + actionBurst / 4);
+      worldActions.spend(units * weight);
+    }
     catch (error) {
       if (error.status !== 429) throw error;
       measurements.record('overload.actions');
@@ -333,7 +337,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     world.reserveAuthor(peer.id, color);
     peer.name ||= `여행자 ${actors.size + 1}`;
     const actor = { peer, network, palette, closed: false, hello: false, alive: true, lastSnapshotEpoch: null };
-    actor.policy = new ParticipantPolicy({ world, peer, now: policyNow, network, admitAction,
+    actor.policy = new ParticipantPolicy({ world, peer, now: policyNow, network, admitAction: source==='gm' ? (units,point,prev,affected)=>admitAction(units,point,prev,affected,true) : admitAction,
       isVisible: (x, y) => {
         const rectangle = viewRectangle(world, peer, actor.observer.view);
         return contains(rectangle, x, y, world)
@@ -378,13 +382,22 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const gm = gmToken ? createGMBot({ token: gmToken, world, runner, publish,
     peers: actor => spatial.peersFor(actor), removeActor, presence,
     createActor: (name, position) => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },
-      { name, position, view: { cols: 48, rows: 20 } }); presence(actor); return actor; } }) : null;
+      { name, position, view: { cols: 48, rows: 20 } }, 'gm'); presence(actor); return actor; } }) : null;
   const gmMCP = gm && createGMMCP({gm,token:gmToken,db:world.db,issuer:gmIssuer,
     charge:req=>networks.get(identifyNetwork(req)).request.spend()});
   const mcp = createMCPAgent({ agentHTTP,
     acceptRequest: req => networks.get(identifyNetwork(req)).request.spend() });
   const json = (res, status, value) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); };
+  const deployedOrigin = process.env.RAILWAY_PUBLIC_DOMAIN ? new URL(gmIssuer).origin : null;
+  const sameBrowserOrigin = req => req.headers.origin === undefined ||
+    req.headers.origin === (deployedOrigin || ((req.socket.encrypted ? 'https://' : 'http://') + req.headers.host));
+  const socketOrigin = deployedOrigin ? ' ' + deployedOrigin.replace(/^http/,'ws') : '';
+  const pagePolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'" +
+    socketOrigin + "; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
   const server = http.createServer(async (req, res) => {
+    res.setHeader('Content-Security-Policy',pagePolicy);
+    res.setHeader('Cross-Origin-Opener-Policy','same-origin');
+    res.setHeader('X-Content-Type-Options','nosniff');
     const started=performance.now(),route=measurementRoute(req.url.split('?')[0]);let bytes=0;
     const length=(chunk,encoding)=>typeof chunk==='string'?Buffer.byteLength(chunk,typeof encoding==='string'?encoding:'utf8'):Buffer.isBuffer(chunk)||ArrayBuffer.isView(chunk)?chunk.byteLength:0;
     const write=res.write,end=res.end;
@@ -402,6 +415,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       if ((url.pathname.startsWith('/gm/') || url.pathname.startsWith('/.well-known/')) &&
         gmMCP && await gmMCP.handle(req,res,url,json)) return;
       if (url.pathname === '/api/gm') {
+        if (!sameBrowserOrigin(req)) return json(res,403,{error:'Origin rejected'});
         if (!gm) return json(res, 404, { error: 'Not found' });
         return await gm.handle(req, res, json);
       }
@@ -463,7 +477,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     let actor;
     try {
       if (new URL(req.url, 'http://textworld.local').pathname !== '/ws') return socket.destroy();
-      if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return socket.destroy();
+      if (!sameBrowserOrigin(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return; }
       const publicListener = req.socket.localPort === server.address()?.port;
       if (publicListener && req.headers.origin && !supportsMobileMap(req.headers['user-agent'] || '',
         req.headers['sec-ch-ua-mobile'] === '?1', req.headers['sec-websocket-protocol'] === ipadProtocol)) {

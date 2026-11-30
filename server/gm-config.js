@@ -7,6 +7,54 @@ const identifier = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
 const duration = (min, max) => z.tuple([integer(min, max), integer(min, max)])
   .refine(([a, b]) => a <= b, '최솟값은 최댓값 이하여야 합니다.');
 const text = z.string().min(1).max(256).refine(value => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(value), '제어 문자는 사용할 수 없습니다.');
+const row = z
+  .string()
+  .max(512)
+  .refine(
+    (line) => !/[\p{Cc}]/u.test(line) && graphemes(line).reduce((n, c) => n + graphemeWidth(c), 0) <= 64,
+    '한 행은 제어 문자 없이 64칸 이내입니다.'
+  );
+const frame = z
+  .object({ rows: z.array(row).min(1).max(17), anchor: z.tuple([integer(0, 23), integer(0, 7)]) })
+  .strict();
+const frames = z.array(frame).min(1).max(12);
+const stepVector = z.tuple([integer(-8, 8), integer(-8, 8)]);
+const creature = z
+  .object({
+    label: text,
+    frames,
+    facings: z
+      .object({
+        east: frames.optional(),
+        west: frames.optional(),
+        north: frames.optional(),
+        south: frames.optional()
+      })
+      .strict()
+      .optional(),
+    frameMs: integer(200, 10000),
+    repeat: z.enum(['loop', 'pingpong', 'hold']),
+    moveMs: integer(300, 60000),
+    path: z.array(stepVector).min(1).max(24),
+    lifeMs: integer(500, 90000),
+    spaces: z.enum(['transparent', 'ink']),
+    trail: z
+      .object({
+        text: row.refine((v) => graphemes(v).length === 1 && graphemeWidth(v) === 1),
+        every: integer(1, 100)
+      })
+      .strict()
+      .nullable(),
+    ending: z.enum(['erase', 'weather'])
+  })
+  .strict()
+  .superRefine((design, ctx) => {
+    for (const f of [...design.frames, ...Object.values(design.facings || {}).flat()]) {
+      const cells = f.rows.flatMap((line) => graphemes(line)).filter((c) => design.spaces === 'ink' || c !== ' ');
+      if (cells.reduce((n, c) => n + graphemeWidth(c), 0) > 64)
+        ctx.addIssue({ code: 'custom', message: '각 도안은 최대 64칸이 필요합니다.' });
+    }
+  });
 const actionStep = z.discriminatedUnion('type', [
   z.object({ type: z.literal('move'), dx: integer(-8, 8), dy: integer(-8, 8), rotate: z.boolean().optional() }).strict()
     .refine(step => step.dx !== 0 || step.dy !== 0, '이동 거리는 0일 수 없습니다.'),
@@ -15,23 +63,22 @@ const actionStep = z.discriminatedUnion('type', [
   z.object({ type: z.literal('jump') }).strict(),
   z.object({ type: z.literal('type'), text }).strict(),
   z.object({ type: z.literal('choose'), list: identifier }).strict(),
-  z.object({ type: z.literal('special'), name: z.enum(['picture', 'creature']) }).strict(),
+  z.object({ type: z.literal('special'), name: z.enum(['picture', 'creature']), design:identifier.optional() }).strict(),
 ]);
 export const gmConfigSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   identity: z.object({ id: identifier, name: z.string().min(1).max(24).regex(/^[^\u0000-\u001f\u007f]+$/u) }).strict(),
-  rhythm: z.object({ stepPauseMs: duration(250, 5000), idlePollMs: duration(250, 5000), nearbyCells: integer(1, 16), specialCooldownMs: integer(30000, 86400000) }).strict(),
+  rhythm: z.object({ stepPauseMs: duration(250, 5000), idlePollMs: duration(250, 5000), nearbyCells: integer(1, 16) }).strict(),
   states: z.array(z.object({
     id: identifier, label: text, weight: integer(1, 100), durationMs: duration(2000, 120000),
     actions: z.array(identifier).min(1).max(20),
   }).strict()).min(1).max(12),
   events: z.array(z.object({
-    action: identifier, intervalMs: duration(30000, 86400000), condition: z.enum(['always', 'near', 'empty', 'text']),
+    action: identifier, intervalMs: duration(1000, 86400000), condition: z.enum(['always', 'near', 'empty', 'text']),
   }).strict()).max(20),
   phrases: z.record(identifier, z.array(text).min(1).max(100)),
   pictures: z.array(text).min(1).max(20),
-  animation: z.object({ frames: z.array(text).min(1).max(8), frameMs: integer(200, 2000),
-    trail: text.max(4), advance: integer(1, 8) }).strict(),
+  creatures: z.record(identifier, creature),
   actions: z.record(identifier, z.object({ label: text, cooldownMs: integer(0, 86400000), sequence: z.array(actionStep).min(1).max(16) }).strict()),
 }).strict().superRefine((config, ctx) => {
   const issue = (path, message) => ctx.addIssue({ code: 'custom', path, message });
@@ -39,15 +86,15 @@ export const gmConfigSchema = z.object({
   if (new Set(config.states.map(state => state.id)).size !== config.states.length) issue(['states'], '상태 id가 중복되었습니다.');
   for (const [index, state] of config.states.entries()) {
     for (const id of state.actions) {
-      const action = config.actions[id];
+      const action = Object.hasOwn(config.actions,id) && config.actions[id];
       if (!action) issue(['states', index, 'actions'], '정의되지 않은 행동 ' + id);
       else if (action.sequence.some(step => ['choose', 'type', 'special'].includes(step.type))) issue(['states', index, 'actions'], '생활 상태에는 글쓰기나 특수 행동을 넣을 수 없습니다. 이벤트를 사용하세요.');
     }
   }
   if (new Set(config.events.map(event => event.action)).size !== config.events.length) issue(['events'], '사건의 행동 id가 중복되었습니다.');
-  if (graphemes(config.animation.trail).length !== 1 || graphemeWidth(config.animation.trail) !== 1 || config.animation.trail.includes('\n')) issue(['animation', 'trail'], '꼬리는 한 칸을 차지하는 문자 하나여야 합니다.');
+  if (Object.keys(config.creatures).length > 20) issue(['creatures'],'생명체는 최대 20종입니다.');
   for (const [index, event] of config.events.entries()) {
-    if (!config.actions[event.action]) issue(['events', index, 'action'], '정의되지 않은 행동 ' + event.action);
+    if (!Object.hasOwn(config.actions,event.action)) issue(['events', index, 'action'], '정의되지 않은 행동 ' + event.action);
   }
   for (const [id, action] of Object.entries(config.actions)) {
     let durationMs = 0, letters = 0, specials = 0;
@@ -57,25 +104,56 @@ export const gmConfigSchema = z.object({
       if (step.type === 'move') durationMs += Math.ceil(Math.hypot(step.dx, step.dy) * 1000 / 160);
       if (step.type === 'type') letters += graphemes(step.text).length;
       if (step.type === 'choose') {
-        if (!config.phrases[step.list]) issue(['actions', id, 'sequence'], '없는 문구 목록 ' + step.list);
+        if (!Object.hasOwn(config.phrases,step.list)) issue(['actions', id, 'sequence'], '없는 문구 목록 ' + step.list);
         else letters += Math.max(...config.phrases[step.list].map(value => graphemes(value).length));
       }
       if (step.type === 'special') {
         specials++;
-        if (step.name === 'creature') durationMs += config.animation.frames.length * (config.animation.frameMs + 400);
+        if (step.name === 'creature' && !Object.hasOwn(config.creatures,step.design ?? '')) issue(['actions',id],'생명체 도안을 지정하세요.');
+        if (step.name === 'picture' && step.design) issue(['actions',id],'그림에는 생명체 id를 지정할 수 없습니다.');
       }
     }
     if (letters > 100 || durationMs + letters * 100 > 25000 || specials > 1) issue(['actions', id], '행동은 100글자, 25초, 특수 효과 1개 이내여야 합니다.');
   }
   for (const [index, picture] of config.pictures.entries()) if (graphemes(picture).length > 100 || picture.split('\n').length > 8) issue(['pictures', index], '그림은 100글자와 8행 이내여야 합니다.');
-  for (const [index, frame] of config.animation.frames.entries()) if (graphemes(frame).length > 16 || frame.includes('\n')) issue(['animation', 'frames', index], '프레임은 한 행 16글자 이내여야 합니다.');
 });
-export function validateGMConfig(value) {
+const bundled = JSON.parse(readFileSync(new URL('../config/gm.json', import.meta.url), 'utf8'));
+function upgrade(value) {
+  if (value?.version !== 1 || !value.animation) return value;
+  const { animation, ...next } = structuredClone(value);
+  next.version = 2;
+  delete next.rhythm.specialCooldownMs;
+  next.creatures = {
+    ...bundled.creatures,
+    legacy: {
+      label: '기존 생명체',
+      frames: animation.frames.map((line) => ({
+        rows: line.replace(/\r/g, '\n').replace(/\t/g, '    ').split('\n'),
+        anchor: [0, 0]
+      })),
+      repeat: 'loop',
+      frameMs: animation.frameMs,
+      moveMs: Math.max(300, animation.frameMs),
+      path: [[animation.advance, 0]],
+      lifeMs: Math.max(30000, animation.frames.length * animation.frameMs),
+      spaces: 'ink',
+      trail: animation.trail === '\r' ? null : { text: animation.trail === '\t' ? ' ' : animation.trail, every: 1 },
+      ending: 'erase'
+    }
+  };
+  for (const action of Object.values(next.actions))
+    for (const step of action.sequence)
+      if (step.type === 'special' && step.name === 'creature') step.design = 'legacy';
+  return next;
+}
+export function validateGMConfig(input) {
+  let value;
+  try { value=upgrade(input); } catch { throw Object.assign(new Error('기존 GM 설정 형식을 확인하세요.'),{status:400}); }
   const result = gmConfigSchema.safeParse(value);
   if (!result.success) throw Object.assign(new Error(result.error.issues.map(issue => (issue.path.join('.') || '설정') + ' · ' + issue.message).join('\n')), { status: 400 });
   return result.data;
 }
-export const defaultGMConfig = validateGMConfig(JSON.parse(readFileSync(new URL('../config/gm.json', import.meta.url), 'utf8')));
+export const defaultGMConfig = validateGMConfig(bundled);
 
 export function createGMConfigStore(db) {
   db.exec('CREATE TABLE IF NOT EXISTS gm_config_versions (revision INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL, body TEXT NOT NULL)');
@@ -85,8 +163,13 @@ export function createGMConfigStore(db) {
     const result = db.prepare('INSERT INTO gm_config_versions(created_at, body) VALUES (?, ?)').run(Date.now(), body);
     return { revision: Number(result.lastInsertRowid), config: JSON.parse(body) };
   };
-  let row = latest();
-  if (!row) { add(defaultGMConfig); row = latest(); }
+  const row = latest();
+  if (!row) add(defaultGMConfig);
+  else if (JSON.parse(row.body).version === 1) {
+    // A single atomic insert pins the converted configuration across future releases.
+    // Keep the original revision so an operator can still select it for rollback.
+    add(validateGMConfig(JSON.parse(row.body)));
+  }
   const parse = row => ({ revision: Number(row.revision), config: validateGMConfig(JSON.parse(row.body)) });
   return {
     current: () => parse(latest()),

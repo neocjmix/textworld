@@ -62,6 +62,7 @@ npm start
 ```sh
 npm test                    # 엔진 + 실제 WebSocket/HTTP 통합 테스트
 npm run test:browser         # 실제 Chromium, 독립 브라우저/모바일 에뮬레이션
+npm run test:plaintext       # Chromium 원문 보존, 붙여넣기·드롭·조합·Canvas·GM 및 CSP
 npm run test:input           # native 범위·조합 취소·자동 resize 회귀
 npm run test:writing         # Enter·작성 기준·Backspace·native 입력 의도
 npm run test:ime             # native contenteditable 범위·조합 수명·미지원 입력

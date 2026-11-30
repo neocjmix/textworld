@@ -4,8 +4,8 @@ import { createMCPRoute } from './mcp-agent.js';
 import { createGMOAuth, gmPath, gmScope } from './gm-oauth.js';
 import { gmConfigSchema, validateGMConfig } from './gm-config.js';
 
-const { rhythm, states, events, phrases, pictures, animation, actions } = gmConfigSchema.shape;
-const sections = { rhythm, states, events, phrases, pictures, animation, actions };
+const { rhythm, states, events, phrases, pictures, creatures, actions } = gmConfigSchema.shape;
+const sections = { rhythm, states, events, phrases, pictures, creatures, actions };
 const edit = z.object({
   revision: z.number().int().positive(),
   changes: z.object(sections).strict().partial().refine(value => Object.keys(value).length > 0, '변경할 항목을 선택하세요.')
@@ -45,8 +45,13 @@ function tools(gm) {
     async args=>({revision:(await gm.command({command:'rollback',...args})).revision}));
   register('gm_mode','자동 활동 또는 직접 조종 모드로 전환합니다. 진행 중인 행동이 중단될 수 있습니다.',z.object({mode:z.enum(['auto','manual'])}).strict(),false,
     ({mode})=>gm.command({command:mode}));
-  register('gm_preview','직접 조종 모드에서 등록된 행동을 공개 월드에서 한 번 실행합니다.',z.object({action:z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/)}).strict(),false,
-    ({action})=>gm.command({command:'preview',action}));
+  const id=z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
+  register('gm_preview','직접 조종에서 등록된 행동 또는 지정한 생명체 도안을 실제 수명으로 한 번 실행합니다.',
+    z.object({action:id.optional(),design:id.optional()}).strict().refine(v=>!!v.action!==!!v.design,'action 또는 design 하나를 지정하세요.'),false,
+    args=>gm.command({command:'preview',...args}));
+  register('gm_observe','현재 월드에서 최대 3분 동안 전체 행동을 순서대로 시연합니다. action을 지정하면 그 행동만 지정한 횟수만큼 반복합니다. 상태는 gm_read, 중단은 gm_cancel입니다.',
+    z.object({action:id.optional(),count:z.number().int().min(1).max(60).optional(),gapMs:z.number().int().min(250).max(5000).optional()}).strict(),false,
+    args=>gm.command({command:'observe',...args}));
   register('gm_cancel','진행 중인 GM 행동의 남은 단계를 중단합니다.',empty,false,()=>gm.command({command:'cancel'}));
   return server;
 }

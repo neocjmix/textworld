@@ -128,6 +128,7 @@ export function createGMOAuth({token, db, issuer, charge, verifyOperator, now = 
         if (req.method === 'GET') {
           // A native form POST needs its same-origin Origin for the consent check below.
           res.setHeader('Referrer-Policy', 'same-origin');
+          res.setHeader('Cross-Origin-Opener-Policy','unsafe-none');
           res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(consent);
         } else {
           if (req.method !== 'POST') throw fail('method_not_allowed',405);

@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { World } from '../server/world.js';
+import { createSprite, frameAt } from '../server/gm-sprite.js';
+import { defaultGMConfig, validateGMConfig, createGMConfigStore } from '../server/gm-config.js';
+import { ParticipantPolicy } from '../server/participant-policy.js';
+
+const frame = (rows, x = 0, y = 0) => ({ rows, anchor: [x, y] });
+function instance(world, id) {
+  const peer = { id, x: 0, y: 0 };
+  const actor = { peer, policy: new ParticipantPolicy({ world, peer, admitAction() {} }) };
+  return createSprite(world, actor, () => {});
+}
+
+test('frames keep the anchor, spanning and transparent cells and only retire their own ink', (t) => {
+  const w = new World({ storagePath: ':memory:' });
+  t.after(() => w.close());
+  const a = instance(w, 'a'),
+    b = instance(w, 'b'),
+    anchor = { x: 0, y: 0 };
+  w.applyWrite({ author: 'reader', id: 'seed', epoch: w.epoch, x: 0, y: 0, text: 'R' });
+  a.paint(frame(['A B', '界'], 1, 0), anchor, 'transparent');
+  assert.equal(w.getCell(w.width - 1, 0).text, 'A');
+  assert.equal(w.getCell(0, 0).text, 'R');
+  assert.equal(w.getCell(0, 1).width, 0);
+  b.paint(frame(['CDE']), anchor, 'ink');
+  assert.equal(w.getCell(2, 0).text, 'E');
+  assert.equal(w.getCell(1, 0).text, 'B');
+  w.applyWrite({ author: 'reader', id: 'overwrite', epoch: w.epoch, x: 0, y: 1, text: 'X' });
+  a.paint(frame(['🌱'], 0, 1), anchor, 'transparent');
+  assert.equal(w.getCell(0, 1).text, 'X');
+  assert.equal(w.getCell(0, w.height - 1).text, '🌱');
+  a.paint(null, anchor);
+  b.paint(null, anchor);
+  assert.equal(w.getCell(0, 1).text, 'X');
+  assert.equal(w.getCell(0, 0).text, 'R');
+  assert.equal(w.getCell(0, w.height - 1).text, '');
+  a.paint(frame([' A']), { x: 4, y: 0 }, 'ink');
+  assert.equal(w.getCell(4, 0).text, ' ');
+  a.paint(null, anchor);
+});
+
+test('remeshing a visible sprite transports only surviving owned versions', (t) => {
+  const w = new World({ storagePath: ':memory:' });
+  t.after(() => w.close());
+  const a = instance(w, 'a'),
+    p = { x: w.width - 2, y: 3 };
+  a.paint(frame(['글나', '(*)']), p, 'transparent');
+  const r = w.resize(w.width + 8, w.height, [p], { seed: 42 });
+  a.remap(r);
+  w.applyWrite({ author: 'reader', id: 'after', epoch: w.epoch, x: p.x, y: p.y, text: '내' });
+  a.paint(null, p);
+  assert.ok(![...w.cells.values()].some((c) => c.author === 'a' && (c.text || c.width === 0)));
+  assert.equal(w.getCell(p.x, p.y).text, '내');
+});
+
+test('frame repetition and direction use the animation clock alone', () => {
+  const d = { frames: ['a', 'b', 'c'], frameMs: 250, repeat: 'pingpong', facings: { west: ['x'] } };
+  assert.deepEqual(
+    [0, 250, 500, 750, 1000].map((t) => frameAt(d, t, 'east')),
+    ['a', 'b', 'c', 'b', 'a']
+  );
+  assert.equal(frameAt(d, 500, 'west'), 'x');
+  assert.equal(frameAt({ ...d, repeat: 'loop' }, 750, 'east'), 'a');
+  assert.equal(frameAt({ ...d, repeat: 'hold' }, 10000, 'east'), 'c');
+});
+
+test('previous configuration and rollback preserve authored timing and support independent new designs', (t) => {
+  const w = new World({ storagePath: ':memory:' });
+  t.after(() => w.close());
+  const legacy = structuredClone(defaultGMConfig);
+  delete legacy.creatures;
+  delete legacy.actions.walker;
+  legacy.events = legacy.events.filter((e) => e.action !== 'walker');
+  delete legacy.actions.creature.sequence[0].design;
+  legacy.version = 1;
+  legacy.rhythm.specialCooldownMs = 30000;
+  legacy.animation = { frames: ['<.>', '< >'], trail: '.', advance: 3, frameMs: 2000 };
+  createGMConfigStore(w.db);
+  w.db.prepare('INSERT INTO gm_config_versions(created_at,body) VALUES (?,?)').run(0, JSON.stringify(legacy));
+  const store = createGMConfigStore(w.db);
+  assert.equal(createGMConfigStore(w.db).current().revision, 3);
+  assert.equal(
+    JSON.parse(w.db.prepare('SELECT body FROM gm_config_versions WHERE revision=2').get().body).version,
+    1
+  );
+  const old = store.current(),
+    design = old.config.creatures.legacy;
+  assert.equal(design.frameMs, 2000);
+  assert.ok(design.lifeMs > design.frames.length * design.frameMs);
+  assert.deepEqual(design.frames[1].rows, ['< >']);
+  const edited = structuredClone(old.config);
+  delete edited.creatures.legacy;
+  assert.throws(() => validateGMConfig(edited), /도안/);
+  edited.actions.creature.sequence[0].design = 'walker';
+  const fresh = store.save(edited, old.revision);
+  assert.deepEqual(store.rollback(2, fresh.revision).config, old.config);
+});

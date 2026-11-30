@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "identity": {
     "id": "gm-0001",
     "name": "bot-0001"
@@ -13,8 +13,7 @@
       500,
       900
     ],
-    "nearbyCells": 8,
-    "specialCooldownMs": 30000
+    "nearbyCells": 8
   },
   "states": [
     {
@@ -103,6 +102,14 @@
         1800000
       ],
       "condition": "empty"
+    },
+    {
+      "action": "walker",
+      "intervalMs": [
+        1200000,
+        1800000
+      ],
+      "condition": "empty"
     }
   ],
   "phrases": {
@@ -141,17 +148,6 @@
     "     /\\\n    /  \\\n---/----\\---\n  /______\\",
     " (  )\n(    )\n  ||\n  ||"
   ],
-  "animation": {
-    "frames": [
-      "<(·)>",
-      "<(  )>",
-      "<(·)>",
-      "<(  )>"
-    ],
-    "frameMs": 500,
-    "trail": "·",
-    "advance": 5
-  },
   "actions": {
     "step": {
       "label": "한두 칸 걷기",
@@ -290,7 +286,8 @@
       "sequence": [
         {
           "type": "special",
-          "name": "creature"
+          "name": "creature",
+          "design": "glider"
         }
       ]
     },
@@ -321,6 +318,126 @@
           "rotate": true
         }
       ]
+    },
+    "walker": {
+      "label": "두 발자국",
+      "cooldownMs": 0,
+      "sequence": [
+        {
+          "type": "special",
+          "name": "creature",
+          "design": "walker"
+        }
+      ]
+    }
+  },
+  "creatures": {
+    "glider": {
+      "label": "접힌 날개",
+      "frames": [
+        {
+          "rows": [
+            "<·>",
+            " v "
+          ],
+          "anchor": [
+            1,
+            0
+          ]
+        },
+        {
+          "rows": [
+            " · ",
+            "/v\\"
+          ],
+          "anchor": [
+            1,
+            0
+          ]
+        }
+      ],
+      "frameMs": 700,
+      "repeat": "pingpong",
+      "moveMs": 2200,
+      "path": [
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          -1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "lifeMs": 35000,
+      "spaces": "transparent",
+      "trail": {
+        "text": "·",
+        "every": 3
+      },
+      "ending": "erase"
+    },
+    "walker": {
+      "label": "두 발자국",
+      "frames": [
+        {
+          "rows": [
+            "무",
+            "/ "
+          ],
+          "anchor": [
+            0,
+            0
+          ]
+        },
+        {
+          "rows": [
+            "무",
+            " \\"
+          ],
+          "anchor": [
+            0,
+            0
+          ]
+        }
+      ],
+      "frameMs": 550,
+      "repeat": "loop",
+      "moveMs": 1800,
+      "path": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          -1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "lifeMs": 28000,
+      "spaces": "transparent",
+      "trail": null,
+      "ending": "weather"
     }
   }
 }

@@ -68,7 +68,7 @@ test('only an operator grant can edit the resident GM through the private ChatGP
   assert.equal((await request('/mcp',{...json({}),headers:{authorization:'Bearer '+renewed.json().access_token}})).status,401);
   const testClient=await connect('/mcp',agentTestToken);
   try {
-    const list=await client.listTools();assert.equal(list.tools.length,7);
+    const list=await client.listTools();assert.equal(list.tools.length,8);
     assert.ok(list.tools.every(tool=>tool.name.startsWith('gm_')));
     assert.ok((await testClient.listTools()).tools.every(tool=>!tool.name.startsWith('gm_')));
     const tool=(name,args={})=>client.callTool({name,arguments:args});
@@ -89,6 +89,9 @@ test('only an operator grant can edit the resident GM through the private ChatGP
     }
     assert.equal((await tool('gm_preview',{action:'hop_walk'})).isError,undefined);
     assert.equal((await tool('gm_cancel')).isError,undefined);
+    const observed=await tool('gm_observe',{action:'step',count:2,gapMs:300});
+    assert.equal(observed.structuredContent.observation.total,2);
+    assert.equal((await tool('gm_cancel')).structuredContent.observation.state,'cancelled');
     assert.equal((await tool('gm_mode',{mode:'auto'})).structuredContent.mode,'auto');
   } finally {await client.close();await testClient.close();}
 });
