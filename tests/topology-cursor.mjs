@@ -1,3 +1,4 @@
+import { agentTestToken } from './test-agent-key.js';
 import { decodeWire } from '../shared/wire.js';
 import assert from 'node:assert/strict';
 import { devices, chromium } from 'playwright';
@@ -6,7 +7,7 @@ import { TextworldAgent } from '../sdk/textworld-agent.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 const { userAgent } = devices['Pixel 7'];
 
-const app = createTextworld({ storagePath: ':memory:', now: () => 1000000 });
+const app = createTextworld({ agentTestToken, storagePath: ':memory:', now: () => 1000000 });
 const { port } = await app.listen(0, '127.0.0.1'), base = 'http://127.0.0.1:' + port;
 const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
 const results = [], errors = [];
@@ -99,7 +100,7 @@ try {
   await page.screenshot({ path: 'artifacts/cursor-resize-composition.png' });
   await context.close();
 
-  agent = await TextworldAgent.connect(base, { name: 'cursor continuation' });
+  agent = await TextworldAgent.connect(base, { testToken: agentTestToken, name: 'cursor continuation' });
   const started = performance.now();
   const running = agent.turn([{ type: 'type', text: 'ABCD' }, { type: 'enter' }, { type: 'type', text: '끝' }], { id: 'through-resize' });
   while (![...app.world.cells.values()].some(c => c.text === 'A')) await new Promise(r => setTimeout(r, 5));

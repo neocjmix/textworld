@@ -1,7 +1,8 @@
+import { agentTestToken, testAuthorization } from './test-agent-key.js';
 import assert from 'node:assert/strict';
 import { createTextworld } from '../server/index.js';
 const token = '01234567890123456789012345678901';
-const app = createTextworld({ storagePath: ':memory:', gmToken: token });
+const app = createTextworld({ agentTestToken, storagePath: ':memory:', gmToken: token });
 const address = await app.listen(0, '127.0.0.1');
 const url = `http://127.0.0.1:${address.port}`;
 const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
@@ -47,7 +48,7 @@ try {
   assert.ok([...app.world.cells.values()].some(c => c.text === '(' || c.text === '/'));
   assert.equal((await call('POST', { command: 'preview', action: 'drawing' })).status, 429);
   assert.equal((await call('POST', { command: 'type', text: 'oops' }, { ...headers, Origin: 'https://evil.example' })).status, 403);
-  response = await fetch(url + '/api/agents/v2/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'imposter' }) });
+  response = await fetch(url + '/api/agents/v2/sessions', { method: 'POST', headers: { ...testAuthorization, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'imposter' }) });
   const session = await response.json();
   response = await fetch(url + '/api/agents/v2/sessions/' + session.session.id + '/turn', {
     method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + session.session.token },

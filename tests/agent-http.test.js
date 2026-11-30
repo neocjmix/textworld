@@ -1,3 +1,4 @@
+import { agentTestToken, testAuthorization } from './test-agent-key.js';
 import { decodeWire } from '../shared/wire.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +23,7 @@ async function fixture(t) {
   const notify = () => { for (const listener of [...listeners]) listener(); };
   const peers = () => [...actors.values()].map(actor => actor.peer);
   const runner = createTurnRunner({ world, publish: notify, presence: notify });
-  const api = createAgentHTTP({ world, peers, runner, now: () => clock,
+  const api = createAgentHTTP({ testToken: agentTestToken, world, peers, runner, now: () => clock,
     limits: { ...LIMITS, view: VIEW_LIMITS, turn: TURN_LIMITS },
     subscribe(listener) { listeners.add(listener); subscribed.resolve(); return () => listeners.delete(listener); },
     createActor(req, input) {
@@ -45,7 +46,7 @@ async function fixture(t) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}/api/agents/v2`;
   const request = async (path, { method = 'POST', value, session, signal, raw } = {}) => {
-    const headers = session ? { Authorization: `Bearer ${session.token}` } : {};
+    const headers = session ? { Authorization: `Bearer ${session.token}` } : path === '/sessions' ? { ...testAuthorization } : {};
     if (value !== undefined || raw !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(`${base}${path}`, { method, headers, signal,
       body: raw ?? (value === undefined ? undefined : JSON.stringify(value)) });
@@ -65,11 +66,11 @@ async function fixture(t) {
   return { world, actors, api, create, turn, request, notify, listeners, subscribed: subscribed.promise, setClock: value => { clock = value; } };
 }
 
-test('public discovery and anonymous session expose only the current bounded view', async t => {
+test('public discovery and authorized session expose only the current bounded view', async t => {
   const f = await fixture(t);
   f.world.applyWrite({ author: 'seed', id: 'hidden', epoch: 1, x: 10, y: 10, text: 'secret' });
   const discovery = await f.request('', { method: 'GET' });
-  assert.equal(discovery.status, 200); assert.equal(discovery.body.access, 'public-anonymous');
+  assert.equal(discovery.status, 200); assert.equal(discovery.body.access, 'authorized-testing');
   const created = await f.create({ name: '봇' });
   assert.notEqual(created.session.id, created.session.token);
   assert.equal(created.session.expiresInMs, 120000);
@@ -217,13 +218,13 @@ test('a read-budget failure after successful actions retains their summary and n
 });
 
 test('real server, two SDK agents, and a browser WebSocket share input and enforce HTTP 429', async t => {
-  const app = createTextworld({ storagePath: ':memory:', policyNow: () => 0, trustProxy: false });
+  const app = createTextworld({ agentTestToken, storagePath: ':memory:', policyNow: () => 0, trustProxy: false });
   const { port } = await app.listen(0, '127.0.0.1');
   const base = `http://127.0.0.1:${port}`, messages = [];
   const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`);
   socket.on('message', raw => { const m=decodeWire(JSON.parse(raw.toString())); messages.push(...(m.type==='batch'?m.messages:[m])); });
-  const a = await TextworldAgent.connect(base, { name: 'SDK A', view: { cols: 9, rows: 7 } });
-  const b = await TextworldAgent.connect(base, { name: 'SDK B', view: { cols: 9, rows: 7 } });
+  const a = await TextworldAgent.connect(base, { testToken: agentTestToken, name: 'SDK A', view: { cols: 9, rows: 7 } });
+  const b = await TextworldAgent.connect(base, { testToken: agentTestToken, name: 'SDK B', view: { cols: 9, rows: 7 } });
   t.after(async () => { await a.close(); await b.close(); socket.terminate(); await app.close(); });
   const position = { ...a.cursor };
   await a.turn([{ type: 'type', text: '한' }], { id: 'sdk-a' });

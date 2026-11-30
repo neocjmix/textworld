@@ -1,3 +1,4 @@
+import { agentTestToken, testAuthorization } from './test-agent-key.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -7,14 +8,14 @@ import { LIMITS } from '../server/participant-policy.js';
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function fixture(t, { frozen = false, modern = true } = {}) {
-  const app = createTextworld({ storagePath: ':memory:', trustProxy: false, ...(frozen ? { policyNow: () => 0 } : {}) });
+  const app = createTextworld({ agentTestToken, storagePath: ':memory:', trustProxy: false, ...(frozen ? { policyNow: () => 0 } : {}) });
   app.world.resize(512, 256);
   const { port } = await app.listen(0, '127.0.0.1');
   const url = new URL(`http://127.0.0.1:${port}/mcp`);
   const client = new Client({ name: 'textworld-test', version: '1.0.0' }, {
     versionNegotiation: { mode: modern ? { pin: '2026-07-28' } : 'legacy' },
   });
-  const transport = new StreamableHTTPClientTransport(url);
+  const transport = new StreamableHTTPClientTransport(url, { requestInit: { headers: testAuthorization } });
   await client.connect(transport);
   const sessions = [];
   const call = (name, args = {}) => client.callTool({ name: `textworld_${name}`, arguments: args });
@@ -32,10 +33,42 @@ async function fixture(t, { frozen = false, modern = true } = {}) {
     await client.close(); await app.close();
   });
   const raw = (body, headers = {}) => fetch(url, { method: 'POST', headers: {
-    'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers,
+    'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...testAuthorization, ...headers,
   }, body: JSON.stringify(body) });
   return { app, url, client, transport, call, join, raw };
 }
+
+test('MCP requests and HTTP admission require the test key, including when none is configured', async t => {
+  for (const configured of ['', agentTestToken]) {
+    const app = createTextworld({ storagePath: ':memory:', agentTestToken: configured });
+    t.after(() => app.close());
+    const { port } = await app.listen(0, '127.0.0.1');
+    const base = `http://127.0.0.1:${port}`;
+    const post = (path, body, headers) => fetch(base + path, {
+      method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+    });
+    const join = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'textworld_join', arguments: {} } };
+    const deniedHeaders = [{}, { Authorization: 'Bearer wrong' }];
+    if (!configured) deniedHeaders.push(testAuthorization);
+    for (const headers of deniedHeaders) {
+      for (const [path, body] of [['/mcp', join], ['/mcp', { ...join, method: 'tools/list' }], ['/api/agents/v2/sessions', {}]]) {
+        const res = await post(path, body, headers);
+        assert.equal(res.status, 401);
+        assert.equal(res.headers.get('cache-control'), 'no-store');
+      }
+    }
+    assert.equal((await (await fetch(base + '/health')).json()).peers, 0);
+    if (configured) {
+      const joined = await post('/api/agents/v2/sessions', {}, testAuthorization);
+      assert.equal(joined.status, 201);
+      const { session } = await joined.json();
+      const sessionAuth = { Authorization: 'Bearer ' + session.token };
+      assert.equal((await post('/api/agents/v2/sessions', {}, sessionAuth)).status, 401);
+      assert.equal((await post('/mcp', join, sessionAuth)).status, 401);
+      assert.equal((await post('/api/agents/v2/sessions/' + session.id + '/turn', { actions: [] }, testAuthorization)).status, 401);
+    }
+  }
+});
 
 test('modern MCP discovery exposes bounded participant tools and short text summaries', async t => {
   const f = await fixture(t);
@@ -99,7 +132,7 @@ test('MCP batches are rejected atomically and Host/Origin guards reject untruste
   assert.equal(host, 403); assert.equal(origin.status, 403);
   const large = await f.raw({ ...message, extra: 'a'.repeat(65536) });
   assert.equal(large.status, 413);
-  assert.equal((await fetch(f.url)).status, 405);
+  assert.equal((await fetch(f.url, { headers: testAuthorization })).status, 405);
 });
 
 test('MCP shares request budgets once with HTTP and preserves tool-level 429 retry details', async t => {

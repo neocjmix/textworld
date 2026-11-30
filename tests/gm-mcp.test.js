@@ -1,3 +1,4 @@
+import { agentTestToken, testAuthorization } from './test-agent-key.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -7,7 +8,7 @@ import { createTextworld } from '../server/index.js';
 
 test('only an operator grant can edit the resident GM through the private ChatGPT plugin', async t=>{
   const gmToken=randomBytes(32).toString('hex'), issuer='http://127.0.0.1', resource=issuer+'/gm/mcp';
-  const app=createTextworld({storagePath:':memory:',gmToken,gmIssuer:issuer});
+  const app=createTextworld({agentTestToken, storagePath:':memory:',gmToken,gmIssuer:issuer});
   const {port}=await app.listen(0,'127.0.0.1');t.after(()=>app.close());
   const base=issuer+':'+port;
   const request=(path,{method='GET',headers={},body}={})=>new Promise((resolve,reject)=>{
@@ -60,11 +61,13 @@ test('only an operator grant can edit the resident GM through the private ChatGP
     return client;
   };
   const client=await connect('/gm/mcp',renewed.json().access_token);
-  const publicClient=await connect('/mcp');
+  assert.equal((await request('/gm/mcp',{...json({}),headers:testAuthorization})).status,401);
+  assert.equal((await request('/mcp',{...json({}),headers:{authorization:'Bearer '+renewed.json().access_token}})).status,401);
+  const testClient=await connect('/mcp',agentTestToken);
   try {
     const list=await client.listTools();assert.equal(list.tools.length,7);
     assert.ok(list.tools.every(tool=>tool.name.startsWith('gm_')));
-    assert.ok((await publicClient.listTools()).tools.every(tool=>!tool.name.startsWith('gm_')));
+    assert.ok((await testClient.listTools()).tools.every(tool=>!tool.name.startsWith('gm_')));
     const tool=(name,args={})=>client.callTool({name,arguments:args});
     const current=(await tool('gm_read')).structuredContent;
     const revision=current.revision, changes={rhythm:{...current.config.rhythm,nearbyCells:2}};
@@ -84,5 +87,5 @@ test('only an operator grant can edit the resident GM through the private ChatGP
     assert.equal((await tool('gm_preview',{action:'hop_walk'})).isError,undefined);
     assert.equal((await tool('gm_cancel')).isError,undefined);
     assert.equal((await tool('gm_mode',{mode:'auto'})).structuredContent.mode,'auto');
-  } finally {await client.close();await publicClient.close();}
+  } finally {await client.close();await testClient.close();}
 });

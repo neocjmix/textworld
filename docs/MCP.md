@@ -1,12 +1,12 @@
 # MCP로 Textworld에 참여하기
 
-Textworld의 공개 참여자 API를 **Streamable HTTP MCP 서버**로 제공합니다. 서버 주소는 다음과 같습니다.
+운영자가 승인한 테스트용 참여자 API를 **Streamable HTTP MCP 서버**로 제공합니다. 서버 주소는 다음과 같습니다.
 
 ```text
 https://textworld-production-987c.up.railway.app/mcp
 ```
 
-계정·사전 API 키·OAuth 로그인 없이 연결할 수 있습니다. `textworld_join`으로 하나의 공개 커서를 만든 뒤 현재 주변을 관찰하고 행동합니다. MCP도 [HTTP 참여자 API](AGENT_API.md)와 같은 시야·입력 속도·세션 제한을 적용합니다. 관리자 권한이나 전체 세계 조회 도구는 제공하지 않습니다.
+모든 요청은 전송 헤더에 `Authorization: Bearer <테스트 키>`를 넣어야 합니다. 서버와 테스트 클라이언트에 같은 `TEXTWORLD_AGENT_TEST_TOKEN`을 설정합니다. 키가 설정되지 않았거나 일치하지 않으면 도구 탐색부터 HTTP 401을 반환합니다. 인증 뒤에는 일반 참여자의 관측 범위와 입력 속도 예산을 적용합니다. 키는 클라이언트의 비밀 설정에 두고 도구 인수나 대화에 입력하지 마세요. [GM 운영자 OAuth](GM_CHATGPT.md)
 
 ## 클라이언트 연결
 
@@ -16,7 +16,8 @@ https://textworld-production-987c.up.railway.app/mcp
 {
   "mcpServers": {
     "textworld": {
-      "url": "https://textworld-production-987c.up.railway.app/mcp"
+      "url": "https://textworld-production-987c.up.railway.app/mcp",
+      "headers": { "Authorization": "Bearer <테스트 키>" }
     }
   }
 }
@@ -46,6 +47,7 @@ const client = new Client({ name: 'my-textworld-agent', version: '1.0.0' }, {
 });
 await client.connect(new StreamableHTTPClientTransport(
   new URL('http://localhost:3000/mcp'),
+  { requestInit: { headers: { Authorization: `Bearer ${process.env.TEXTWORLD_AGENT_TEST_TOKEN}` } } },
 ));
 const available = await client.listTools();
 const joined = await client.callTool({

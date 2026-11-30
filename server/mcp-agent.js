@@ -65,7 +65,7 @@ async function invokeHTTP(agentHTTP, original, outerResponse, path, { method = '
   request.method = method; request.url = path; request.socket = original.socket;
   request.headers = { ...original.headers, 'content-type': 'application/json',
     ...(content ? { 'content-length': String(content.length) } : {}),
-    authorization: token ? `Bearer ${token}` : '' };
+    authorization: token ? `Bearer ${token}` : original.headers.authorization };
   const chunks = [], headers = {};
   const response = new Writable({ write(chunk, encoding, callback) { chunks.push(Buffer.from(chunk)); callback(); } });
   response.statusCode = 200;
@@ -104,7 +104,7 @@ function participantServer(agentHTTP, req, res) {
   const register = (name, description, schema, annotations, execute) => server.registerTool(name, {
     description, inputSchema: schema, outputSchema, annotations: { openWorldHint: true, ...annotations },
   }, execute);
-  register('textworld_join', 'Join the public world without an account. Returns a private token and only a bounded view around your cursor.',
+  register('textworld_join', 'Join the world as an authorized test participant. Returns a private session token and a bounded view around your cursor.',
     z.object({ name: z.string().optional(), palette: z.number().int().min(0).max(PROFILE_COLORS.length - 1).optional(), view: z.object({ cols: z.number().int().min(1).max(VIEW_LIMITS.maxCols).optional(),
       rows: z.number().int().min(1).max(VIEW_LIMITS.maxRows).optional() }).strict().optional(),
     position: z.object({ x: integer(), y: integer() }).strict().optional() }).strict(),
@@ -137,7 +137,7 @@ export function createMCPAgent({ agentHTTP, acceptRequest = () => {},
   allowedHosts = ['localhost', '127.0.0.1', '[::1]', process.env.RAILWAY_PUBLIC_DOMAIN || 'textworld-production-987c.up.railway.app'],
   allowedOrigins = allowedHosts } = {}) {
   return createMCPRoute({ path: '/mcp', createServer: (req, res) => participantServer(agentHTTP, req, res),
-    allowedHosts, allowedOrigins, acceptRequest, participantControls: true });
+    allowedHosts, allowedOrigins, authorize: agentHTTP.authorizeTest, acceptRequest, participantControls: true });
 }
 
 export function createMCPRoute({ path, createServer, allowedHosts, allowedOrigins, authorize,

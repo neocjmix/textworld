@@ -51,10 +51,17 @@ function publicError(error) {
     ? error.message : '요청을 처리하지 못했습니다.', retryAfterMs: error.retryAfterMs || 0 };
 }
 
-/** Anonymous sessions add transport efficiency, never a privileged world handle. */
 export function createAgentHTTP({ world, createActor, removeActor, peers, runner, sessionReady, now = Date.now,
-  limits = {}, updateProfile, subscribe = () => () => {} }) {
+  limits = {}, updateProfile, testToken = '', subscribe = () => () => {} }) {
   const sessions = new Map();
+  const testBearer = testToken ? Buffer.from(`Bearer ${testToken}`) : null;
+  function authorizeTest(req, res) {
+    const actual = Buffer.from(req.headers.authorization || '');
+    if (testBearer && actual.length === testBearer.length && timingSafeEqual(actual, testBearer)) return true;
+    res.setHeader('WWW-Authenticate', 'Bearer realm="Textworld participant testing"');
+    json(res, 401, { error: { code: 'TEST_AUTH_REQUIRED', message: '테스트 전용 접근 키가 필요합니다.' } });
+    return false;
+  }
   let closed = false;
   const metadata = () => ({ width: world.width, height: world.height, epoch: world.epoch, textLayout: 2 });
   const touch = session => { session.touchedAt = now(); };
@@ -146,7 +153,7 @@ export function createAgentHTTP({ world, createActor, removeActor, peers, runner
       if (closed) throw fail('SERVER_CLOSING', '서버가 다시 시작 중입니다.', 503, 1000);
       if (path === base || path === '/.well-known/textworld-agent.json') {
         if (req.method !== 'GET') throw fail('METHOD_NOT_ALLOWED', 'GET 요청을 사용하세요.', 405);
-        json(res, 200, { version: 2, access: 'public-anonymous', sessions: `${base}/sessions`,
+        json(res, 200, { version: 2, access: 'authorized-testing', sessions: `${base}/sessions`,
           docs: '/agents.html', source: 'https://github.com/neocjmix/textworld/blob/main/docs/AGENT_API.md',
           mcp: '/mcp', mcpDocs: 'https://github.com/neocjmix/textworld/blob/main/docs/MCP.md',
           actions: ['type', 'move', 'jump', 'enter', 'backspace', 'delete', 'home', 'wait'],
@@ -155,6 +162,7 @@ export function createAgentHTTP({ world, createActor, removeActor, peers, runner
         return true;
       }
       if (path === `${base}/sessions`) {
+        if (!authorizeTest(req, res)) { req.resume(); return true; }
         if (req.method !== 'POST') throw fail('METHOD_NOT_ALLOWED', 'POST 요청을 사용하세요.', 405);
         const input = await readBody(req);
         if (!record(input) || !ownKeys(input, ['name', 'view', 'position', 'palette'])) throw fail('BAD_SESSION', '잘못된 세션 설정입니다.');
@@ -229,7 +237,7 @@ export function createAgentHTTP({ world, createActor, removeActor, peers, runner
     }
     return true;
   }
-  return { handle, sessions, prune, close() {
+  return { handle, authorizeTest, sessions, prune, close() {
     closed = true; clearInterval(expiry);
     for (const session of sessions.values()) dispose(session);
   } };

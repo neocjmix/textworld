@@ -1,3 +1,4 @@
+import { agentTestToken } from './test-agent-key.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTextworld } from '../server/index.js';
@@ -47,9 +48,9 @@ test('failed remesh leaves participants and native permissions in the original e
 });
 
 test('HTTP observers receive a reset after a locally rigid translation, with no stale cache addresses',async t=>{
-  const app=createTextworld({storagePath:':memory:',now:()=>1000000});t.after(()=>app.close());
+  const app=createTextworld({agentTestToken,storagePath:':memory:',now:()=>1000000});t.after(()=>app.close());
   app.world.resize(512,256,[],{seed:1});const{port}=await app.listen(0,'127.0.0.1');
-  const a=await TextworldAgent.connect(`http://127.0.0.1:${port}`,{name:'translation'});
+  const a=await TextworldAgent.connect(`http://127.0.0.1:${port}`,{ testToken: agentTestToken, name:'translation'});
   await a.turn([{type:'type',text:'한'}]);
   const values=Array(256).fill(160);values[10]=161;
   app.world.resize(520,256,undefined,{seed:42,seams:{axis:'width',values}});

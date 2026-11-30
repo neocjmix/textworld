@@ -1,3 +1,4 @@
+import { agentTestToken } from './test-agent-key.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -49,7 +50,7 @@ test('elapsed session mix, closed cohorts, cadence and crowd are measured withou
 });
 
 test('public WS replay, HTTP turn replay and a short reader count once in their own channel', async t => {
-  const app = createTextworld({ storagePath: ':memory:', metricsToken: 'fixture' });
+  const app = createTextworld({ agentTestToken, storagePath: ':memory:', metricsToken: 'fixture' });
   t.after(() => app.close());
   const { port } = await app.listen(0, '127.0.0.1'), base = 'http://127.0.0.1:' + port;
   const ws = connect('ws://127.0.0.1:' + port + '/ws');
@@ -62,7 +63,7 @@ test('public WS replay, HTTP turn replay and a short reader count once in their 
   const request = (path, method, body, token) => fetch(path, { method, body: body && JSON.stringify(body),
     headers: { 'content-type': 'application/json', ...(token && { authorization: 'Bearer ' + token }) } });
   async function joinSession() {
-    const joined = await request(path, 'POST', {});
+    const joined = await request(path, 'POST', {}, agentTestToken);
     assert.equal(joined.status, 201);
     return (await joined.json()).session;
   }

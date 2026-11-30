@@ -1,3 +1,4 @@
+import { agentTestToken, testAuthorization } from './test-agent-key.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TextworldAgent, RateLimitError, TextworldError } from '../sdk/textworld-agent.mjs';
@@ -20,12 +21,12 @@ function service(responses) {
   return { calls, fetch };
 }
 
-test('SDK creates an anonymous session and keeps the bearer token out of public state', async () => {
+test('SDK opens a test session and keeps the bearer token out of public state', async () => {
   const mock = service([json(initial(), 201), json({ cancelled: false })]);
-  const agent = await TextworldAgent.connect('https://example.test/', { name: '봇', fetch: mock.fetch });
+  const agent = await TextworldAgent.connect('https://example.test/', { testToken: agentTestToken, name: '봇', fetch: mock.fetch });
   assert.equal(mock.calls[0].url, 'https://example.test/api/agents/v2/sessions');
   assert.deepEqual(mock.calls[0].body, { name: '봇' });
-  assert.equal(mock.calls[0].headers.Authorization, undefined);
+  assert.equal(mock.calls[0].headers.Authorization, testAuthorization.Authorization);
   assert.equal(agent.id, 'public-id');
   assert.equal(agent.cells.get('64,32').text, 'A');
   assert.ok(!JSON.stringify(agent).includes('private-token'));
@@ -135,7 +136,7 @@ test('SDK exposes the generated turn id after a lost network response', async ()
 });
 
 test('two real SDK sessions observe paced Korean text and remove closed presence', async t => {
-  const app = createTextworld({ storagePath: ':memory:', trustProxy: false });
+  const app = createTextworld({ agentTestToken, storagePath: ':memory:', trustProxy: false });
   const { port } = await app.listen(0, '127.0.0.1');
   const url = `http://127.0.0.1:${port}`;
   let a, b;
@@ -144,8 +145,8 @@ test('two real SDK sessions observe paced Korean text and remove closed presence
     if (b) await b.close().catch(() => {});
     await app.close();
   });
-  a = await TextworldAgent.connect(url, { name: '관찰 봇' });
-  b = await TextworldAgent.connect(url, { name: '작성 봇' });
+  a = await TextworldAgent.connect(url, { testToken: agentTestToken, name: '관찰 봇' });
+  b = await TextworldAgent.connect(url, { testToken: agentTestToken, name: '작성 봇' });
   await a.observe();
   assert.ok(a.peers.some(peer => peer.id === b.id));
   const origin = { ...b.cursor };
@@ -163,9 +164,9 @@ test('two real SDK sessions observe paced Korean text and remove closed presence
 });
 
 test('real SDK cancellation interrupts a waiting turn without replay or rollback', async t => {
-  const app = createTextworld({ storagePath: ':memory:', trustProxy: false });
+  const app = createTextworld({ agentTestToken, storagePath: ':memory:', trustProxy: false });
   const { port } = await app.listen(0, '127.0.0.1');
-  const agent = await TextworldAgent.connect(`http://127.0.0.1:${port}`);
+  const agent = await TextworldAgent.connect(`http://127.0.0.1:${port}`, { testToken: agentTestToken });
   t.after(async () => { await agent.close().catch(() => {}); await app.close(); });
   const origin = { ...agent.cursor };
   const running = agent.turn([

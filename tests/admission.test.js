@@ -1,3 +1,4 @@
+import { agentTestToken, testAuthorization } from './test-agent-key.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -6,7 +7,7 @@ import { createTextworld } from '../server/index.js';
 import { connect } from './ws-client.js';
 
 test('a full world keeps established input live and reuses one seat across transports', async t => {
-  const app = createTextworld({ storagePath: ':memory:', maxParticipants: 2 });
+  const app = createTextworld({ agentTestToken, storagePath: ':memory:', maxParticipants: 2 });
   t.after(() => app.close());
   const { port } = await app.listen(0, '127.0.0.1');
   const url = 'http://127.0.0.1:' + port;
@@ -14,7 +15,7 @@ test('a full world keeps established input live and reuses one seat across trans
   const writer = connect(socketUrl), reader = connect(socketUrl);
   await Promise.all([writer, reader].map(client => client.next(m => m.type === 'snapshot')));
   const join = () => fetch(url + '/api/agents/v2/sessions', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    method: 'POST', headers: { ...testAuthorization, 'content-type': 'application/json' }, body: '{}',
   });
   const before = app.world.usedColors.size;
   const refused = await join();
@@ -96,7 +97,7 @@ test('aggregate action pressure refuses before a write, keeps the read stream an
 test('edits and movement both pay for their crowd before taking effect', async t => {
   let clock = 0;
   const app = createTextworld({
-    storagePath: ':memory:', policyNow: () => clock, actionRate: 120, actionBurst: 96,
+    agentTestToken, storagePath: ':memory:', policyNow: () => clock, actionRate: 120, actionBurst: 96,
     identifyNetwork: req => req.headers['x-test-network'] || 'walker',
   });
   t.after(() => app.close());
@@ -106,7 +107,7 @@ test('edits and movement both pay for their crowd before taking effect', async t
   writer.send({ type: 'hello', batchVersion: 1 });
   for (let i = 0; i < 71; i++) {
     const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v2/sessions', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-test-network': String(i) }, body: '{}',
+      method: 'POST', headers: { ...testAuthorization, 'content-type': 'application/json', 'x-test-network': String(i) }, body: '{}',
     });
     assert.equal(response.status, 201);
     await response.json();
@@ -128,7 +129,7 @@ test('edits and movement both pay for their crowd before taking effect', async t
 });
 
 test('crowd cost keeps increasing beyond the old five-unit ceiling', async t => {
-  const app = createTextworld({ storagePath: ':memory:', maxParticipants: 400,
+  const app = createTextworld({ agentTestToken, storagePath: ':memory:', maxParticipants: 400,
     actionBurst: 10, policyNow: () => 0,
     identifyNetwork: req => req.headers['x-test-network'] || 'writer' });
   t.after(() => app.close());
@@ -138,7 +139,7 @@ test('crowd cost keeps increasing beyond the old five-unit ceiling', async t => 
   writer.send({ type: 'hello', batchVersion: 1 });
   for (let i = 0; i < 360; i++) {
     const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v2/sessions', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-test-network': String(i) }, body: '{}',
+      method: 'POST', headers: { ...testAuthorization, 'content-type': 'application/json', 'x-test-network': String(i) }, body: '{}',
     });
     assert.equal(response.status, 201); await response.json();
   }
@@ -154,7 +155,7 @@ test('crowd cost keeps increasing beyond the old five-unit ceiling', async t => 
 
 test('a write at a tile edge pays for readers of its CJK continuation before mutation', async t => {
   let clock = 0;
-  const app = createTextworld({ storagePath: ':memory:', actionRate: 120, actionBurst: 10,
+  const app = createTextworld({ agentTestToken, storagePath: ':memory:', actionRate: 120, actionBurst: 10,
     policyNow: () => clock, identifyNetwork: req => req.headers['x-test-network'] || 'writer' });
   t.after(() => app.close());
   const { port } = await app.listen(0, '127.0.0.1');
@@ -167,7 +168,7 @@ test('a write at a tile edge pays for readers of its CJK continuation before mut
   for (let i = 0; i < 71; i++) {
     clock += 1000;
     const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v2/sessions', {
-      method:'POST', headers:{'content-type':'application/json','x-test-network':String(i)},
+      method:'POST', headers:{...testAuthorization,'content-type':'application/json','x-test-network':String(i)},
       body:JSON.stringify({position:{x:16,y:32},view:{cols:1,rows:1}}),
     });
     assert.equal(response.status,201); await response.json();

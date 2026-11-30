@@ -70,6 +70,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   metricsPath, metricsToken = process.env.TEXTWORLD_METRICS_TOKEN || '', metricsEnabled = true,
   trustProxy = process.env.TEXTWORLD_TRUST_PROXY || (process.env.RAILWAY_ENVIRONMENT_ID ? 'railway' : false),
   identifyNetwork = req => networkKey(req, trustProxy),
+  agentTestToken = process.env.TEXTWORLD_AGENT_TEST_TOKEN || '',
   playtestToken = process.env.TEXTWORLD_PLAYTEST_TOKEN || '', playtestDirectory = resolve(dirname(storagePath), 'playtests'),
   gmIssuer = 'https://' + (process.env.RAILWAY_PUBLIC_DOMAIN || 'textworld-production-987c.up.railway.app'),
   gmToken = process.env.TEXTWORLD_GM_TOKEN || '' } = {}) {
@@ -367,7 +368,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     networks.release(actor.network);
     presence(actor);
   };
-  const agentHTTP = createAgentHTTP({ world, createActor: (req, options) => {
+  const agentHTTP = createAgentHTTP({ world, testToken: agentTestToken, createActor: (req, options) => {
     const actor = createActor(req, options); queueMicrotask(() => { if (!actor.closed) presence(actor); }); return actor;
   }, sessionReady: actor => beginUsage(actor, 'agent_api'), removeActor,
   peers: actor => spatial.peersFor(actor), runner, limits, updateProfile, subscribe: (listener, actor) => {

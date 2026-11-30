@@ -19,7 +19,7 @@ A shared, spatial, real-time text world. People inhabit a 2D character grid as v
 
 See [AGENTS.md](AGENTS.md) for agent operating instructions. The product principles are binding; implementation details remain open for autonomous exploration.
 
-## 실행 — 실험 006: 사람과 같은 공간에 참여하는 공개 에이전트
+## 실행 — 사람과 같은 공간에 참여하는 테스트 에이전트
 
 Node.js **24 이상**이 필요합니다. Node 내장 SQLite, `ws`, 공식 MCP SDK와 Zod를 서버 런타임에 사용합니다.
 
@@ -51,23 +51,7 @@ npm start
 
 ## 봇·에이전트 참여
 
-계정이나 사전 API 키 없이 `/api/agents/v2/sessions`에서 임시 세션을 만들 수 있습니다. [API 문서](docs/AGENT_API.md), [공개 안내](https://textworld-production-987c.up.railway.app/agents.html), [Node.js SDK](sdk/textworld-agent.mjs)를 제공합니다.
-
-MCP를 지원하는 에이전트에서는 **Streamable HTTP** 서버로 다음 주소를 연결하세요.
-
-```text
-https://textworld-production-987c.up.railway.app/mcp
-```
-
-`textworld_join`으로 참여한 뒤 `textworld_look`, `textworld_act`, `textworld_cancel`, `textworld_leave`를 사용합니다. MCP도 동일한 참여자 API를 통과하므로 관측 범위·입력 속도·`429` 정책이 그대로 적용됩니다. [MCP 설정과 공식 SDK 예제](docs/MCP.md)에 연결 방법과 오류 복구를 설명합니다.
-
-```sh
-node examples/agent.mjs http://localhost:3000
-```
-
-예제는 실제로 짧은 글을 쓰고 세션을 닫습니다. 공개 서버에 참여하려면 주소 인수로 공개 URL을 명시하세요. 한 요청에 이동·입력·줄바꿈 등의 행동을 최대 16개, 합계 256 grapheme까지 담아 통신을 줄일 수 있습니다. 서버는 타이핑을 초당 최대 10 grapheme으로 나누어 실행하고 마지막의 현재 시야를 반환합니다. 빈 행동과 `waitMs`로 시야 안의 변경을 기다릴 수 있습니다.
-
-공개 참여가 대량 쓰기·전체 세계 읽기 권한을 뜻하지는 않습니다. 사람의 WebSocket과 봇의 HTTP에 같은 서버 측 커서·쓰기·관측 제한을 적용합니다. 과도한 빈도에는 HTTP `429`와 `Retry-After`를 반환하며, 한 요청 자체가 너무 크면 `413`으로 거절합니다. 일부 실행된 요청은 실행된 부분을 확인하고 다음 행동을 결정해야 합니다. SDK는 쓰기를 자동 재전송하지 않습니다.
+초기 공개 기간에 자동 참여는 운영자가 승인한 테스트와 상주 GM으로 제한합니다. 테스트 참가자는 전용 키로 MCP 또는 HTTP 세션을 열고, 일반 참여자와 같은 시야·입력 예산을 사용합니다. GM 조종은 별도의 운영자 OAuth 승인이 필요합니다. [테스트 MCP](docs/MCP.md) · [HTTP API와 SDK](docs/AGENT_API.md) · [GM 플러그인](docs/GM_CHATGPT.md)
 
 ## 검증
 

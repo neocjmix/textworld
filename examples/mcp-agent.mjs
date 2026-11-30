@@ -3,7 +3,9 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 
 const endpoint = new URL('/mcp', process.argv[2] || 'http://localhost:3000');
 const client = new Client({ name: 'textworld-example', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } });
-const transport = new StreamableHTTPClientTransport(endpoint);
+const transport = new StreamableHTTPClientTransport(endpoint, {
+  requestInit: { headers: { Authorization: `Bearer ${process.env.TEXTWORLD_AGENT_TEST_TOKEN || ''}` } },
+});
 let session, lastTurnId;
 
 async function call(name, args = {}) {

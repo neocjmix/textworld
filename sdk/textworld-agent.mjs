@@ -1,4 +1,4 @@
-/** Node.js 24+ client for the anonymous, bounded Textworld participant API. */
+/** Node.js 24+ client for the bounded Textworld test participant API. */
 import { randomUUID } from 'node:crypto';
 
 export class TextworldError extends Error {
@@ -51,11 +51,11 @@ export class TextworldAgent {
   #url;
   #closed = false;
 
-  /** No account or pre-issued API key is required. The returned token is private. */
-  static async connect(baseUrl, { name, view, position, palette, fetch: fetchImpl = globalThis.fetch, signal } = {}) {
+  /** The admission key is used only to open the session. */
+  static async connect(baseUrl, { testToken, name, view, position, palette, fetch: fetchImpl = globalThis.fetch, signal } = {}) {
     const url = new URL('/api/agents/v2/sessions', baseUrl);
     const response = await fetchImpl(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(testToken && { Authorization: `Bearer ${testToken}` }) },
       body: JSON.stringify({ name, view, position, palette }), signal,
     });
     const body = await decode(response);
