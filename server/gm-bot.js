@@ -12,6 +12,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 export function createGMBot({ token, createActor, removeActor, runner, world, publish, peers, random = Math.random }) {
   let actor, timer, active = false, mode = 'auto', closed = false, last = '쉬는 중', lastGreeting = 0, specialAt = 0;
   let failedAuth = 0, lockedUntil = 0;
+  let generation = 0;
   const greeted = new Map();
   const schedule = ms => { clearTimeout(timer); if (!closed) timer = setTimeout(tick, ms); };
   const choice = list => list[Math.floor(random() * list.length)];
@@ -32,9 +33,21 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       peer.x = result.cursor.x; peer.y = result.cursor.y;
       actor.writing.reset(peer); publish(result, actor);
     } else if (kind === 'creature') {
-      await turn([{ type: 'type', text: '･ﾟ✧' }, { type: 'move', dx: 3, dy: 0 },
-        { type: 'type', text: '･ﾟ✧' }, { type: 'move', dx: 3, dy: 1 },
-        { type: 'type', text: '･ﾟ✧' }, { type: 'move', dx: 3, dy: 0 }, { type: 'type', text: '(･ω･)' }]);
+      const run = generation;
+      for (let frame = 0; frame < 4 && run === generation && !closed; frame++) {
+        const peer = actor.peer, epoch = world.epoch;
+        world.persistAuthor(peer.id);
+        const body = world.applyWrite({ author: peer.id, id: randomUUID(), epoch, x: peer.x, y: peer.y,
+          text: frame % 2 ? '(o.o)' : '(o˙o)', lineStartX: peer.x });
+        publish(body, actor);
+        await wait(500);
+        if (world.epoch === epoch) {
+          const removed = world.conditionalDelete({ id: randomUUID(), epoch, candidates: body.cells });
+          if (removed.cells.length) publish(removed, actor);
+        }
+        if (run !== generation || closed) break;
+        await turn([{ type: 'type', text: '✧' }, { type: 'move', dx: 2, dy: frame === 1 ? 1 : 0 }]);
+      }
     }
   }
   async function execute(command) {
@@ -94,7 +107,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !['command','text','dx','dy'].includes(k))) return json(res, 400, { error: 'Bad command' });
       const { command } = body;
       if (command === 'auto' || command === 'manual') { mode = command; return json(res, 200, state()); }
-      if (command === 'cancel') { runner.cancel(actor); return json(res, 200, state()); }
+      if (command === 'cancel') { generation++; if (actor) runner.cancel(actor); return json(res, 200, state()); }
       if (!actor || actor.closed) return json(res, 503, { error: '달콩이 접속 중입니다.' });
       if (mode !== 'manual') return json(res, 409, { error: '먼저 직접 조종 모드로 전환하세요.' });
       try {
@@ -110,6 +123,6 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         return json(res, 200, state());
       } catch (error) { return json(res, error.status || 500, { error: error.message }); }
     },
-    async close() { closed = true; clearTimeout(timer); if (actor) { runner.cancel(actor); while (active) await wait(10); removeActor(actor); } },
+    async close() { closed = true; generation++; clearTimeout(timer); if (actor) { runner.cancel(actor); while (active) await wait(10); removeActor(actor); } },
   };
 }

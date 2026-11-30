@@ -17,6 +17,8 @@ async function fixture(t) {
     'public/app.js': "import { value } from '/shared/dep.js'; window.value = value;",
     'shared/dep.js': "export const value = 'version A';",
     'public/cost.js': "document.title = 'cost';",
+    'public/gm.js': "document.title = 'gm';",
+    'public/gm.css': 'body { color: green; }',
     'public/style.css': 'body { color: red; }',
     'public/fonts/sarasa.css': '@font-face { font-family: World; src: url(/fonts/example-1.0.0.woff2); }',
     'public/fonts/example-1.0.0.woff2': 'font-A',
