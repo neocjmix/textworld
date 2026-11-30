@@ -163,66 +163,80 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   }
   schedule(1500);
 
-  return {
-    state: status,
-    async handle(req, res, json) {
-      const actual = Buffer.from(req.headers.authorization || ''), expected = Buffer.from('Bearer ' + token);
-      if (!token || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
-        if (Date.now() < lockedUntil) return json(res, 429, { error: '잠시 후 다시 시도하세요.' });
-        if (++failedAuth >= 10) { failedAuth = 0; lockedUntil = Date.now() + 60_000; }
-        return json(res, 404, { error: 'Not found' });
-      }
+  function authenticate(header) {
+    const actual = Buffer.from(header || ''), expected = Buffer.from('Bearer ' + token);
+    if (token && actual.length === expected.length && timingSafeEqual(actual, expected)) {
       failedAuth = 0;
-      if (req.method === 'GET') return json(res, 200, req.url.includes('state=1') ? status() : { ...status(), config: current.config, versions: store.versions() });
+      return 0;
+    }
+    if (Date.now() < lockedUntil) return 429;
+    if (++failedAuth >= 10) { failedAuth = 0; lockedUntil = Date.now() + 60_000; }
+    return 404;
+  }
+  const inspect = () => ({ ...status(), config: current.config, versions: store.versions() });
+  async function executeCommand(body) {
+    try {
+      if (!body || typeof body !== 'object' || Array.isArray(body)
+        || Object.keys(body).some(key => !['command', 'text', 'dx', 'dy', 'config', 'revision', 'version', 'action'].includes(key))) throw problem('잘못된 명령입니다.');
+      const { command } = body;
+      if (command === 'validate') { validateGMConfig(body.config); return { valid: true }; }
+      if (command === 'apply' || command === 'rollback') {
+        if (!Number.isSafeInteger(body.revision)) throw problem('기준 버전이 필요합니다.');
+        if (applying) throw problem('다른 설정 적용이 진행 중입니다.', 409);
+        if (command === 'apply') validateGMConfig(body.config);
+        applying = true;
+        try {
+          while (active && !closed) await wait(25);
+          if (closed) throw problem('서버가 종료 중입니다.', 503);
+          const next = command === 'apply' ? store.save(body.config, body.revision) : store.rollback(body.version, body.revision);
+          install(next);
+          return inspect();
+        } finally { applying = false; }
+      }
+      if (applying && command !== 'cancel') throw problem('설정을 적용하고 있습니다.', 409);
+      if (command === 'auto' || command === 'manual') {
+        if (mode !== command && active) { generation++; runner.cancel(actor); }
+        mode = command;
+        return status();
+      }
+      if (command === 'cancel') { generation++; if (actor) runner.cancel(actor); return status(); }
+      if (!actor || actor.closed) throw problem('접속 중입니다.', 503);
+      if (mode !== 'manual') throw problem('먼저 직접 조종 모드로 전환하세요.', 409);
+      if (command === 'type' || command === 'move' || command === 'jump') {
+        if (active) throw problem('행동 중입니다.', 409);
+        let action;
+        if (command === 'type' && typeof body.text === 'string' && body.text.length > 0 && body.text.length <= 100) action = { type: 'type', text: body.text };
+        else if (command === 'move' && Number.isInteger(body.dx) && Number.isInteger(body.dy) && Math.abs(body.dx) <= 20 && Math.abs(body.dy) <= 20) action = { type: 'move', dx: body.dx, dy: body.dy };
+        else if (command === 'jump') action = { type: 'jump' };
+        else throw problem('입력 범위를 확인하세요.');
+        active = true; last = '직접 조종 중';
+        try { await turn([action]); } finally { active = false; }
+      } else if (command === 'preview') {
+        await execute(body.action, current.config, { preview: true });
+      } else {
+        const aliases = { wander: 'step', say: 'mutter', greet: 'encounter', art: 'drawing', echo: 'mark' };
+        await execute(aliases[command] || command, current.config, { preview: true });
+      }
+      return status();
+    } catch (error) {
+      if (error.code === 'SESSION_TURN_LIMIT') { retireActor(); schedule(0); }
+      throw error;
+    }
+  }
+
+  return {
+    state: status, inspect, authenticate, command: executeCommand,
+    async handle(req, res, json) {
+      const denied = authenticate(req.headers.authorization);
+      if (denied) return json(res, denied, { error: denied === 429 ? '잠시 후 다시 시도하세요.' : 'Not found' });
+      if (req.method === 'GET') return json(res, 200, req.url.includes('state=1') ? status() : inspect());
       if (req.method !== 'POST') return json(res, 405, { error: 'Method not allowed' });
       const origin = req.headers.origin;
       if (origin && origin !== `https://${req.headers.host}` && origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'Origin rejected' });
       try {
         const body = await readBody(req);
-        if (!body || typeof body !== 'object' || Array.isArray(body)
-          || Object.keys(body).some(key => !['command', 'text', 'dx', 'dy', 'config', 'revision', 'version', 'action'].includes(key))) throw problem('잘못된 명령입니다.');
-        const { command } = body;
-        if (command === 'validate') { validateGMConfig(body.config); return json(res, 200, { valid: true }); }
-        if (command === 'apply' || command === 'rollback') {
-          if (!Number.isSafeInteger(body.revision)) throw problem('기준 버전이 필요합니다.');
-          if (applying) throw problem('다른 설정 적용이 진행 중입니다.', 409);
-          if (command === 'apply') validateGMConfig(body.config);
-          applying = true;
-          try {
-            while (active && !closed) await wait(25);
-            if (closed) throw problem('서버가 종료 중입니다.', 503);
-            const next = command === 'apply' ? store.save(body.config, body.revision) : store.rollback(body.version, body.revision);
-            install(next);
-            return json(res, 200, { ...status(), config: current.config, versions: store.versions() });
-          } finally { applying = false; }
-        }
-        if (applying && command !== 'cancel') throw problem('설정을 적용하고 있습니다.', 409);
-        if (command === 'auto' || command === 'manual') {
-          if (mode !== command && active) { generation++; runner.cancel(actor); }
-          mode = command;
-          return json(res, 200, status());
-        }
-        if (command === 'cancel') { generation++; if (actor) runner.cancel(actor); return json(res, 200, status()); }
-        if (!actor || actor.closed) throw problem('접속 중입니다.', 503);
-        if (mode !== 'manual') throw problem('먼저 직접 조종 모드로 전환하세요.', 409);
-        if (command === 'type' || command === 'move' || command === 'jump') {
-          if (active) throw problem('행동 중입니다.', 409);
-          let action;
-          if (command === 'type' && typeof body.text === 'string' && body.text.length > 0 && body.text.length <= 100) action = { type: 'type', text: body.text };
-          else if (command === 'move' && Number.isInteger(body.dx) && Number.isInteger(body.dy) && Math.abs(body.dx) <= 20 && Math.abs(body.dy) <= 20) action = { type: 'move', dx: body.dx, dy: body.dy };
-          else if (command === 'jump') action = { type: 'jump' };
-          else throw problem('입력 범위를 확인하세요.');
-          active = true; last = '직접 조종 중';
-          try { await turn([action]); } finally { active = false; }
-        } else if (command === 'preview') {
-          await execute(body.action, current.config, { preview: true });
-        } else {
-          const aliases = { wander: 'step', say: 'mutter', greet: 'encounter', art: 'drawing', echo: 'mark' };
-          await execute(aliases[command] || command, current.config, { preview: true });
-        }
-        return json(res, 200, status());
+        return json(res, 200, await executeCommand(body));
       } catch (error) {
-        if (error.code === 'SESSION_TURN_LIMIT') { retireActor(); schedule(0); }
         return json(res, error.status || 500, { error: error.message });
       }
     },

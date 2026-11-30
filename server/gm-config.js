@@ -17,7 +17,7 @@ const actionStep = z.discriminatedUnion('type', [
   z.object({ type: z.literal('choose'), list: identifier }).strict(),
   z.object({ type: z.literal('special'), name: z.enum(['picture', 'creature']) }).strict(),
 ]);
-const schema = z.object({
+export const gmConfigSchema = z.object({
   version: z.literal(1),
   identity: z.object({ id: identifier, name: z.string().min(1).max(24).regex(/^[^\u0000-\u001f\u007f]+$/u) }).strict(),
   rhythm: z.object({ stepPauseMs: duration(250, 5000), idlePollMs: duration(250, 5000), nearbyCells: integer(1, 16), specialCooldownMs: integer(30000, 86400000) }).strict(),
@@ -71,7 +71,7 @@ const schema = z.object({
   for (const [index, frame] of config.animation.frames.entries()) if (graphemes(frame).length > 16 || frame.includes('\n')) issue(['animation', 'frames', index], '프레임은 한 행 16글자 이내여야 합니다.');
 });
 export function validateGMConfig(value) {
-  const result = schema.safeParse(value);
+  const result = gmConfigSchema.safeParse(value);
   if (!result.success) throw Object.assign(new Error(result.error.issues.map(issue => (issue.path.join('.') || '설정') + ' · ' + issue.message).join('\n')), { status: 400 });
   return result.data;
 }

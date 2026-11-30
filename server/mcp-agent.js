@@ -136,12 +136,19 @@ function participantServer(agentHTTP, req, res) {
 export function createMCPAgent({ agentHTTP, acceptRequest = () => {},
   allowedHosts = ['localhost', '127.0.0.1', '[::1]', process.env.RAILWAY_PUBLIC_DOMAIN || 'textworld-production-987c.up.railway.app'],
   allowedOrigins = allowedHosts } = {}) {
+  return createMCPRoute({ path: '/mcp', createServer: (req, res) => participantServer(agentHTTP, req, res),
+    allowedHosts, allowedOrigins, acceptRequest, participantControls: true });
+}
+
+export function createMCPRoute({ path, createServer, allowedHosts, allowedOrigins, authorize,
+  acceptRequest, participantControls = false }) {
   const validateHost = hostHeaderValidation(allowedHosts), validateOrigin = originValidation(allowedOrigins);
   const active = new Set(); let closed = false;
   async function handle(req, res, url = new URL(req.url, 'http://textworld.local')) {
-    if (url.pathname !== '/mcp') return false;
+    if (url.pathname !== path) return false;
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
     if (!validateHost(req, res) || !validateOrigin(req, res)) { req.resume(); return true; }
+    if (authorize && !authorize(req, res)) { req.resume(); return true; }
     if (req.method !== 'POST') { req.resume(); rpcError(res, 405, 'Use POST; this endpoint has no transport sessions or standalone streams.'); return true; }
     let body, entry;
     try {
@@ -150,7 +157,7 @@ export function createMCPAgent({ agentHTTP, acceptRequest = () => {},
       if (!body || typeof body !== 'object' || Array.isArray(body)) {
         throw Object.assign(new Error('Send one JSON-RPC message per request; batches are not supported.'), { status: 400 });
       }
-      const control = body.jsonrpc === '2.0' && body.method === 'tools/call'
+      const control = participantControls && body.jsonrpc === '2.0' && body.method === 'tools/call'
         && ['textworld_cancel', 'textworld_leave'].includes(body.params?.name);
       // A control request still authenticates its participant in the HTTP API.
       // It remains usable when a participant has exhausted request/write budgets.
@@ -158,7 +165,7 @@ export function createMCPAgent({ agentHTTP, acceptRequest = () => {},
       if (!methodNames.has(body.method)) {
         rpcError(res, 400, 'Method not found.', { id: body.id ?? null, code: -32601 }); return true;
       }
-      entry = createMcpHandler(() => participantServer(agentHTTP, req, res), {
+      entry = createMcpHandler(() => createServer(req, res), {
         // No tool emits progress/log notifications, so auto returns one JSON
         // result without allocating a stream or repeating SDK warnings.
         responseMode: 'auto', maxSubscriptions: 0, keepAliveMs: 0, maxRequestBodySize: AGENT_HTTP_LIMITS.bodyBytes,

@@ -47,6 +47,8 @@ npm start
 
 `npm start`는 먼저 `npm run build`로 브라우저 JS·CSS의 내용 해시와 HTML을 생성합니다. Railway도 빌드 후 서버를 시작합니다. `PORT`와 `TEXTWORLD_DB`로 포트·DB 경로를 설정할 수 있습니다. 기본 DB는 `data/world.sqlite`이며 git에서 제외합니다. 재시작하면 셀·출처·현재 크기가 복구됩니다. 한 DB에 서버 **한 프로세스만** 실행하세요. [CDN 캐시와 배포 자동 무효화](docs/CDN.md)
 
+상주 봇의 행동과 대사는 운영자가 [ChatGPT GM 플러그인](docs/GM_CHATGPT.md)에서 조정할 수 있습니다.
+
 ## 봇·에이전트 참여
 
 계정이나 사전 API 키 없이 `/api/agents/v2/sessions`에서 임시 세션을 만들 수 있습니다. [API 문서](docs/AGENT_API.md), [공개 안내](https://textworld-production-987c.up.railway.app/agents.html), [Node.js SDK](sdk/textworld-agent.mjs)를 제공합니다.

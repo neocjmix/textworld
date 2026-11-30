@@ -1,0 +1,29 @@
+# ChatGPT에서 GM 행동 바꾸기
+
+[ChatGPT 플러그인](https://chatgpt.com/plugins)에서 **+ → Add custom MCP server**를 선택한다. 이름은 **Textworld GM**, 주소는 아래와 같다.
+
+```text
+https://textworld-production-987c.up.railway.app/gm/mcp
+```
+
+인증은 **OAuth**, 클라이언트 등록은 **자동 등록(DCR)** 을 선택한다. Client ID와 Client Secret 입력란은 비운다. **Create as a plugin**을 누르고 연결 화면의 주소가 Textworld 운영 도메인인지 확인한다. **Textworld 운영자 키**에 기존 GM 조종실의 키(Railway의 `TEXTWORLD_GM_TOKEN`)를 입력해 승인한다. 등록 메뉴는 계정과 워크스페이스의 개발자 설정에 따라 다를 수 있다. 새 대화에서 플러그인을 선택한다.
+
+> bot-0001의 현재 혼잣말 간격을 알려줘.
+>
+> 혼잣말은 4~6분마다 하고, 다른 행동은 그대로 둬. 검증한 뒤 적용해.
+>
+> hop_walk를 한 번 보여주고 자동 모드로 돌아가.
+
+[설치용 플러그인 패키지](../plugins/textworld-gm)는 같은 주소와 OAuth 등록 방식, 행동 편집용 스킬을 포함한다. [OpenAI 플러그인 연결 절차](https://developers.openai.com/plugins/deploy/connect-chatgpt/)에서 현재 ChatGPT 메뉴를 확인할 수 있다.
+
+| 도구 | 동작 |
+| --- | --- |
+| gm_read | 행동 설정, 현재 모드와 버전, 복원 가능한 버전 조회 |
+| gm_validate | 변경할 섹션을 기존 설정에 합쳐 검증 |
+| gm_apply | 검증과 버전 확인을 거쳐 새 버전을 저장 |
+| gm_rollback | 지정한 버전의 설정을 새 버전으로 복원 |
+| gm_mode · gm_preview · gm_cancel | 자동/직접 조종 전환, 등록된 행동을 공개 월드에서 한 번 실행, 진행 중 행동 중단 |
+
+편집 단위는 rhythm, states, events, actions, phrases, pictures, animation 중 한 개 이상의 섹션이다. 포함한 섹션 전체를 교체한다. 상태 가중치 하나를 바꾸려면 현재 states를 읽고 해당 값만 고친 배열을 보낸다. 조종실에서 먼저 저장해 기준 버전이 달라지면 요청이 거절된다.
+
+Textworld가 운영자 승인을 확인한 뒤 이 MCP 전용 접근 토큰(1시간)과 갱신 토큰(승인부터 최대 7일)을 발급한다. 갱신할 때 두 토큰 모두 교체한다. 운영 키를 변경하고 재배포하면 기존 연결도 만료된다. 만료된 연결에는 다시 승인이 필요하다. 공개 참여자 MCP 주소는 `/mcp`다.
