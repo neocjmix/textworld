@@ -18,7 +18,17 @@ try {
  const firstCell = [...app.world.cells.values()].find(cell=>cell.text==='A');
  const oldColor = app.world.authorColorAt(firstCell.author, firstCell.version);
  const before=await first.locator('#field').boundingBox();
- await first.locator('#menu-open').tap();
+ const tools = await first.locator('.map-actions button').evaluateAll(buttons => buttons.map(button => {
+   const { x, y, width, height } = button.getBoundingClientRect();
+   return { id: button.id, x, y, width, height, hit: button.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
+ }));
+ assert.deepEqual(tools.map(tool => tool.id), ['profile-open', 'share', 'gps']);
+ assert.ok(tools.every(tool => tool.x === tools[0].x && tool.width === 44 && tool.height === 44 && tool.hit));
+ assert.ok(tools[1].y >= tools[0].y + 44 && tools[2].y >= tools[1].y + 44);
+ await first.locator('#share').tap();
+ await first.locator('#notice').waitFor();
+ const toast = await first.locator('#notice').boundingBox();
+ assert.ok(Math.abs(toast.x + toast.width / 2 - before.width / 2) < 1 && before.height - toast.y - toast.height <= 32);
  await first.locator('#profile-open').tap();
  await first.screenshot({path:'/workspace/scratch/textworld-profile-panel.png'});
  const originalViewport = first.viewportSize();
@@ -33,6 +43,8 @@ try {
  await first.locator('.profile-save').tap();
  await first.locator('#profile-panel').waitFor({state:'hidden'});
  await second.waitForFunction(({color})=>window.textworld.inspect().peers.some(p=>p.name==='구름 여행자'&&p.color===color), {color:PROFILE_COLORS[7].ink});
+ const avatarFill = await first.locator('#profile-open').evaluate(button => getComputedStyle(button).backgroundColor);
+ assert.equal(avatarFill, 'rgb(197, 225, 255)');
  assert.deepEqual(await first.locator('#field').boundingBox(),before,'profile panel does not resize the map');
  await first.locator('#field').tap({position:{x:250,y:300}});
  await first.keyboard.insertText('한');
@@ -42,9 +54,8 @@ try {
  assert.equal(app.world.authorColorAt(firstCell.author,firstCell.version),oldColor,'earlier writing keeps its color');
  await first.reload();
  await first.waitForFunction(({color})=>{const s=window.textworld?.inspect();return s?.connected&&s.peers.some(p=>p.name==='구름 여행자'&&p.color===color)}, {color:PROFILE_COLORS[7].ink});
- await first.locator('#menu-open').tap();
  await first.locator('#profile-open').tap();
  assert.equal(await first.locator('#profile-name').inputValue(),'구름 여행자');
  assert.equal(await first.locator('input[name="profile-color"][value="7"]').isChecked(),true);
- console.log('profile menu, name, palette, old and new ink colors, remote propagation, viewport and reload passed');
+ console.log('HUD positions, toast, avatar, name, palette, old and new ink colors, remote propagation, viewport and reload passed');
 } finally { await browser.close(); await app.close(); }

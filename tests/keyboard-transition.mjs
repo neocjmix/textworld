@@ -128,8 +128,7 @@ async function checkLateKeyboard(page) {
       assert.ok(track.maxStep <= 26, 'one frame must not teleport the addressed cell');
       assert.ok(track.reverse <= 2, 'the addressed cell must not rebound');
     }
-    // CSS transform continues on the compositor even between JS samples.
-    assert.ok(result.gps.intermediate >= 2 && result.gps.maxStep < 540, 'the GPS control must travel through intermediate positions');
+    assert.equal(result.gps.maxStep, 0, 'the upper right GPS button stays still as the keyboard opens');
   }
   assert.ok(cold.movementBeforeEvent > 2, 'read available geometry before the delayed resize event');
   assert.equal(warm.movementBeforeReading, 0, 'a previous keyboard must not move a still-visible cell on a new tap');

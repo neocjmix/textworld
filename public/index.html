@@ -33,18 +33,21 @@
         <div class="identity surface" aria-label="세계 연결 상태">
           <div class="world-status"><span id="connection-dot" aria-hidden="true"></span><span id="connection">연결 중</span><span class="status-divider" aria-hidden="true">·</span><span id="population">0명 접속</span></div>
         </div>
-        <nav class="map-actions" aria-label="지도 메뉴">
-          <button id="menu-open" class="icon-button surface" aria-label="메뉴 열기" aria-expanded="false" aria-controls="menu-panel" title="메뉴"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg></button>
-          <div id="menu-panel" class="menu-panel surface" hidden><button id="profile-open" type="button">내 프로필</button>
-          <button id="share" type="button" aria-label="이곳 링크 복사" title="이곳 링크 복사">이곳 링크 복사</button></div>
-
-        </nav>
+        <div class="map-actions" role="group" aria-label="지도 도구">
+          <button id="profile-open" class="hud-button avatar" type="button" aria-label="내 프로필" aria-haspopup="dialog" aria-expanded="false" aria-controls="profile-panel" title="내 프로필">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M4.7 20a7.4 7.4 0 0 1 14.6 0Z"/></svg>
+          </button>
+          <button id="share" class="hud-button" type="button" aria-label="이곳 링크 복사" title="이곳 링크 복사">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14V3m-4 4 4-4 4 4M7.5 10H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1.5"/></svg>
+          </button>
+          <button id="gps" class="hud-button" type="button" aria-label="내 GPS 위치로 이동" title="내 GPS 위치로 이동">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+          </button>
+        </div>
       </div>
 
-
-
       <section id="profile-panel" class="profile-panel surface" role="dialog" aria-modal="false" aria-labelledby="profile-title" hidden>
-        <div class="profile-heading"><h2 id="profile-title">내 프로필</h2><button id="profile-close" type="button" aria-label="프로필 닫기">×</button></div>
+        <div class="profile-heading"><h2 id="profile-title" tabindex="-1">내 프로필</h2><button id="profile-close" type="button" aria-label="프로필 닫기">×</button></div>
         <form id="profile-form">
           <label for="profile-name">표시 이름</label>
           <input id="profile-name" maxlength="24" autocomplete="nickname" required>
@@ -55,11 +58,12 @@
         </form>
       </section>
 
-      <button id="jump" class="jump-button surface" aria-label="점프" title="점프">↑</button>
-
-      <div class="navigation-controls" role="group" aria-label="지도 조작">
-        <button id="gps" class="icon-button surface" aria-label="내 GPS 위치로 이동" title="내 GPS 위치로 이동"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg></button>
-      </div>
+      <button id="jump" class="hud-button jump-button" type="button" aria-label="점프" title="점프">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="14" cy="5.4" r="1.8" fill="currentColor" stroke="none"/>
+          <path d="m5 9 4.2 1.5 3-2 3.3-.3 3.4-4M12.2 8.5l-2.6 5.2 5.4 1.1-1.6 4M10 13l-2.4 3.7L4 15.5M3 21h6"/>
+        </svg>
+      </button>
 
       <div id="intro" aria-hidden="true" hidden><span class="intro-mark">t<span>_</span></span><span>textworld</span></div>
       <div id="notice" role="status" aria-live="polite" hidden></div>

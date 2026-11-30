@@ -799,30 +799,37 @@ async function locate(initial = false) {
 function syncSelfAppearance() {
   const me = peers.get(selfId);
   if (!me) return;
-  $('cursor').style.setProperty('--cursor-fill', cursorFill(me.color));
+  const fill = cursorFill(me.color);
+  $('cursor').style.setProperty('--cursor-fill', fill);
+  $('profile-open').style.setProperty('--avatar-fill', fill);
+  $('profile-open').style.setProperty('--avatar-ink', me.color);
   input.style.setProperty('--author-color', me.color || ink);
 }
-const menu = $('menu-panel'), profilePanel = $('profile-panel');
-function closeMenu() { menu.hidden = true; $('menu-open').setAttribute('aria-expanded', 'false'); }
-function closeProfile() { if (profilePanel.contains(document.activeElement)) document.activeElement.blur(); profilePanel.hidden = true; }
-$('menu-open').onclick = () => {
-  const opening = menu.hidden;
-  closeProfile();
-  menu.hidden = !opening;
-  $('menu-open').setAttribute('aria-expanded', String(opening));
-};
-$('profile-open').onclick = () => {
-  closeMenu(); stopPan();
+const profilePanel = $('profile-panel'), profileButton = $('profile-open');
+function closeProfile(returnFocus = false) {
+  profilePanel.hidden = true;
+  profileButton.setAttribute('aria-expanded', 'false');
+  if (returnFocus) profileButton.focus({ preventScroll: true });
+}
+profileButton.onclick = () => {
+  stopPan();
   $('profile-name').value = peers.get(selfId)?.name || profilePreference?.name || '';
   const palette = profilePreference?.palette ?? PROFILE_COLORS.findIndex(color => color.ink === peers.get(selfId)?.color);
   for (const radio of document.querySelectorAll('input[name="profile-color"]')) radio.checked = Number(radio.value) === palette;
   $('profile-error').textContent = '';
   profilePanel.hidden = false;
+  profileButton.setAttribute('aria-expanded', 'true');
+  $('profile-title').focus({ preventScroll: true });
 };
-$('profile-close').onclick = closeProfile;
+$('profile-close').onclick = () => closeProfile(true);
+profilePanel.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.isComposing) closeProfile(true);
+});
+document.addEventListener('focusin', event => {
+  if (!profilePanel.hidden && !profilePanel.contains(event.target)) closeProfile();
+});
 document.addEventListener('pointerdown', event => {
-  if (!menu.hidden && !$('menu-open').contains(event.target) && !menu.contains(event.target)) closeMenu();
-  if (!profilePanel.hidden && !profilePanel.contains(event.target) && !$('profile-open').contains(event.target)) closeProfile();
+  if (!profilePanel.hidden && !profilePanel.contains(event.target) && !profileButton.contains(event.target)) closeProfile();
 });
 for (const [index, color] of PROFILE_COLORS.entries()) {
   const label = document.createElement('label');
@@ -852,7 +859,7 @@ $('profile-form').onsubmit = event => {
 };
 $('gps').onclick = event => { locate(); restorePointerTyping(event); };
 $('share').onclick = async event => {
-  closeMenu(); stopPan();
+  stopPan();
   if (!world) return;
   const url = new URL(location.href); url.hash = new URLSearchParams(cursor).toString();
   try { await navigator.clipboard.writeText(url.href); notice('이 위치의 링크를 복사했습니다.'); }
@@ -1017,7 +1024,7 @@ function connect() {
         try { localStorage.setItem('textworld-profile', JSON.stringify(profilePreference)); } catch { /* Continue for this session. */ }
         profilePending = null;
         $('profile-form').querySelector('[type="submit"]').disabled = false;
-        closeProfile();
+        closeProfile(profilePanel.contains(document.activeElement));
       }
     } else if (message.type === 'jump') {
       if (message.id !== selfId) peerCursors.jump(message.id);
