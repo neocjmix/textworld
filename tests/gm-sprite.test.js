@@ -75,7 +75,7 @@ test('previous configuration and rollback preserve authored timing and support i
   delete legacy.actions.creature.sequence[0].design;
   legacy.version = 1;
   legacy.rhythm.specialCooldownMs = 30000;
-  legacy.animation = { frames: ['<.>', '< >'], trail: '.', advance: 3, frameMs: 2000 };
+  legacy.animation = { frames: ['<.>', '< >', '\u0085'], trail: '.', advance: 3, frameMs: 2000 };
   createGMConfigStore(w.db);
   w.db.prepare('INSERT INTO gm_config_versions(created_at,body) VALUES (?,?)').run(0, JSON.stringify(legacy));
   const store = createGMConfigStore(w.db);
@@ -89,6 +89,7 @@ test('previous configuration and rollback preserve authored timing and support i
   assert.equal(design.frameMs, 2000);
   assert.ok(design.lifeMs > design.frames.length * design.frameMs);
   assert.deepEqual(design.frames[1].rows, ['< >']);
+  assert.deepEqual(design.frames[2].rows, ['\u0085']);
   const edited = structuredClone(old.config);
   delete edited.creatures.legacy;
   assert.throws(() => validateGMConfig(edited), /도안/);

@@ -101,7 +101,8 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   async function creature(id, design, signal, limit = Infinity) {
     const start = performance.now(),
       life = Math.min(limit, design.lifeMs);
-    let moves = 0,
+    let pathIndex = 0,
+      moves = 0,
       visible = false,
       nextMove = design.moveMs,
       heading = 'east',
@@ -114,16 +115,17 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         if (t >= life) break;
         let trail;
         if (t >= nextMove) {
-          const [dx, dy] = design.path[moves % design.path.length];
+          const [dx, dy] = design.path[pathIndex % design.path.length];
+          pathIndex++;
           const previous = { x: actor.peer.x, y: actor.peer.y },
             epoch = world.epoch;
           if (dx || dy) {
             if (!(await turn([{ type: 'move', dx, dy }])) || signal.aborted) break;
             heading = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north';
-            if (design.trail && (moves + 1) % design.trail.every === 0 && epoch === world.epoch)
+            moves++;
+            if (design.trail && moves % design.trail.every === 0 && epoch === world.epoch)
               trail = { ...previous, text: design.trail.text };
           }
-          moves++;
           nextMove = t + design.moveMs;
         }
         try {

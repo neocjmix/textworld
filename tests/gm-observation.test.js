@@ -48,4 +48,19 @@ test('live observation plays every action deterministically, repeats only the se
   assert.ok(body.creature.endsAt > Date.now() + 25000);
   await request({ command: 'cancel' });
   await until((s) => !s.busy);
+  const config = structuredClone(initial.config);
+  config.creatures.pausing = {
+    ...config.creatures.glider, frames: [{ rows: ['/∗\\', ' o ', ' v '], anchor: [1, 1] }],
+    moveMs: 350, lifeMs: 1950, path: [[0, 0], [1, 0], [0, 0], [1, 0]], trail: { text: '~', every: 2 }
+  };
+  await request({ command: 'apply', revision: initial.revision, config });
+  const saved = await request({ command: 'move', dx: 0, dy: 12 });
+  const start = saved.cursor;
+  const cell = (x, y) => app.world.getCell(start.x + x, start.y + y)?.text;
+  await request({ command: 'preview', design: 'pausing' });
+  await until(() => cell(0, -1) === '∗' && cell(0, 1) === 'v');
+  await until((s) => !s.busy);
+  assert.notEqual(cell(0, 0), '~', 'stationary path steps do not count toward trail frequency');
+  assert.equal(cell(1, 0), '~', 'only the second real move leaves a trail');
+  assert.equal(cell(2, -1), '', 'the three-row body is retired at the end of life');
 });

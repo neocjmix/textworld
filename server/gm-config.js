@@ -11,8 +11,8 @@ const row = z
   .string()
   .max(512)
   .refine(
-    (line) => !/[\p{Cc}]/u.test(line) && graphemes(line).reduce((n, c) => n + graphemeWidth(c), 0) <= 64,
-    '한 행은 제어 문자 없이 64칸 이내입니다.'
+    (line) => !/[\u0000-\u001f\u007f]/u.test(line) && graphemes(line).reduce((n, c) => n + graphemeWidth(c), 0) <= 64,
+    '한 행은 탭·줄바꿈·ASCII 제어 문자 없이 64칸 이내입니다.'
   );
 const frame = z
   .object({ rows: z.array(row).min(1).max(17), anchor: z.tuple([integer(0, 23), integer(0, 7)]) })
