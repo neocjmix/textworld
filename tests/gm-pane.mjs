@@ -33,6 +33,7 @@ try {
   await page.locator('#reload').click();
   const imported = structuredClone(defaultGMConfig);
   imported.phrases.mutter.push('てすと');
+  imported.creatures.glider.trail = {characters:['·','˚','⁺','界'],selection:'pingpong',every:[1,3]};
   await page.locator('#import').setInputFiles({ name: 'gm.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)) });
   await page.locator('#validate').click();
   await page.getByText('문법과 설정이 유효합니다.').waitFor();

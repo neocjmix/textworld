@@ -96,4 +96,11 @@ test('previous configuration and rollback preserve authored timing and support i
   edited.actions.creature.sequence[0].design = 'walker';
   const fresh = store.save(edited, old.revision);
   assert.deepEqual(store.rollback(2, fresh.revision).config, old.config);
+  const withOldControl = structuredClone(legacy);
+  withOldControl.animation.trail = '\u0085';
+  assert.throws(() => validateGMConfig(withOldControl));
+  const body = JSON.stringify(withOldControl);
+  w.db.prepare('INSERT INTO gm_config_versions(created_at,body) VALUES (?,?)').run(0, body);
+  assert.equal(createGMConfigStore(w.db).current().config.creatures.legacy.trail, null);
+  assert.ok(w.db.prepare('SELECT revision FROM gm_config_versions WHERE body=?').get(body));
 });

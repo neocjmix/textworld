@@ -19,6 +19,21 @@ const frame = z
   .strict();
 const frames = z.array(frame).min(1).max(12);
 const stepVector = z.tuple([integer(-8, 8), integer(-8, 8)]);
+const trailGlyph = z.string().refine(value =>
+  value.isWellFormed() && Buffer.byteLength(value) <= 2048 &&
+  !/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(value) && graphemes(value).length === 1,
+  '흔적 하나에는 제어 문자나 줄바꿈 없이 월드 글자 한 묶음만 넣으세요.'
+).describe('One Unicode grapheme occupying one or two world cells; up to 2048 UTF-8 bytes. No controls or line breaks.');
+const every = z.union([integer(1, 100), duration(1, 100)])
+  .describe('Actual moves per mark: integer 1–100 or inclusive [min,max]. Draw again after each placed mark.');
+const trail = z.union([
+  z.object({ text: trailGlyph, every }).strict(),
+  z.object({
+    characters: z.array(trailGlyph).min(1).max(32),
+    selection: z.enum(['random', 'sequence', 'pingpong']),
+    every
+  }).strict()
+]).nullable();
 const creature = z
   .object({
     label: text,
@@ -38,13 +53,7 @@ const creature = z
     path: z.array(stepVector).min(1).max(24),
     lifeMs: integer(500, 90000),
     spaces: z.enum(['transparent', 'ink']),
-    trail: z
-      .object({
-        text: row.refine((v) => graphemes(v).length === 1 && graphemeWidth(v) === 1),
-        every: integer(1, 100)
-      })
-      .strict()
-      .nullable(),
+    trail,
     ending: z.enum(['erase', 'weather'])
   })
   .strict()
@@ -155,6 +164,18 @@ export function validateGMConfig(input) {
 }
 export const defaultGMConfig = validateGMConfig(bundled);
 
+// Some pre-palette revisions admitted C1 controls or an unpaired surrogate as a
+// one-column mark. Read those revisions without emitting the invalid mark or
+// modifying the author's stored JSON. New edits always use the strict schema.
+function readStoredConfig(body) {
+  const value = upgrade(JSON.parse(body));
+  for (const design of Object.values(value.creatures)) {
+    if (design.trail?.text !== undefined && !trailGlyph.safeParse(design.trail.text).success)
+      design.trail = null;
+  }
+  return validateGMConfig(value);
+}
+
 export function createGMConfigStore(db) {
   db.exec('CREATE TABLE IF NOT EXISTS gm_config_versions (revision INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL, body TEXT NOT NULL)');
   const latest = () => db.prepare('SELECT revision, created_at, body FROM gm_config_versions ORDER BY revision DESC LIMIT 1').get();
@@ -168,9 +189,9 @@ export function createGMConfigStore(db) {
   else if (JSON.parse(row.body).version === 1) {
     // A single atomic insert pins the converted configuration across future releases.
     // Keep the original revision so an operator can still select it for rollback.
-    add(validateGMConfig(JSON.parse(row.body)));
+    add(readStoredConfig(row.body));
   }
-  const parse = row => ({ revision: Number(row.revision), config: validateGMConfig(JSON.parse(row.body)) });
+  const parse = row => ({ revision: Number(row.revision), config: readStoredConfig(row.body) });
   return {
     current: () => parse(latest()),
     versions: () => db.prepare('SELECT revision, created_at FROM gm_config_versions ORDER BY revision DESC LIMIT 50').all(),

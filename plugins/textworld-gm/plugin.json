@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "textworld-gm",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Literally 운영자가 상주 봇의 행동과 대사를 조정하는 도구",
   "extensions": {"com.openai": {"interface": {"displayName": "Literally GM"}}}
 }

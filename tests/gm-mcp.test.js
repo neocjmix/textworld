@@ -70,23 +70,56 @@ test('only an operator grant can edit the resident GM through the private ChatGP
   try {
     const list=await client.listTools();assert.equal(list.tools.length,8);
     assert.ok(list.tools.every(tool=>tool.name.startsWith('gm_')));
+    for (const name of ['gm_validate','gm_apply']) {
+      const advertised=JSON.stringify(list.tools.find(t=>t.name===name).inputSchema);
+      for (const field of ['characters','selection','pingpong']) assert.ok(advertised.includes('"'+field+'"'));
+    }
     assert.ok((await testClient.listTools()).tools.every(tool=>!tool.name.startsWith('gm_')));
     const tool=(name,args={})=>client.callTool({name,arguments:args});
     const current=(await tool('gm_read')).structuredContent;
-    const revision=current.revision, changes={rhythm:{...current.config.rhythm,nearbyCells:2}};
+    const revision=current.revision, creatures=structuredClone(current.config.creatures);
+    const trail={characters:['·','界','⁺'],selection:'sequence',every:[1,1]};
+    creatures.glider={...creatures.glider,frames:[{rows:['#'],anchor:[0,0]}],frameMs:200,
+      path:[[2,0],[0,0],[0,2],[0,2]],moveMs:300,lifeMs:1700,trail};
+    const changes={rhythm:{...current.config.rhythm,nearbyCells:2},creatures};
     assert.equal((await tool('gm_validate',{revision,changes})).structuredContent.valid,true);
     assert.equal((await tool('gm_read')).structuredContent.revision,revision);
     const saved=(await tool('gm_apply',{revision,changes})).structuredContent;
     assert.equal((await tool('gm_read')).structuredContent.config.rhythm.nearbyCells,2);
     assert.ok(saved.revision>revision);
     assert.equal((await tool('gm_apply',{revision,changes})).isError,true);
-    assert.ok((await tool('gm_rollback',{revision:saved.revision,version:revision})).structuredContent.revision>saved.revision);
+    assert.deepEqual((await tool('gm_read')).structuredContent.config.creatures.glider.trail,trail);
     assert.equal((await tool('gm_mode',{mode:'manual'})).structuredContent.mode,'manual');
     for(let i=0;i<60;++i) {
       const state=(await tool('gm_read')).structuredContent;
       if(state.online&&!state.busy)break;
       await new Promise(r=>setTimeout(r,50));
     }
+    const preview=(await tool('gm_preview',{design:'glider'})).structuredContent;
+    assert.ok(preview.busy);
+    const p=preview.cursor;
+    const state=()=>tool('gm_read').then(result=>result.structuredContent);
+    const waitIdle=async()=>{
+      for(let i=0;i<80;i++){if(!(await state()).busy)return;await new Promise(r=>setTimeout(r,100));}
+      assert.fail('GM did not finish');
+    };
+    await waitIdle();
+    assert.equal(app.world.getCell(p.x,p.y).text,'·');
+    assert.equal(app.world.getCell(p.x+2,p.y).text,'界');
+    assert.equal(app.world.getCell(p.x+3,p.y).width,0);
+    assert.ok(![...app.world.cells.values()].some(c=>c.text==='#'));
+    const observing=(await tool('gm_observe',{action:'creature',count:1})).structuredContent;
+    assert.equal(observing.observation.state,'running');
+    const origin=observing.cursor;
+    for(let i=0;i<20 && app.world.getCell(origin.x,origin.y)?.text!=='·';i++)
+      await new Promise(r=>setTimeout(r,50));
+    assert.equal(app.world.getCell(origin.x,origin.y)?.text,'·','the observation actually emitted its first trail');
+    assert.equal((await tool('gm_cancel')).structuredContent.observation.state,'cancelled');
+    await waitIdle();
+    assert.equal(app.world.getCell(origin.x,origin.y).text,'·');
+    assert.equal(app.world.getCell(p.x,p.y).text,'·');
+    assert.ok((await tool('gm_rollback',{revision:saved.revision,version:revision})).structuredContent.revision>saved.revision);
+    assert.deepEqual((await state()).config.creatures.glider.trail,current.config.creatures.glider.trail);
     assert.equal((await tool('gm_preview',{action:'hop_walk'})).isError,undefined);
     assert.equal((await tool('gm_cancel')).isError,undefined);
     const observed=await tool('gm_observe',{action:'step',count:2,gapMs:300});

@@ -33,4 +33,6 @@ Literally가 운영자 승인을 확인한 뒤 이 MCP 전용 접근 토큰(1시
 
 기존 ChatGPT 연결에 예전 도구 7개만 보이면 연결 설정에서 도구 목록을 새로고침한 뒤 새 대화에서 확인한다. 현재 서버의 도구 목록은 `gm_observe`를 포함해 8개다.
 
+트레일 확장은 도구 수를 바꾸지 않는다. `gm_read`로 읽은 creatures 섹션의 대상 도안에 예를 들어 `"trail":{"characters":["·","˚","⋆"],"selection":"pingpong","every":[1,3]}`을 넣고 `gm_validate`로 검사한다. 적용 요청을 받은 경우만 `gm_apply`로 저장한다. 서버 배포 후에도 ChatGPT가 characters 또는 범위형 every를 거절하면 플러그인 설정에서 도구를 새로고침하고 새 대화에서 다시 연다. 서버의 `tools/list`에서 gm_validate와 gm_apply의 입력 스키마를 확인할 수 있다.
+
 `gm_observe({})`는 현재 공개 월드에서 모든 등록 행동을 순서대로 시연한다. `gm_observe({action:"small_jump",count:5,gapMs:800})`는 선택 행동만 반복한다. 시작 응답은 접수 상태이며 이후의 진행과 오류는 gm_read의 observation에 표시한다. gm_cancel로 중단할 수 있다. 직접 조종에서 `gm_preview({design:"glider"})`를 호출하면 선택 도안을 원래 수명으로 볼 수 있다. gm_validate와 gm_apply의 creatures 섹션으로 도안을 관리한다. [시간·예산·편집 규칙](GM_BOT.md)

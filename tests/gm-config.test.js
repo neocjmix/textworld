@@ -5,6 +5,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { World } from '../server/world.js';
 import { createGMConfigStore, defaultGMConfig, validateGMConfig } from '../server/gm-config.js';
+import { createGMBot } from '../server/gm-bot.js';
+
+test('restarting the resident preserves the operator mode independently of design revisions', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'gm-mode-'));
+  t.after(() => rmSync(directory, {recursive:true,force:true}));
+  const path = join(directory, 'world.sqlite');
+  for (const [expected, next] of [[null,'manual'],['manual','auto'],['auto',null]]) {
+    const world = new World({storagePath:path});
+    const gm = createGMBot({world});
+    try {
+      if (expected) assert.equal(gm.state().mode, expected);
+      if (next) await gm.command({command:next});
+      assert.equal(gm.inspect().revision, 1);
+    } finally { await gm.close(); world.close(); }
+  }
+});
 
 test('configuration validates references, bounded actions, and preserves versions across restart', () => {
   const directory = mkdtempSync(join(tmpdir(), 'textworld-gm-'));

@@ -2,7 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { readBody } from './agent-http.js';
 import { createGMConfigStore, validateGMConfig } from './gm-config.js';
 import { abortableDelay } from './agent-turns.js';
-import { createSprite, frameAt, chargeEffect } from './gm-sprite.js';
+import { createSprite, createTrail, frameAt, chargeEffect } from './gm-sprite.js';
 import { occupiedCell, graphemes, writePlan } from '../shared/world.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -10,7 +10,11 @@ const problem = (message, status = 400) => Object.assign(new Error(message), { s
 
 export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random }) {
   const store = createGMConfigStore(world.db);
-  let current = store.current(), actor, resumePosition, timer, active = false, mode = 'auto', closed = false;
+  // Older releases kept the operator's mode in memory. Seed it once on upgrade.
+  world.db.prepare("INSERT OR IGNORE INTO meta(key,value) VALUES ('gm_mode',?)")
+    .run(process.env.TEXTWORLD_GM_INITIAL_MODE === 'manual' ? 'manual' : 'auto');
+  let mode = world.db.prepare("SELECT value FROM meta WHERE key='gm_mode'").get().value;
+  let current = store.current(), actor, resumePosition, timer, active = false, closed = false;
   let last = '머무르는 중', failedAuth = 0, lockedUntil = 0, generation = 0, applying = false;
   let sprite, organism, controller, observation = null, observing = false;
   let state = null, stateUntil = 0, direction = 0, eventDue = new Map(), cooldowns = new Map();
@@ -101,8 +105,8 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   async function creature(id, design, signal, limit = Infinity) {
     const start = performance.now(),
       life = Math.min(limit, design.lifeMs);
+    const trail = createTrail(design.trail, random);
     let pathIndex = 0,
-      moves = 0,
       visible = false,
       nextMove = design.moveMs,
       heading = 'east',
@@ -113,7 +117,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       while (!signal.aborted) {
         const t = performance.now() - start;
         if (t >= life) break;
-        let trail;
+        let mark;
         if (t >= nextMove) {
           const [dx, dy] = design.path[pathIndex % design.path.length];
           pathIndex++;
@@ -122,14 +126,15 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
           if (dx || dy) {
             if (!(await turn([{ type: 'move', dx, dy }])) || signal.aborted) break;
             heading = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north';
-            moves++;
-            if (design.trail && moves % design.trail.every === 0 && epoch === world.epoch)
-              trail = { ...previous, text: design.trail.text };
+            const text = trail?.onMove();
+            if (text != null && epoch === world.epoch) mark = { ...previous, text };
           }
           nextMove = t + design.moveMs;
         }
         try {
-          organism.visibleCells = sprite.paint(frameAt(design, t, heading), actor.peer, design.spaces, trail);
+          const result = sprite.paint(frameAt(design, t, heading), actor.peer, design.spaces, mark);
+          if (result.trailPlaced) trail.placed();
+          organism.visibleCells = result.visibleCells;
           visible ||= organism.visibleCells > 0;
         } catch (error) {
           if (error.status !== 429) throw error;
@@ -352,6 +357,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         return startObservation(body);
       }
       if (command === 'auto' || command === 'manual') {
+        if (mode !== command) world.db.prepare("UPDATE meta SET value=? WHERE key='gm_mode'").run(command);
         if(observing) observation.state='cancelled';
         if ((mode !== command || observing) && active) interrupt();
         mode = command;

@@ -1,6 +1,35 @@
 import { randomUUID } from 'node:crypto';
 import { cellKey, occupiedCell, wrap, writePlan } from '../shared/world.js';
 
+// One instance per creature invocation. Blocked marks remain due on the next move.
+export function createTrail(config, random) {
+  if (!config) return null;
+  const characters = config.characters ?? [config.text];
+  const [min, max] = Array.isArray(config.every) ? config.every : [config.every, config.every];
+  const interval = () => min === max ? min : min + Math.floor(random() * (max - min + 1));
+  let remaining = interval(), index = 0, direction = 1, pending = null;
+  return {
+    onMove() {
+      if (remaining > 0) remaining--;
+      if (remaining > 0) return null;
+      if (pending === null) {
+        const pick = config.selection === 'random' && characters.length > 1 ? Math.floor(random() * characters.length) : index;
+        pending = characters[pick];
+      }
+      return pending;
+    },
+    placed() {
+      if (characters.length > 1 && config.selection !== 'random') {
+        if (config.selection === 'pingpong' && (index === 0 || index === characters.length - 1))
+          direction = index === 0 ? 1 : -1;
+        index = (index + direction + characters.length) % characters.length;
+      }
+      pending = null;
+      remaining = interval();
+    }
+  };
+}
+
 // A footprint contains only cells this instance still owns, identified by world version.
 export function createSprite(world, actor, publish) {
   let owned = new Map(),
@@ -51,11 +80,19 @@ export function createSprite(world, actor, publish) {
     for (const [k, c] of owned) {
       if (!desired.has(k) && ours(c)) changes.set(k, { x: c.x, y: c.y, text: '' });
     }
-    if (trail && !desired.has(key(trail)) && (!occupiedCell(get(trail)) || ours(trail)))
-      changes.set(key(trail), trail);
+    // Check the entire glyph (including a wrapped continuation) before touching either cell.
+    // The body has priority and only its own footprint is retained for later cleanup.
+    let trailPlaced = false;
+    if (trail) {
+      const glyph = writePlan(trail.text, trail.x, trail.y, world).cells;
+      if (glyph.every(p => !desired.has(key(p)) && (!occupiedCell(get(p)) || ours(p)))) {
+        for (const p of glyph) changes.set(key(p), p);
+        trailPlaced = true;
+      }
+    }
     if (!changes.size) {
       owned = retained;
-      return owned.size;
+      return { visibleCells: owned.size, trailPlaced };
     }
     const edits = [...changes.values()];
     // Prepay retirement when ink is created. Removing owned ink spends that reservation;
@@ -77,7 +114,7 @@ export function createSprite(world, actor, publish) {
     for (const c of result.cells) if (desired.has(key(c))) retained.set(key(c), c);
     owned = retained;
     publish(result, actor);
-    return owned.size;
+    return { visibleCells: owned.size, trailPlaced };
   }
   return { paint, remap };
 }

@@ -39,6 +39,11 @@
       <p id="revision"></p>
       <p class="hint">시간은 밀리초, 이동은 현재 위치에서의 칸 수입니다. 편집 내용은 적용하기 전까지 초안입니다.</p>
       <div id="editor"></div>
+      <details><summary>생명체 이동 흔적 설정</summary>
+        <p>도안의 <code>trail</code>에는 아래처럼 입력합니다. <code>every</code>는 실제 이동 횟수이며 정수 또는 최솟값·최댓값 쌍입니다.</p>
+        <pre>{"characters":["·","˚","°","⋆"],"selection":"random","every":[1,3]}</pre>
+        <p><code>random</code>은 무작위, <code>sequence</code>는 순서대로, <code>pingpong</code>은 왕복입니다. 각 항목에는 한 글자 묶음을 넣으세요. 기존 <code>{"text":"·","every":3}</code>과 흔적을 끄는 <code>null</code>도 사용할 수 있습니다.</p>
+      </details>
       <div class="row toolbar"><button id="validate" class="secondary">검증</button><button id="format" class="secondary">정렬</button><button id="apply">설정 적용</button><button id="reload" class="secondary">적용된 설정 다시 열기</button></div>
       <div class="row toolbar"><button id="export" class="secondary">내보내기</button><label class="file-button">가져오기<input id="import" type="file" accept=".json,application/json"></label></div>
       <label for="versions">이전 정상 버전</label>
