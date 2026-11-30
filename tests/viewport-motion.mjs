@@ -40,14 +40,15 @@ async function trace(page) {
 async function finishTrace(page) {
   return page.evaluate(() => { window.viewportTracing = false; return window.viewportFrames; });
 }
-async function viewport(page, changes) {
-  await page.evaluate(changes => {
+async function viewport(page, changes, resizesContent = true) {
+  await page.evaluate(({ changes, resizesContent }) => {
+    if (resizesContent && 'height' in changes) document.querySelector('#app').style.height = changes.height + 'px';
     if ('offsetTop' in changes) changes.pageTop = scrollY + changes.offsetTop;
     if ('offsetLeft' in changes) changes.pageLeft = scrollX + changes.offsetLeft;
     for (const [name, value] of Object.entries(changes)) Object.defineProperty(visualViewport, name, { configurable: true, value });
     visualViewport.dispatchEvent(new Event('resize'));
     visualViewport.dispatchEvent(new Event('scroll'));
-  }, changes);
+  }, { changes, resizesContent });
 }
 function close(actual, expected, tolerance = .25, message = 'pixel geometry') {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${message}: ${actual} vs ${expected}`);
@@ -226,8 +227,8 @@ try {
     await viewport(page, { height: 398 }); await settled(page);
     close((await snapshot(page)).cursorY, 342);
     // A rectangle starting at 398 does not corroborate a reported bottom of 178.
-    await trace(page); await viewport(page, { height: 178 }); await delay(page, 150);
-    await viewport(page, { height: 398 }); await settled(page);
+    await trace(page); await viewport(page, { height: 178 }, false); await delay(page, 150);
+    await viewport(page, { height: 398 }, false); await settled(page);
     const frames = await finishTrace(page);
     assert.ok(frames.length > 2 && frames.every(frame => frame.fieldHeight === 398));
     for (const frame of frames) close(frame.cursorY, 342);

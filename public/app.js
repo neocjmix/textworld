@@ -46,6 +46,7 @@ let viewportOrigin = { x: 0, y: 0 };
 const viewportPan = { x: 0, y: 0 };
 const keyboardViewport = createKeyboardViewport();
 let keyboardVisible = false, keyboardInputReady = false, viewportDpr = 0, viewportFrame = null, sampleUntil = 0;
+let keyboardPlacement = 'reading';
 let viewportAnchorY = 0, controlsHeight = 0, viewportMotion = false;
 function cursorVerticalFraction() { return viewportAnchorY / size.height; }
 const cursorInput = new CursorInput(cursor);
@@ -491,7 +492,7 @@ function fitVisualViewport() {
   positionViewport();
   const now = performance.now(), v = window.visualViewport, dpr = window.devicePixelRatio || 1;
   const visualWidth = v?.width || innerWidth, visualHeight = v?.height || innerHeight;
-  const layoutWidth = document.documentElement.clientWidth, pageScale = Math.abs((v?.scale || 1) - 1) < .02;
+  const layoutWidth = app.clientWidth, layoutHeight = app.clientHeight, pageScale = Math.abs((v?.scale || 1) - 1) < .02;
   // Fractional viewport noise at native scale must not clear a retina canvas.
   const width = pageScale && Math.abs(visualWidth - layoutWidth) <= 1 ? layoutWidth : visualWidth;
   const rect = navigator.virtualKeyboard?.boundingRect;
@@ -500,10 +501,15 @@ function fitVisualViewport() {
   const docked = rect?.height > 0 && rect.width >= width - 1
     && rect.top <= visualBottom + 1 && rect.bottom >= visualBottom - 1;
   const availableHeight = docked ? Math.max(1, Math.min(visualHeight, rect.top - top)) : visualHeight;
-  const geometry = keyboardViewport.sample({ width: layoutWidth, height: availableHeight, layoutHeight: document.documentElement.clientHeight,
+  const geometry = keyboardViewport.sample({ width: layoutWidth, height: availableHeight, layoutHeight,
     pageScale, focused: document.activeElement === input,
     docked, margin: Math.max(56, dimensions().height * 1.5), reduced: reducedMotion() }, now);
   const { height } = geometry;
+  keyboardPlacement = geometry.placement;
+  // Let CSS fill its own layout viewport. Only give the inner map an
+  // explicit clip when the independently observed available area differs.
+  const clipHeight = Math.abs(height - layoutHeight) < .01 ? '' : `${height}px`;
+  if (app.style.getPropertyValue('--app-height') !== clipHeight) app.style.setProperty('--app-height', clipHeight);
   const resized = size.width !== width || size.height !== height;
   if (size.width !== width && !$('intro').hidden) $('intro').style.height = `${geometry.resting}px`;
   if (resized && (document.activeElement === input || keyboardVisible)) sampleUntil = now + keyboardViewport.watchMs;
@@ -525,7 +531,6 @@ function fitVisualViewport() {
   size = { width, height }; viewportDpr = dpr;
   if (resized) {
     app.style.setProperty('--app-width', `${width}px`);
-    app.style.setProperty('--app-height', `${height}px`);
     motion.cancel();
   }
   const pixelWidth = Math.round(width * dpr);
@@ -559,6 +564,7 @@ window.addEventListener('resize', queueViewport);
 window.addEventListener('scroll', queueViewport);
 window.visualViewport?.addEventListener('resize', queueViewport);
 window.visualViewport?.addEventListener('scroll', queueViewport);
+new ResizeObserver(queueViewport).observe(app);
 fitVisualViewport();
 
 function focusInput(touch = false) {
@@ -566,7 +572,6 @@ function focusInput(touch = false) {
   if (touch && !keyboardVisible) {
     // Set before focus: Safari chooses a scroll destination during focus().
     input.dataset.touchFocus = '';
-    keyboardViewport.touch(performance.now());
   }
   input.focus({ preventScroll: true });
   if (touch) queueViewport();
@@ -988,9 +993,10 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
 if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {
   import('./keyboard-trace.js').then(({ enableKeyboardTrace }) => {
-    enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), getAnchor: () => viewportAnchorY, notice });
+    enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), layout: app,
+      getAnchor: () => viewportAnchorY, getPlacement: () => keyboardPlacement, notice });
   }).catch(() => notice('키보드 기록 도구를 열 수 없습니다.'));
 }

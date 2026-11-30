@@ -12,35 +12,73 @@ const app = origin ? null : createTextworld({ storagePath: ':memory:', now: () =
 const url = origin || 'http://127.0.0.1:' + (await app.listen(0, '127.0.0.1')).port;
 const failures = [];
 
+// Change the browser window itself. There are no overridden viewport getters
+// or explicit map heights on this page. Playwright cannot raise an iOS IME.
+async function checkLayoutResize(page, engine) {
+  await page.setViewportSize({ width: 402, height: 714 });
+  await page.goto(url + '/#x=16&y=8');
+  await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
+  await page.touchscreen.tap(165, 180);
+  const first = await page.evaluate(() => window.textworld.inspect().cursor);
+  const rows = [];
+  for (const height of [651, 507, 267, 113, 74, 714]) {
+    await page.setViewportSize({ width: 402, height });
+    await page.waitForFunction(height => {
+      const s = window.textworld.inspect();
+      return document.querySelector('#app').clientHeight === height && !s.viewportSettling && !s.cameraActive && !s.cursorActive
+        && Math.abs(s.viewport.rows * 26 * s.zoom - height) < .1
+        && s.keyboardPlacement === (height === 714 ? 'reading' : 'layout');
+    }, height, { timeout: 6000 });
+    const result = await page.evaluate(() => {
+      const app = document.querySelector('#app'), field = document.querySelector('#field');
+      const caret = document.querySelector('#cursor').getBoundingClientRect();
+      return { dom: app.clientHeight, map: field.clientHeight, caret: Math.round(caret.top + caret.height / 2),
+        clip: app.style.getPropertyValue('--app-height'), cursor: window.textworld.inspect().cursor };
+    });
+    const y = height === 714 ? 714 * .43 : Math.max(height / 2, height - 56);
+    assert.deepEqual(result, { dom: height, map: height, caret: Math.round(y), clip: '', cursor: first });
+    rows.push([height, result.caret]);
+  }
+  console.log(engine, 'CSS layout and cursor', JSON.stringify(rows));
+}
+
 // Geometry and intervals from the two openings of a 402 × 714 iPhone.
 // Inject only browser readings. The actual tap, map, caret and GPS use the app.
 async function replayPhoneOpenings(page, engine) {
   await page.setViewportSize({ width: 402, height: 714 });
   await page.goto(url + '/#x=16&y=8');
   await page.waitForFunction(() => window.textworld?.inspect().connected && !window.textworld.inspect().cameraActive);
-  for (const [name, steps] of [
-    ['cold', [[95, 406], [179, 178], [345, 406]]],
-    ['first-recorded-reopen', [[95, 406], [179, 178], [345, 406]]],
-    ['second-recorded-reopen', [[84, 406], [180, 178], [346, 406]]],
-    ['persistent', [[84, 406], [180, 178]]],
+  assert.match(await page.locator('meta[name="viewport"]').getAttribute('content'), /interactive-widget=resizes-content/);
+  const first = [[95,406], [179,178], [345,406]], second = [[84,406], [180,178], [346,406]];
+  const persistent = second.slice(0,2);
+  for (const [name, steps, layouts, endY, expectedPlacement] of [
+    ['first-native', first, [406,406,406], 350, 'layout'],
+    ['second-native', second, [406,406,406], 350, 'layout'],
+    ['visual-only', first, [714,714,714], 307, 'reveal'],
+    ['layout-reversal', second, [406,178,406], null, 'reveal'],
+    ['persistent-visual', persistent, [714,714], 122, 'reveal'],
+    ['persistent-native', persistent, [406,178], 122, 'layout'],
+    ['stale-native', persistent, [406,406], 122, 'reveal'],
   ]) {
-    await page.evaluate(steps => {
+    await page.evaluate(({ steps, layouts }) => {
       const host = document.querySelector('#input'), field = document.querySelector('#field');
       const caret = document.querySelector('#cursor'), gps = document.querySelector('#gps');
       window.phoneTrace = new Promise((resolve, reject) => host.addEventListener('focus', () => {
         const start = performance.now(), first = window.textworld.inspect(), row = 26 * first.zoom;
         let delivered = 0, lastResize = 0, compactReported = 0;
-        for (const [after, height] of steps) setTimeout(() => {
+        steps.forEach(([after, height], index) => setTimeout(() => {
           lastResize = performance.now() - start; delivered++;
           if (height === 178) compactReported = lastResize;
+          document.querySelector('#app').style.height = layouts[index] + 'px';
           Object.defineProperty(visualViewport, 'height', { configurable: true, value: height });
           visualViewport.dispatchEvent(new Event('resize'));
-        }, after);
+        }, after));
         const frames = [];
         function sample() {
           const time = performance.now() - start, state = window.textworld.inspect();
           const c = caret.getBoundingClientRect(), f = field.getBoundingClientRect(), h = host.getBoundingClientRect();
-          frames.push({ time, raw: visualViewport.height, height: f.height, caret: c.top + c.height / 2, hostBottom: h.bottom,
+          frames.push({ time, raw: visualViewport.height, dom: document.querySelector('#app').clientHeight,
+            height: f.height, caret: c.top + c.height / 2, hostBottom: h.bottom,
             cell: f.top + (first.cursor.y + .5 - state.camera.y) * row, gps: gps.getBoundingClientRect().bottom });
           if (delivered < steps.length || time < lastResize + 100 || state.cameraActive || state.viewportSettling || state.cursorActive) {
             if (time < 6000) { requestAnimationFrame(sample); return; }
@@ -57,12 +95,13 @@ async function replayPhoneOpenings(page, engine) {
             hostOverflow: round(Math.max(0, ...frames.map(f => f.hostBottom - f.raw))),
             hostOnCell: Math.abs(host.getBoundingClientRect().top + host.offsetHeight / 2 - end.caret) <= 1,
             compactDelay: compact ? round(compact.time - compactReported) : null,
+            domAtLow: frames.find(f => f.raw === 178)?.dom, placement: state.keyboardPlacement,
             endCaret: round(end.caret), endCell: round(end.cell), endField: end.height,
             focused: document.activeElement === host, sameCell: first.cursor.x === state.cursor.x && first.cursor.y === state.cursor.y });
         }
         sample();
       }, { once: true }));
-    }, steps);
+    }, { steps, layouts });
     await page.touchscreen.tap(165, 180);
     await page.waitForFunction(() => document.activeElement.id === 'input');
     const result = await page.evaluate(() => window.phoneTrace);
@@ -71,13 +110,16 @@ async function replayPhoneOpenings(page, engine) {
     const accepted = finalHeight === 178 ? result.caretReverse <= 14 && result.cellReverse <= 14
         && result.compactDelay !== null && result.compactDelay >= 0 && result.compactDelay <= 450
       : result.caretReverse <= 2 && result.cellReverse <= 2 && result.gpsReverse <= 2;
-    if (!accepted || !result.focused || !result.sameCell || result.hostOverflow || !result.hostOnCell
+    const correctRow = endY === null ? result.endCaret >= 307 && result.endCaret <= 350 : result.endCaret === endY;
+    if (!accepted || !correctRow || result.placement !== expectedPlacement || result.domAtLow !== layouts[1]
+        || !result.focused || !result.sameCell || result.hostOverflow || !result.hostOnCell
         || result.lowFrames < 2 || result.minField !== finalHeight
-        || result.endField !== finalHeight || result.endCell !== finalHeight - 56 || result.endCaret !== finalHeight - 56) {
+        || result.endField !== finalHeight || result.endCell !== result.endCaret) {
       failures.push({ engine, name, ...result });
     }
     await page.evaluate(() => {
       document.querySelector('#input').blur();
+      document.querySelector('#app').style.removeProperty('height');
       Object.defineProperty(visualViewport, 'height', { configurable: true, value: 714 });
       visualViewport.dispatchEvent(new Event('resize'));
     });
@@ -109,7 +151,9 @@ async function checkTraceExport(page) {
   await page.waitForFunction(() => window.textworld.inspect().keyboardVisible && !window.textworld.inspect().viewportSettling);
   await button.tap(); await page.waitForFunction(() => !!window.copiedTrace);
   const report = JSON.parse(await page.evaluate(() => window.copiedTrace));
-  assert.equal(report.format, 1); assert.ok(report.rows.length > 1 && report.rows.length <= 240);
+  assert.equal(report.format, 2); assert.ok(report.rows.length > 1 && report.rows.length <= 240);
+  assert.deepEqual(report.columns.slice(-3), ['domHeight', 'fieldHeight', 'placement']);
+  assert.ok(report.rows.some(row => report.placements[row.at(-1)] === 'reveal' && row.at(-3) > row.at(-2)));
   assert.ok(report.rows.every(row => row.length === report.columns.length && row.slice(2).every(Number.isFinite)));
   assert.ok(report.rows.some(row => row[1].includes('focus')));
   assert.ok(report.rows.some(row => row[1].includes('visual-resize')));
@@ -216,13 +260,14 @@ try {
         return { interruptedOpen, onePixel, candidates, transientBlur, staleOrigin, staleHeight, retainedFocusClose, restoredToolbar, bufferWrites };
       });
       console.log(engine.name(), JSON.stringify(results));
-      const expected = { interruptedOpen: 342, onePixel: 473, candidates: 429, transientBlur: 429, staleOrigin: 429, staleHeight: 429, retainedFocusClose: 363, restoredToolbar: 322 };
+      const expected = { interruptedOpen: 342, onePixel: 342, candidates: 342, transientBlur: 342, staleOrigin: 342, staleHeight: 342, retainedFocusClose: 363, restoredToolbar: 322 };
       for (const [name, end] of Object.entries(expected)) {
         const track = results[name];
         if (track.detour > 2 || Math.abs(track.end - end) > 1) failures.push({ engine: engine.name(), name, ...track });
       }
       if (results.bufferWrites) failures.push({ engine: engine.name(), bufferWrites: results.bufferWrites });
       if (!process.env.VIEWPORT_BUILD || release?.urls['/keyboard-trace.js']) await checkTraceExport(page);
+      await checkLayoutResize(page, engine.name());
       await replayPhoneOpenings(page, engine.name());
     } finally { await browser.close(); }
   }

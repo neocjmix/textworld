@@ -27,13 +27,11 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 
 #app {
   position: absolute;
-  top: 0; left: 0;
+  inset: 0;
   transform: translate3d(var(--app-left, 0px), var(--app-top, 0px), 0);
-  width: var(--app-width, 100vw);
-  height: var(--app-height, 100dvh);
-  overflow: clip;
   isolation: isolate;
 }
+#map-surface { position: relative; width: var(--app-width, 100%); height: var(--app-height, 100%); overflow: clip; }
 #mobile-only { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
 #mobile-only h1 { margin: 0; font-size: clamp(38px, 5vw, 64px); letter-spacing: -.065em; line-height: 1; }
 #mobile-only p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--muted); word-break: keep-all; }

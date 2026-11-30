@@ -132,7 +132,7 @@ async function checkLateKeyboard(page) {
     assert.ok(result.gps.intermediate >= 2 && result.gps.maxStep < 540, 'the GPS control must travel through intermediate positions');
   }
   assert.ok(cold.movementBeforeEvent > 2, 'read available geometry before the delayed resize event');
-  assert.ok(warm.movementBeforeReading > 2 && warm.movementBeforeReading <= 14, 'use the last measured size for bounded early movement');
+  assert.equal(warm.movementBeforeReading, 0, 'a previous keyboard must not move a still-visible cell on a new tap');
   assert.equal(firstLate.movementBeforeReading, 0, 'a first tap without geometry must not guess the keyboard height');
 }
 
