@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { on, once } from 'node:events';
 import { WebSocket } from 'ws';
 import { createTextworld } from '../server/index.js';
+import { decodeWire } from '../shared/wire.js';
 
 const key = p => p.x + ',' + p.y;
 const cells = array => new Map(array.map(p => [key(p),p]));
@@ -43,7 +44,7 @@ test('opted-in resize patches reconstruct the full scoped snapshot across transl
   const snapshot = async () => {
     for (;;) {
       const {value:[bytes]} = await stream.next();
-      const message = JSON.parse(bytes);
+      const message = decodeWire(JSON.parse(bytes));
       if (message.type === 'snapshot') return message;
     }
   };

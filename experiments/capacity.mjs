@@ -254,7 +254,7 @@ if (process.argv[2] === '--server') {
         });
         await new Promise((resolve,reject)=>{
           const timer=setTimeout(()=>reject(Error('initial snapshot timeout')),20000);
-          const handler=raw=>{if(JSON.parse(raw.toString()).type==='snapshot'){clearTimeout(timer);socket.off('message',handler);resolve();}};
+          const handler=raw=>{if(decodeWire(JSON.parse(raw.toString())).type==='snapshot'){clearTimeout(timer);socket.off('message',handler);resolve();}};
           socket.on('message',handler);socket.once('error',reject);
         });
         socket.send(JSON.stringify({type:'hello',...(config.batch ? {batchVersion:1,wireVersion:config.compact ? 1 : 0} : {}),view:{cols:160,rows:48}}));

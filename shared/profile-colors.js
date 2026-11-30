@@ -1,6 +1,6 @@
 // Stable palette IDs are persisted in the world database. Never reorder them.
 export const PROFILE_COLORS = Object.freeze([
-  { name: '검정', ink: '#303030', cursor: '#d6d6d6' },
+  { name: '검정', ink: '#303030', cursor: '#dedede' },
   { name: '빨강', ink: '#9b2431', cursor: '#ffd2d4' },
   { name: '주황', ink: '#984900', cursor: '#ffdbb8' },
   { name: '갈색', ink: '#775124', cursor: '#ecdfc5' },

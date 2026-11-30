@@ -1,6 +1,6 @@
 import { visibleInstances } from './paint-damage.js';
 import { jumpPose, JUMP_DURATION } from './jump-motion.js';
-import { PROFILE_COLORS } from '/shared/profile-colors.js';
+import { PROFILE_COLORS } from '../shared/profile-colors.js';
 
 // Cursor and ink use the same palette hue with a light cursor surface.
 export function cursorFill(ink) {
