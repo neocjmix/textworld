@@ -42,7 +42,7 @@ for (let t = 600; t < total; t += 1200000 / N) events.push({ t, i: writers + wal
 events.sort((a, b) => a.t - b.t);
 
 const here = dirname(fileURLToPath(import.meta.url));
-const config = { propagation: mode === 'regions' || mode === 'pull' ? 'regions' : 'observer', maxParticipants: N + 64,
+const config = { propagation: ['regions', 'regions2', 'pull'].includes(mode) ? 'regions' : 'observer', maxParticipants: N + 64,
   ...(mode === 'observer-open' ? { actionRate: 1_000_000, actionBurst: 1_000_000 } : {}) };
 const server = fork(here + '/serve.mjs', [JSON.stringify(config)], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, TEXTWORLD_REGION_PULL: mode === 'pull' ? '1' : '' } });
 const once = (child, kind) => new Promise((resolve, reject) => {
@@ -52,7 +52,7 @@ const once = (child, kind) => new Promise((resolve, reject) => {
 const { port } = await once(server, 'ready');
 const gens = Array.from({ length: GENERATORS }, () => fork(here + '/gen.mjs', [], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] }));
 const joinStarted = performance.now();
-const joined = await Promise.all(gens.map((g, k) => { const r = once(g, 'joined'); g.send({ kind: 'init', cfg: { port, mode: mode === 'pull' ? 'pull' : config.propagation, people: people.filter(p => p.i % GENERATORS === k) } }); return r; }));
+const joined = await Promise.all(gens.map((g, k) => { const r = once(g, 'joined'); g.send({ kind: 'init', cfg: { port, mode: ['pull', 'regions2'].includes(mode) ? mode : config.propagation, people: people.filter(p => p.i % GENERATORS === k) } }); return r; }));
 const joinSeconds = (performance.now() - joinStarted) / 1000;
 console.error(mode, N, 'joined in', joinSeconds.toFixed(1), 's; failures', joined.reduce((a, j) => a + j.failures, 0));
 await new Promise(r => setTimeout(r, 1500));

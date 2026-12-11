@@ -13,7 +13,7 @@ import { Budget, LIMITS, NetworkBudgets, ParticipantPolicy, PolicyError } from '
 import { Observer, createSnapshotFrame, contains, viewRectangle, validateView } from './visibility.js';
 import { SpatialSubscriptions } from './spatial-subscriptions.js';
 import { RegionHub } from './regions.js';
-import { REGION, REGION_VERSION } from '../shared/regions.js';
+import { REGION, REGION_VERSION, encodeSnapshot } from '../shared/regions.js';
 import { createTurnRunner } from './agent-turns.js';
 import { createAgentHTTP } from './agent-http.js';
 import { createLivePlaytest } from './live-playtest.js';
@@ -209,7 +209,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   }
   const delivery = createViewDelivery({ write: writeEncoded, record: (name, value) => measurements.record(name, value) });
   // Shared frames: one Buffer per changed chunk per tick, corked per socket.
-  const writeFrames = (socket, buffers) => {
+  const writeFrames = (socket, buffers, binary = false) => {
     if (socket.readyState !== WebSocket.OPEN) return false;
     let bytes = 0;
     for (const buffer of buffers) bytes += buffer.length;
@@ -224,7 +224,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     measurements.record('ws.tx_bytes', bytes);
     if (!socket.textworldPublicListener) measurements.record('ws.playtest_tx_bytes', bytes);
     socket._socket.cork();
-    for (let i = 0; i < buffers.length; i++) socket.send(buffers[i], { binary: false }, i === buffers.length - 1 ? () => sampleWire(socket) : undefined);
+    for (let i = 0; i < buffers.length; i++) socket.send(buffers[i], { binary }, i === buffers.length - 1 ? () => sampleWire(socket) : undefined);
     socket._socket.uncork();
     return true;
   };
@@ -234,28 +234,32 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     record: (name, value) => measurements.record(name, value) }) : null;
   const regionSubscribe = (socket, actor) => {
     if (actor.regions === 'pull') return;
-    const result = hub.subscribe(socket, actor, { charge: cost => actor.policy.acceptObservation(cost) });
+    const version = actor.regions === 2 ? 2 : 1;
+    const result = hub.subscribe(socket, actor, { charge: cost => actor.policy.acceptObservation(cost), version });
     if (!result.changed) return;
-    const frames = result.added.map(index => hub.snapshot(index).buffer);
+    const frames = result.added.map(index => version === 2 ? hub.snapshot(index).binary : hub.snapshot(index).buffer);
     writeEncoded(socket, JSON.stringify(['tw3', 'u', world.epoch, result.list,
       [result.rect.x, result.rect.y, result.rect.cols, result.rect.rows]]));
-    if (frames.length) writeFrames(socket, frames);
+    if (frames.length) writeFrames(socket, frames, version === 2);
   };
   const regionSnapshot = (socket, actor, extra = {}) => {
     hub.ensureEpoch();
     hub.unsubscribe(socket);
     const result = actor.regions === 'pull' ? { list: [], rect: viewRectangle(world, actor.peer, actor.observer.view) }
-      : hub.subscribe(socket, actor, { charge: cost => actor.policy.acceptObservation(cost) });
+      : hub.subscribe(socket, actor, { charge: cost => actor.policy.acceptObservation(cost), version: actor.regions === 2 ? 2 : 1 });
     actor.input.cursor = { x: actor.peer.x, y: actor.peer.y };
     const inputState = actor.input.snapshot();
-    const frames = result.list.map(index => hub.snapshot(index).text);
     const { relocation, ...resize } = extra.resize || {};
-    const head = JSON.stringify({ type: 'snapshot', world: publicWorld(world), selfId: actor.peer.id, cells: [], peers: [], marks: [],
+    const headValue = ({ type: 'snapshot', world: publicWorld(world), selfId: actor.peer.id, cells: [], peers: [], marks: [],
       view: result.rect, viewRevision: hub.tickNo, limits, input: { sequence: actor.inputSequence, state: inputState },
       ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.resize ? { resize: { ...resize, relocation } } : {}),
-      regions: { version: REGION_VERSION, cols: REGION.cols, rows: REGION.rows, list: result.list, now: world.now() } });
+      regions: { version: actor.regions === 2 ? 2 : REGION_VERSION, cols: REGION.cols, rows: REGION.rows, list: result.list, now: world.now() } });
     delivery.flush(socket);
-    writeEncoded(socket, head.slice(0, -2) + ',"frames":[' + frames.join(',') + ']}}');
+    if (actor.regions === 2) writeFrames(socket, [Buffer.from(encodeSnapshot(headValue, result.list.map(index => hub.snapshot(index).binary)))], true);
+    else {
+      const head = JSON.stringify(headValue), frames = result.list.map(index => hub.snapshot(index).text);
+      writeEncoded(socket, head.slice(0, -2) + ',"frames":[' + frames.join(',') + ']}}');
+    }
     actor.lastSnapshotEpoch = world.epoch;
   };
   const send = (socket, message) => {
@@ -579,7 +583,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         return;
       }
       actor = createActor(req, undefined, publicListener ? 'public_ws' : 'playtest',
-        hub && (({ [String(REGION_VERSION)]: true, pull: process.env.TEXTWORLD_REGION_PULL === '1' ? 'pull' : false })[new URL(req.url, 'http://textworld.local').searchParams.get('regions')] || false));
+        hub && (({ [String(REGION_VERSION)]: true, 2: 2, pull: process.env.TEXTWORLD_REGION_PULL === '1' ? 'pull' : false })[new URL(req.url, 'http://textworld.local').searchParams.get('regions')] || false));
       let transferred = false;
       socket.once('close', () => { if (!transferred) removeActor(actor); });
       wss.handleUpgrade(req, socket, head, ws => {

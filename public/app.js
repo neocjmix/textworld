@@ -16,7 +16,9 @@ import { createFetchHalo } from './fetch-halo.js';
 import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
-import { RegionStore, REGION_VERSION } from '/shared/regions.js';
+import { RegionStore, decodeBinary } from '/shared/regions.js';
+// Binary region frames; a server without them falls back to per-observer views.
+const REGION_WIRE = 2;
 
 const $ = id => document.getElementById(id);
 const app = $('app');
@@ -1025,9 +1027,15 @@ setInterval(() => {
 function connect() {
   sentView = '';
   const touchMac = /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?regions=${REGION_VERSION}`, touchMac ? [ipadProtocol] : []);
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?regions=${REGION_WIRE}`, touchMac ? [ipadProtocol] : []);
+  socket.binaryType = 'arraybuffer';
   socket.onmessage = event => {
-    const value = JSON.parse(event.data);
+    let value;
+    if (event.data instanceof ArrayBuffer) {
+      const decoded = decodeBinary(new Uint8Array(event.data), world?.width);
+      if (decoded.frame) return receiveRegionFrame(decoded.frame);
+      value = decoded.snapshot;
+    } else value = JSON.parse(event.data);
     if (Array.isArray(value) && value[0] === 'r') return receiveRegionFrame(value);
     if (Array.isArray(value) && value[0] === 'tw3') return receiveRegionList(value);
     const message = decodeWire(value);

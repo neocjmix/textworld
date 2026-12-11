@@ -4,7 +4,7 @@
 import { WebSocket } from 'ws';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { decodeWire } from '../../shared/wire.js';
-import { chunksIn } from '../../shared/regions.js';
+import { chunksIn, decodeBinary } from '../../shared/regions.js';
 import http from 'node:http';
 const agent = new http.Agent({ keepAlive: true, maxSockets: Infinity });
 const get = url => new Promise((resolve, reject) => {
@@ -28,7 +28,7 @@ function fresh() {
 
 function connect(p, { recording = false } = {}) {
   const started = abs();
-  const url = 'ws://127.0.0.1:' + cfg.port + '/ws' + (cfg.mode === 'regions' ? '?regions=1' : cfg.mode === 'pull' ? '?regions=pull' : '');
+  const url = 'ws://127.0.0.1:' + cfg.port + '/ws' + (cfg.mode === 'regions' ? '?regions=1' : cfg.mode === 'regions2' ? '?regions=2' : cfg.mode === 'pull' ? '?regions=pull' : '');
   const ws = new WebSocket(url, { localAddress: '127.' + (1 + Math.floor(p.i / 62500)) + '.' + Math.floor((p.i % 62500) / 250) + '.' + ((p.i % 250) + 2),
     handshakeTimeout: 20000, perMessageDeflate: false });
   const c = { ws, p, seq: 0, epoch: 1, placed: false, chunkSeq: new Map(), pending: new Map() };
@@ -40,14 +40,22 @@ function connect(p, { recording = false } = {}) {
       action: { kind: 'goto', x: p.x, y: p.y, newOrigin: true } }));
     ws.on('error', () => {});
     ws.on('close', () => { clearTimeout(timer); if (!c.placed) reject(Error('closed before placement')); else if (!c.replaced && stats.recording) stats.unexpectedCloses++; });
-    ws.on('message', raw => {
+    ws.on('message', (raw, isBinary) => {
       if (stats.recording) { stats.bytes += raw.length; stats.messages++; }
       // Writers/walkers must see their ACKs; sampled readers decode everything.
       const needs = sampled || p.role !== 'reader' || !c.placed;
       if (!needs) return;
-      const text = raw.toString();
-      if (!sampled && c.placed && !text.includes('"ack"') && !text.includes('"error"') && !text.includes('"snapshot"')) return;
-      let m = JSON.parse(text);
+      let m;
+      if (isBinary) {
+        if (raw[0] === 0x52 && !sampled) return;
+        const decoded = decodeBinary(new Uint8Array(raw.buffer, raw.byteOffset, raw.length), c.width || 512);
+        if (decoded.frame) return frame(c, decoded.frame);
+        m = decoded.snapshot; c.width = m.world.width;
+      } else {
+        const text = raw.toString();
+        if (!sampled && c.placed && !text.includes('"ack"') && !text.includes('"error"') && !text.includes('"snapshot"')) return;
+        m = JSON.parse(text);
+      }
       if (Array.isArray(m) && m[0] === 'r') return frame(c, m);
       if (Array.isArray(m) && m[0] === 'tw3') return; // subscription list
       m = decodeWire(m);

@@ -1,0 +1,140 @@
+{
+ "mode": "regions",
+ "mix": "heavy",
+ "peers": 1000,
+ "seconds": 120,
+ "writers": 100,
+ "walkers": 100,
+ "sampledReaders": 60,
+ "generators": 3,
+ "node": "v24.24.0",
+ "joinSeconds": 1.9,
+ "joinP95ms": 99,
+ "joinFailures": 0,
+ "offered": 66019,
+ "acked": 66019,
+ "rejected": 0,
+ "errors": {},
+ "pendingAtEnd": 0,
+ "ackP50": 2.5,
+ "ackP95": 17,
+ "ackP99": 26.1,
+ "othersReceiveP50": 29.6,
+ "othersReceiveP95": 53.1,
+ "othersReceiveP99": 60,
+ "othersReceiveSamples": 1626662,
+ "rejoinP50": 13,
+ "rejoinP95": 36.1,
+ "rejoins": 100,
+ "unexpectedCloses": 0,
+ "regionGaps": 0,
+ "resyncs": 0,
+ "egressBytesPerSecond": 27511136,
+ "egressPerPeerBytesPerSecond": 27511,
+ "server": {
+  "kind": "stopped",
+  "cores": 0.59025438842641,
+  "seconds": 120.67880289699998,
+  "rssMiB": 329.3515625,
+  "loopP99ms": 35.323903,
+  "loopMaxMs": 88.342527,
+  "world": {
+   "width": 512,
+   "height": 256,
+   "epoch": 2,
+   "ink": 6023
+  },
+  "counters": {
+   "ws.rx_bytes": {
+    "n": 66219,
+    "mean": 100.998,
+    "sum": 6687955,
+    "max": 114
+   },
+   "overload.admitted_candidates": {
+    "n": 66119,
+    "mean": 0,
+    "sum": 0,
+    "max": 0
+   },
+   "ws.tx_bytes": {
+    "n": 2435268,
+    "mean": 1389.527,
+    "sum": 3383869709,
+    "max": 114043
+   },
+   "ws.buffered_bytes": {
+    "n": 78402,
+    "mean": 0,
+    "sum": 0,
+    "max": 0
+   },
+   "presence.ms": {
+    "n": 66479,
+    "mean": 0.125,
+    "sum": 8311.6,
+    "max": 7.5
+   },
+   "presence.recipients": {
+    "n": 66479,
+    "mean": 0.998,
+    "sum": 66319,
+    "max": 1
+   },
+   "ws.wire_tx_bytes": {
+    "n": 2416628,
+    "mean": 1417.277,
+    "sum": 3425030653,
+    "max": 114053
+   },
+   "commit.ms": {
+    "n": 33146,
+    "mean": 0.745,
+    "sum": 24679.9,
+    "max": 55.92
+   },
+   "regions.tick_ms": {
+    "n": 2372,
+    "mean": 12.277,
+    "sum": 29120.5,
+    "max": 31.53
+   },
+   "regions.frames": {
+    "n": 2372,
+    "mean": 13.2,
+    "sum": 31311,
+    "max": 147
+   },
+   "regions.frame_bytes": {
+    "n": 2372,
+    "mean": 2103.644,
+    "sum": 4989844,
+    "max": 19828
+   },
+   "regions.deliveries": {
+    "n": 2372,
+    "mean": 5984.222,
+    "sum": 14194574,
+    "max": 10729
+   },
+   "regions.snapshot_reused": {
+    "n": 14721,
+    "mean": 1,
+    "sum": 14721,
+    "max": 1
+   },
+   "regions.snapshot_built": {
+    "n": 9970,
+    "mean": 1,
+    "sum": 9970,
+    "max": 1
+   },
+   "ws.playtest_tx_bytes": {
+    "n": 2,
+    "mean": 0,
+    "sum": 0,
+    "max": 0
+   }
+  }
+ }
+}

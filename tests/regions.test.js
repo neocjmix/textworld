@@ -2,17 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import { createTextworld } from '../server/index.js';
-import { RegionStore, chunksIn, REGION } from '../shared/regions.js';
+import { RegionStore, chunksIn, REGION, decodeBinary } from '../shared/regions.js';
 import { decodeWire } from '../shared/wire.js';
 import { connect as legacyConnect } from './ws-client.js';
 
-function regionClient(url) {
-  const socket = new WebSocket(url + '?regions=1'), messages = [], waiters = [];
+function regionClient(url, version = 1) {
+  const socket = new WebSocket(url + '?regions=' + version), messages = [], waiters = [];
   const store = new RegionStore();
   const state = { store, gaps: 0, frames: 0, jumps: [] };
   socket.on('error', () => {});
-  socket.on('message', raw => {
-    let message = JSON.parse(raw.toString());
+  socket.on('message', (raw, isBinary) => {
+    let message;
+    if (isBinary) {
+      const decoded = decodeBinary(new Uint8Array(raw.buffer, raw.byteOffset, raw.length), state.world?.width);
+      message = decoded.frame ?? decoded.snapshot;
+    } else message = JSON.parse(raw.toString());
     if (Array.isArray(message) && message[0] === 'r') {
       state.frames++;
       const result = store.apply(message);
@@ -23,7 +27,7 @@ function regionClient(url) {
       store.subscribe(message[3]);
       message = { type: 'list', list: message[3], rect: message[4] };
     } else {
-      message = decodeWire(message);
+      if (!message.type) message = decodeWire(message);
       if (message.type === 'snapshot') {
         assert.ok(message.regions, 'region socket received a legacy snapshot');
         Object.assign(state, { world: message.world, selfId: message.selfId });
@@ -64,8 +68,8 @@ async function fixture(t, options = {}) {
   t.after(() => app.close());
   const { port } = await app.listen(0, '127.0.0.1');
   const url = 'ws://127.0.0.1:' + port + '/ws';
-  const join = async (x, y, view = { cols: 40, rows: 12 }) => {
-    const client = regionClient(url);
+  const join = async (x, y, view = { cols: 40, rows: 12 }, version = 1) => {
+    const client = regionClient(url, version);
     await client.next(m => m.type === 'snapshot');
     client.send({ type: 'hello', wireVersion: 2, view });
     const ack = await client.input({ kind: 'goto', x, y, newOrigin: true }, 'place');
@@ -188,4 +192,19 @@ test('without region propagation the same URL falls back to per-observer views',
   const snapshot = await client.next(m => m.type === 'snapshot');
   assert.equal(snapshot.regions, undefined);
   assert.ok(Array.isArray(snapshot.cells));
+});
+
+test('binary region frames carry the same state as JSON frames', async t => {
+  const { join } = await fixture(t);
+  const json = await join(64, 32), binary = await join(66, 33, undefined, 2);
+  await binary.input({ kind: 'type', text: '가나' });
+  await json.until(() => cellAt(json, 66, 33)?.text === '가' && cellAt(json, 68, 33)?.text === '나');
+  await binary.until(() => cellAt(binary, 66, 33)?.text === '가' && cellAt(binary, 67, 33)?.width === 0);
+  await json.input({ kind: 'type', text: 'Z' });
+  await binary.until(() => cellAt(binary, 64, 32)?.text === 'Z');
+  const keys = client => [...client.store.cells.values()].filter(c => c.y >= 30 && c.y <= 35 && c.x >= 60 && c.x <= 72)
+    .map(c => [c.x, c.y, c.text, c.width, c.leadX, c.version].join()).sort();
+  await binary.until(() => JSON.stringify(keys(binary)) === JSON.stringify(keys(json)));
+  assert.deepEqual(binary.store.peers.get(json.state.selfId), json.store.peers.get(json.state.selfId));
+  assert.equal(binary.state.gaps, 0);
 });

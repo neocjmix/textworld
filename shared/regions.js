@@ -149,3 +149,107 @@ export class RegionStore {
     return { bands, palettes };
   }
 }
+
+// ---- Binary representation (region wire version 2) -------------------------
+// Same information as the JSON frame; positions are chunk-local, consistent
+// two-cell tails are implied by their head, ages and versions are varints.
+const FRAME_KIND = 0x52, SNAPSHOT_KIND = 0x53;
+const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
+class Writer {
+  constructor() { this.bytes = new Uint8Array(256); this.length = 0; }
+  ensure(n) { if (this.length + n > this.bytes.length) { const next = new Uint8Array(Math.max(this.bytes.length * 2, this.length + n)); next.set(this.bytes.subarray(0, this.length)); this.bytes = next; } }
+  u8(v) { this.ensure(1); this.bytes[this.length++] = v; }
+  varint(v) { this.ensure(10); while (v >= 0x80) { this.bytes[this.length++] = (v % 0x80) | 0x80; v = Math.floor(v / 0x80); } this.bytes[this.length++] = v; }
+  f64(v) { this.ensure(8); new DataView(this.bytes.buffer).setFloat64(this.length, v); this.length += 8; }
+  str(s) { const b = encoder.encode(s); this.varint(b.length); this.ensure(b.length); this.bytes.set(b, this.length); this.length += b.length; }
+  raw(b) { this.ensure(b.length); this.bytes.set(b, this.length); this.length += b.length; }
+  done() { return this.bytes.subarray(0, this.length); }
+}
+class Reader {
+  constructor(bytes) { this.bytes = bytes; this.offset = 0; this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); }
+  u8() { return this.bytes[this.offset++]; }
+  varint() { let v = 0, scale = 1, b; do { b = this.bytes[this.offset++]; v += (b & 0x7f) * scale; scale *= 0x80; } while (b & 0x80); return v; }
+  f64() { const v = this.view.getFloat64(this.offset); this.offset += 8; return v; }
+  str() { const n = this.varint(); const s = decoder.decode(this.bytes.subarray(this.offset, this.offset + n)); this.offset += n; return s; }
+  raw(n) { const b = this.bytes.subarray(this.offset, this.offset + n); this.offset += n; return b; }
+}
+/** frame: the JSON frame array; width: world width (to locate the chunk origin). */
+export function encodeFrame(frame, width, geometry = REGION) {
+  const [, epoch, index, seq, full, tick, now, cells, peers, gone, jumps = []] = frame;
+  const columns = chunkColumns(width, geometry.cols);
+  const ox = (index % columns) * geometry.cols, oy = Math.floor(index / columns) * geometry.rows;
+  const w = new Writer();
+  w.u8(FRAME_KIND); w.varint(epoch); w.varint(index); w.varint(seq); w.u8(full); w.varint(tick); w.f64(now);
+  const heads = new Map();
+  for (const row of cells) if (row[3] === 2) heads.set(row[0] + ',' + row[1], row);
+  const implied = new Set();
+  const kept = cells.filter(([x, y, text, cw, leadX, version]) => {
+    if (cw !== 0) return true;
+    const head = heads.get(leadX + ',' + y);
+    if (head && head[5] === version && x === (leadX + 1) % width) { implied.add(head); return false; } // implied by its head
+    return true;
+  });
+  w.varint(kept.length);
+  for (const row of kept) {
+    const [x, y, text, cw, leadX, version, palette, age] = row;
+    w.varint((y - oy) * geometry.cols + (x - ox));
+    // flags: width(2) | leadX present | palette present | age present | tail implied
+    const tail = implied.has(row);
+    w.u8(cw | (leadX === null ? 0 : 4) | (palette === null ? 0 : 8) | (age === null ? 0 : 16) | (tail ? 32 : 0));
+    w.str(text);
+    if (leadX !== null) w.varint(leadX);
+    w.varint(version);
+    if (palette !== null) w.u8(palette);
+    if (age !== null) w.varint(age);
+  }
+  w.varint(peers.length);
+  for (const [handle, x, y, ...label] of peers) {
+    w.varint(handle); w.varint((y - oy) * geometry.cols + (x - ox)); w.u8(label.length ? 1 : 0);
+    if (label.length) { w.str(label[0]); w.str(label[1]); w.u8(label[2]); }
+  }
+  w.varint(gone.length); for (const h of gone) w.varint(h);
+  w.varint(jumps.length); for (const h of jumps) w.varint(h);
+  return w.done();
+}
+export function decodeFrame(bytes, width, geometry = REGION, reader = new Reader(bytes)) {
+  const r = reader;
+  if (r.u8() !== FRAME_KIND) throw new Error('Not a region frame');
+  const epoch = r.varint(), index = r.varint(), seq = r.varint(), full = r.u8(), tick = r.varint(), now = r.f64();
+  const columns = chunkColumns(width, geometry.cols);
+  const ox = (index % columns) * geometry.cols, oy = Math.floor(index / columns) * geometry.rows;
+  const cells = [];
+  for (let n = r.varint(); n > 0; n--) {
+    const local = r.varint(), x = ox + local % geometry.cols, y = oy + Math.floor(local / geometry.cols);
+    const flags = r.u8(), text = r.str();
+    const leadX = flags & 4 ? r.varint() : null, version = r.varint();
+    const palette = flags & 8 ? r.u8() : null, age = flags & 16 ? r.varint() : null;
+    const cw = flags & 3;
+    cells.push([x, y, text, cw, leadX, version, palette, age]);
+    if (flags & 32) cells.push([(x + 1) % width, y, '', 0, x, version, palette, age]);
+  }
+  const peers = [];
+  for (let n = r.varint(); n > 0; n--) {
+    const handle = r.varint(), local = r.varint(), x = ox + local % geometry.cols, y = oy + Math.floor(local / geometry.cols);
+    peers.push(r.u8() ? [handle, x, y, r.str(), r.str(), r.u8()] : [handle, x, y]);
+  }
+  const gone = []; for (let n = r.varint(); n > 0; n--) gone.push(r.varint());
+  const jumps = []; for (let n = r.varint(); n > 0; n--) jumps.push(r.varint());
+  return ['r', epoch, index, seq, full, tick, now, cells, peers, gone, jumps];
+}
+/** A snapshot: JSON head plus the full frames of every subscribed chunk, atomically. */
+export function encodeSnapshot(head, frames) {
+  const w = new Writer();
+  w.u8(SNAPSHOT_KIND); w.str(JSON.stringify(head)); w.varint(frames.length);
+  for (const f of frames) { w.varint(f.length); w.raw(f); }
+  return w.done();
+}
+export function decodeBinary(bytes, width) {
+  if (bytes[0] === FRAME_KIND) return { frame: decodeFrame(bytes, width) };
+  const r = new Reader(bytes);
+  if (r.u8() !== SNAPSHOT_KIND) throw new Error('Unknown binary message');
+  const head = JSON.parse(r.str()), frames = [];
+  for (let n = r.varint(); n > 0; n--) frames.push(decodeFrame(r.raw(r.varint()), head.world.width));
+  head.regions.frames = frames;
+  return { snapshot: head };
+}
