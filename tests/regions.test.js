@@ -15,8 +15,9 @@ function regionClient(url) {
     let message = JSON.parse(raw.toString());
     if (Array.isArray(message) && message[0] === 'r') {
       state.frames++;
-      if (store.apply(message) === 'gap') state.gaps++;
-      state.jumps.push(...(message[10] || []));
+      const result = store.apply(message);
+      if (result === 'gap') state.gaps++;
+      if (result === 'ok') state.jumps.push(...store.last.jumps);
       message = { type: 'frame', frame: message };
     } else if (Array.isArray(message) && message[0] === 'tw3') {
       store.subscribe(message[3]);
@@ -99,15 +100,18 @@ test('cursor moves across chunk boundaries keep exactly one copy regardless of f
   const store = new RegionStore();
   store.reset({ width: 128, height: 64, epoch: 1 });
   store.subscribe([0, 1]);
-  store.apply(['r', 1, 0, 0, 1, 1, 0, [], [['p', 'n', 1, 31, 0]], [], []]);
+  store.apply(['r', 1, 0, 0, 1, 1, 0, [], [[7, 31, 0, 'p', 'n', 1]], [], []]);
   store.apply(['r', 1, 1, 0, 1, 1, 0, [], [], [], []]);
   // The new chunk's arrival is applied before the old chunk's departure.
-  store.apply(['r', 1, 1, 1, 0, 2, 0, [], [['p', 'n', 1, 32, 0]], [], []]);
-  store.apply(['r', 1, 0, 1, 0, 2, 0, [], [], ['p'], []]);
+  store.apply(['r', 1, 1, 1, 0, 2, 0, [], [[7, 32, 0, 'p', 'n', 1]], [], []]);
+  store.apply(['r', 1, 0, 1, 0, 2, 0, [], [], [7], []]);
   assert.equal(store.peers.get('p').x, 32);
-  assert.equal(store.apply(['r', 1, 0, 5, 0, 3, 0, [], [], [], []]), 'gap');
+  // Later moves carry only the handle.
+  store.apply(['r', 1, 1, 2, 0, 3, 0, [], [[7, 33, 1]], [], []]);
+  assert.deepEqual(store.peers.get('p'), { id: 'p', name: 'n', color: 1, x: 33, y: 1 });
+  assert.equal(store.apply(['r', 1, 0, 5, 0, 4, 0, [], [], [], []]), 'gap');
   store.subscribe([1]);
-  assert.equal(store.peers.get('p').x, 32, 'dropping chunk 0 keeps a cursor owned by chunk 1');
+  assert.equal(store.peers.get('p').x, 33, 'dropping chunk 0 keeps a cursor owned by chunk 1');
   store.subscribe([]);
   assert.equal(store.peers.size, 0);
 });
@@ -121,12 +125,12 @@ test('chunk coverage wraps around the torus', () => {
 test('moving the view subscribes new chunks with cached snapshots and drops old ones', async t => {
   const { join } = await fixture(t);
   const a = await join(10, 10), b = await join(10, 10);
-  await b.input({ kind: 'goto', x: 200, y: 40, newOrigin: true });
+  await b.input({ kind: 'goto', x: 100, y: 50, newOrigin: true });
   await b.input({ kind: 'type', text: '멀' });
   const list = await a.next(m => m.type === 'list', 10).catch(() => null);
   assert.equal(list, null, 'a did not move');
-  await a.input({ kind: 'goto', x: 200, y: 41, newOrigin: true });
-  await a.until(() => cellAt(a, 200, 40)?.text === '멀');
+  await a.input({ kind: 'goto', x: 100, y: 51, newOrigin: true });
+  await a.until(() => cellAt(a, 100, 50)?.text === '멀');
   assert.ok(![...a.store.chunks.keys()].includes(0), 'old chunk dropped');
   assert.ok(a.store.peers.has(b.state.selfId));
 });
@@ -154,8 +158,10 @@ test('legacy observers and region subscribers share one world', async t => {
   const region = await join(64, 33);
   await region.input({ kind: 'type', text: '나' });
   await legacy.next(m => m.type === 'view' && m.observation.cells.some(cell => cell.text === '나'));
-  legacy.send({ type: 'write', epoch: 1, id: 'l1', x: 70, y: 32, text: 'Z' });
-  await region.until(() => cellAt(region, 70, 32)?.text === 'Z');
+  legacy.send({ type: 'write', epoch: 1, id: 'l1', x: 64, y: 32, text: 'Z' });
+  const reply = await legacy.next(m => (m.type === 'ack' || m.type === 'error') && m.id === 'l1');
+  assert.equal(reply.type, 'ack', JSON.stringify(reply));
+  await region.until(() => cellAt(region, 64, 32)?.text === 'Z');
 });
 
 test('a resize sends region subscribers a fresh snapshot in the new epoch', async t => {

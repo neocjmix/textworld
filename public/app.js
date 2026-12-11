@@ -989,18 +989,18 @@ function receiveRegionFrame(frame) {
   const result = regions.apply(frame);
   if (result === 'gap') { awaitingViewSnapshot = true; send({ type: 'sync' }); return; }
   if (result !== 'ok') return;
-  const [, , , , , , , rows, changed, gone, jumps] = frame;
-  for (const [, , , , , version, palette, stamp] of rows) {
+  const { changed, gone, jumps } = regions.last;
+  for (const [, , , , , version] of frame[7]) {
     const info = regions.versions.get(version);
-    if (info) { freshnessBands[version] = regions.band(stamp); colorBands[version] = profileColor(palette)?.ink || ink; }
+    if (info) { freshnessBands[version] = regions.band(info.stamp); colorBands[version] = profileColor(info.palette)?.ink || ink; }
   }
   if (changed.length || gone.length) {
-    for (const id of gone) if (!regions.peers.has(id)) peers.delete(id);
-    for (const [id] of changed) peers.set(id, displayPeer(regions.peers.get(id)));
+    for (const id of gone) peers.delete(id);
+    for (const id of changed) peers.set(id, displayPeer(regions.peers.get(id)));
     peerCursors.invalidate();
     showPopulation();
   }
-  for (const id of jumps || []) if (id !== selfId) peerCursors.jump(id);
+  for (const id of jumps) if (id !== selfId) peerCursors.jump(id);
   viewRevision = Math.max(viewRevision, regions.tick);
   for (const [id, operation] of pending) {
     if (operation.ackViewRevision !== undefined && operation.ackViewRevision <= viewRevision) pending.delete(id);
@@ -1200,7 +1200,7 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ propagation: regions ? 'regions' : 'views', regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
 if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {
   import('./keyboard-trace.js').then(({ enableKeyboardTrace }) => {
     enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), layout: app,

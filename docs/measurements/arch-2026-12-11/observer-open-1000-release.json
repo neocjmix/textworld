@@ -1,0 +1,138 @@
+{
+ "mode": "observer-open",
+ "mix": "release",
+ "peers": 1000,
+ "seconds": 120,
+ "writers": 20,
+ "walkers": 80,
+ "sampledReaders": 60,
+ "generators": 3,
+ "node": "v24.24.0",
+ "joinSeconds": 15,
+ "joinP95ms": 1061,
+ "joinFailures": 0,
+ "offered": 11992,
+ "acked": 10346,
+ "rejected": 1743,
+ "errors": {
+  "rejoin:closed before placement": 96,
+  "RATE_LIMITED": 1646,
+  "rejoin:join timeout": 1
+ },
+ "pendingAtEnd": 0,
+ "ackP50": 22082.6,
+ "ackP95": 50726.5,
+ "ackP99": 55317.2,
+ "othersReceiveP50": 23735.4,
+ "othersReceiveP95": 53969.4,
+ "othersReceiveP99": 61707.9,
+ "othersReceiveSamples": 216743,
+ "rejoinP50": 7882,
+ "rejoinP95": 15188.3,
+ "rejoins": 3,
+ "unexpectedCloses": 114,
+ "regionGaps": 0,
+ "resyncs": 0,
+ "egressBytesPerSecond": 10103307,
+ "egressPerPeerBytesPerSecond": 10103,
+ "server": {
+  "kind": "stopped",
+  "cores": 1.0422539656486836,
+  "seconds": 136.839398746,
+  "rssMiB": 2323.8828125,
+  "loopP99ms": 33000.783871,
+  "loopMaxMs": 58753.810431,
+  "world": {
+   "width": 512,
+   "height": 256,
+   "epoch": 2,
+   "ink": 11462
+  },
+  "counters": {
+   "ws.rx_bytes": {
+    "n": 12000,
+    "mean": 98.623,
+    "sum": 1183471,
+    "max": 111
+   },
+   "overload.admitted_candidates": {
+    "n": 10350,
+    "mean": 850.409,
+    "sum": 8801736,
+    "max": 1000
+   },
+   "ws.tx_bytes": {
+    "n": 39140,
+    "mean": 31239.23,
+    "sum": 1222703455,
+    "max": 105963
+   },
+   "ws.buffered_bytes": {
+    "n": 39140,
+    "mean": 0,
+    "sum": 0,
+    "max": 0
+   },
+   "presence.ms": {
+    "n": 10483,
+    "mean": 12.126,
+    "sum": 127113.3,
+    "max": 248.16
+   },
+   "presence.recipients": {
+    "n": 10483,
+    "mean": 708.01,
+    "sum": 7422072,
+    "max": 1001
+   },
+   "ws.wire_tx_bytes": {
+    "n": 27540,
+    "mean": 44402.646,
+    "sum": 1222848861,
+    "max": 1090255
+   },
+   "commit.ms": {
+    "n": 4972,
+    "mean": 0.964,
+    "sum": 4794.7,
+    "max": 32.77
+   },
+   "delivery.ready_ms": {
+    "n": 7217494,
+    "mean": 3031.775,
+    "sum": 21881816328.9,
+    "max": 49949.31
+   },
+   "delivery.over_100ms": {
+    "n": 7217494,
+    "mean": 0.981,
+    "sum": 7080609,
+    "max": 1
+   },
+   "delivery.batch_events": {
+    "n": 26822,
+    "mean": 269.077,
+    "sum": 7217179,
+    "max": 572
+   },
+   "delivery.undelivered_events": {
+    "n": 101,
+    "mean": 200.782,
+    "sum": 20279,
+    "max": 523
+   },
+   "ws.playtest_tx_bytes": {
+    "n": 2,
+    "mean": 0,
+    "sum": 0,
+    "max": 0
+   },
+   "ws.error_429": {
+    "n": 1646,
+    "mean": 1,
+    "sum": 1646,
+    "max": 1
+   }
+  }
+ }
+}

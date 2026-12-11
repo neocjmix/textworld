@@ -14,6 +14,9 @@ export class RegionHub {
     this.subs = new Map();        // socket -> { socket, actor, chunks:Set }
     this.waiters = new Map();     // chunk -> Set<poll waiter> (pull variant)
     this.tickNo = 0;
+    this.handles = new Map();     // peer id -> small integer, stable for the session
+    this.meta = new Map();        // peer id -> "name|color" last announced
+    this.nextHandle = 1;
     this.resetEpoch();
     if (timers) { this.timer = setInterval(() => this.tick(), tickMs); this.timer.unref?.(); }
   }
@@ -35,7 +38,7 @@ export class RegionHub {
   chunk(index) {
     let chunk = this.chunks.get(index);
     if (!chunk) this.chunks.set(index, chunk = { index, seq: 0, cells: new Map(), members: new Map(),
-      dirtyPeers: new Set(), gone: new Set(), jumps: new Set(), subs: new Set(), snapshot: null, ring: [] });
+      dirtyPeers: new Set(), announce: new Set(), gone: new Set(), jumps: new Set(), subs: new Set(), snapshot: null, ring: [] });
     return chunk;
   }
   indexOf(x, y) { return chunkOf(x, y, this.world.width, this.geometry); }
@@ -50,18 +53,27 @@ export class RegionHub {
       this.dirty.add(chunk);
     }
   }
+  handle(id) {
+    let handle = this.handles.get(id);
+    if (!handle) this.handles.set(id, handle = this.nextHandle++);
+    return handle;
+  }
   peer(peer, removed = false) {
     const before = this.peerChunk.get(peer.id);
+    const label = peer.name + '|' + peer.color;
+    const relabel = this.meta.get(peer.id) !== label;
+    if (removed) { this.meta.delete(peer.id); } else this.meta.set(peer.id, label);
     const after = removed ? undefined : this.indexOf(peer.x, peer.y);
     if (before !== undefined && before !== after) {
       const old = this.chunk(before);
-      old.members.delete(peer.id); old.dirtyPeers.delete(peer.id); old.gone.add(peer.id);
+      old.members.delete(peer.id); old.dirtyPeers.delete(peer.id); old.announce.delete(peer.id); old.gone.add(this.handle(peer.id));
       old.snapshot = null; this.dirty.add(old);
     }
-    if (after === undefined) { this.peerChunk.delete(peer.id); return; }
+    if (after === undefined) { this.peerChunk.delete(peer.id); this.handles.delete(peer.id); return; }
     const chunk = this.chunk(after);
     this.peerChunk.set(peer.id, after);
-    chunk.members.set(peer.id, peer); chunk.dirtyPeers.add(peer.id); chunk.gone.delete(peer.id);
+    if (before !== after || relabel) chunk.announce.add(peer.id);
+    chunk.members.set(peer.id, peer); chunk.dirtyPeers.add(peer.id); chunk.gone.delete(this.handle(peer.id));
     chunk.snapshot = null; this.dirty.add(chunk);
   }
 
@@ -69,14 +81,21 @@ export class RegionHub {
     const index = this.peerChunk.get(peer.id);
     if (index === undefined) return;
     const chunk = this.chunk(index);
-    chunk.jumps.add(peer.id); this.dirty.add(chunk);
+    chunk.jumps.add(this.handle(peer.id)); this.dirty.add(chunk);
   }
   cellRow(cell, now) {
     const source = this.world.getCell(cell.x, cell.y) ?? { x: cell.x, y: cell.y, text: '', width: 1, leadX: null, version: 0, updatedAt: now };
     const palette = source.version ? this.world.authorColorAt(source.author, source.version) : null;
-    return [source.x, source.y, source.text, source.width ?? 1, source.leadX ?? null, source.version, palette ?? null, source.updatedAt ?? null];
+    // Age in whole seconds relative to the frame's clock; the shared marker is 5 s coarse anyway.
+    const age = Number.isFinite(source.updatedAt) ? Math.max(0, Math.round((now - source.updatedAt) / 1000)) : null;
+    return [source.x, source.y, source.text, source.width ?? 1, source.leadX ?? null, source.version, palette ?? null, age];
   }
-  peerRow(peer) { return [peer.id, peer.name, peer.color, peer.x, peer.y]; }
+  // Moves carry only [handle, x, y]; identity and label travel when a cursor
+  // enters a chunk, changes its label, or appears in a snapshot.
+  peerRow(peer, announce) {
+    const handle = this.handle(peer.id);
+    return announce ? [handle, peer.x, peer.y, peer.id, peer.name, peer.color] : [handle, peer.x, peer.y];
+  }
 
   /** Full state of one chunk, cached until the chunk changes. */
   snapshot(index) {
@@ -93,7 +112,7 @@ export class RegionHub {
       }
     }
     const text = JSON.stringify(['r', this.epoch, index, chunk.seq, 1, this.tickNo, now, rowsOut,
-      [...chunk.members.values()].map(peer => this.peerRow(peer)), [], []]);
+      [...chunk.members.values()].map(peer => this.peerRow(peer, true)), [], []]);
     this.record('regions.snapshot_built');
     chunk.snapshot = { text, buffer: Buffer.from(text) };
     return chunk.snapshot;
@@ -166,9 +185,9 @@ export class RegionHub {
     for (const chunk of this.dirty) {
       chunk.seq++; chunk.snapshot = null;
       const cells = [...chunk.cells.values()].map(cell => this.cellRow(cell, now));
-      const peers = [...chunk.dirtyPeers].map(id => chunk.members.get(id)).filter(Boolean).map(peer => this.peerRow(peer));
+      const peers = [...chunk.dirtyPeers].map(id => chunk.members.get(id)).filter(Boolean).map(peer => this.peerRow(peer, chunk.announce.has(peer.id)));
       const buffer = Buffer.from(JSON.stringify(['r', this.epoch, chunk.index, chunk.seq, 0, this.tickNo, now, cells, peers, [...chunk.gone], [...chunk.jumps]]));
-      chunk.cells.clear(); chunk.dirtyPeers.clear(); chunk.gone.clear(); chunk.jumps.clear();
+      chunk.cells.clear(); chunk.dirtyPeers.clear(); chunk.announce.clear(); chunk.gone.clear(); chunk.jumps.clear();
       frames++; frameBytes += buffer.length;
       if (this.pull) { chunk.ring.push({ seq: chunk.seq, buffer }); if (chunk.ring.length > 32) chunk.ring.shift(); }
       for (const sub of chunk.subs) {

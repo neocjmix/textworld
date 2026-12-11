@@ -36,8 +36,9 @@ export function chunksIn(rect, width, height, geometry = REGION) {
 }
 
 // Frame: ["r", epoch, chunk, seq, full, tick, now, cells, peers, gone, jumps]
-// cell row: [x, y, text, width, leadX, version, palette, stamp]
-// peer row: [id, name, color, x, y]
+// cell row: [x, y, text, width, leadX, version, palette, ageSeconds]
+// peer row: [handle, x, y] or, when announced, [handle, x, y, id, name, color]
+// gone / jumps: handles
 export const FRAME = Object.freeze({ epoch: 1, chunk: 2, seq: 3, full: 4, tick: 5, now: 6, cells: 7, peers: 8, gone: 9, jumps: 10 });
 
 /**
@@ -57,6 +58,8 @@ export class RegionStore {
     this.versions = new Map();    // version -> { stamp, palette }
     this.peers = new Map();       // id -> raw peer row object
     this.peerChunk = new Map();   // id -> chunk
+    this.labels = new Map();      // handle -> { id, name, color }
+    this.last = { changed: [], gone: [], jumps: [] };
     this.offset = 0;              // server clock - local clock
     this.tick = 0;
     this.gaps = 0;
@@ -100,7 +103,9 @@ export class RegionStore {
     const estimate = now - this.clock();
     if (!this.offsetSet || estimate > this.offset) { this.offset = estimate; this.offsetSet = true; }
     const serverNow = this.serverNow();
-    for (const [x, y, text, width, leadX, version, palette, stamp] of cells) {
+    const last = this.last = { changed: [], gone: [], jumps: [] };
+    for (const [x, y, text, width, leadX, version, palette, age] of cells) {
+      const stamp = age === null ? null : now - age * 1000;
       const key = this.key(x, y);
       chunk.cells.add(key);
       this.versions.set(version, { stamp, palette });
@@ -112,12 +117,21 @@ export class RegionStore {
         if (markVisible(freshness(stamp, serverNow))) this.marks.set(key, version); else this.marks.delete(key);
       }
     }
-    for (const id of gone) if (this.peerChunk.get(id) === index) { this.peers.delete(id); this.peerChunk.delete(id); }
-    for (const [id, name, color, x, y] of peers) {
+    for (const handle of gone) {
+      const id = this.labels.get(handle)?.id;
+      if (id !== undefined && this.peerChunk.get(id) === index) { this.peers.delete(id); this.peerChunk.delete(id); last.gone.push(id); }
+    }
+    for (const [handle, x, y, ...label] of peers) {
+      if (label.length) this.labels.set(handle, { id: label[0], name: label[1], color: label[2] });
+      const known = this.labels.get(handle);
+      if (!known) continue; // an announcement always precedes moves for a subscriber
+      const { id, name, color } = known;
       this.peers.set(id, { id, name, color, x, y });
+      last.changed.push(id);
       this.peerChunk.set(id, index);
       chunk.peers.add(id);
     }
+    for (const handle of frame[10] || []) { const id = this.labels.get(handle)?.id; if (id !== undefined) last.jumps.push(id); }
     return 'ok';
   }
   band(stamp) { return freshness(stamp, this.serverNow()); }
