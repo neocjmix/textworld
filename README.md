@@ -49,11 +49,11 @@ npm start
 
 `npm start`는 먼저 `npm run build`로 브라우저 JS·CSS의 내용 해시와 HTML을 생성합니다. Railway도 빌드 후 서버를 시작합니다. `PORT`와 `TEXTWORLD_DB`로 포트·DB 경로를 설정할 수 있습니다. 기본 DB는 `data/world.sqlite`이며 git에서 제외합니다. 재시작하면 셀·출처·현재 크기가 복구됩니다. 한 DB에 서버 **한 프로세스만** 실행하세요. [CDN 캐시와 배포 자동 무효화](docs/CDN.md)
 
-상주 봇의 행동과 대사는 운영자가 [ChatGPT GM 플러그인](docs/GM_CHATGPT.md)에서 조정할 수 있습니다.
+상주 봇의 행동과 대사는 운영자가 [ChatGPT GM 플러그인](docs/GM_CHATGPT.md) 또는 [Claude Code 커넥터](docs/GM_CLAUDE_CODE.md)에서 조정할 수 있습니다.
 
 ## 봇·에이전트 참여
 
-초기 공개 기간에 자동 참여는 운영자가 승인한 테스트와 상주 GM으로 제한합니다. 테스트 참가자는 전용 키로 MCP 또는 HTTP 세션을 열고, 일반 참여자와 같은 시야·입력 예산을 사용합니다. GM 조종은 별도의 운영자 OAuth 승인이 필요합니다. [테스트 MCP](docs/MCP.md) · [HTTP API와 SDK](docs/AGENT_API.md) · [GM 플러그인](docs/GM_CHATGPT.md)
+초기 공개 기간에 자동 참여는 운영자가 승인한 테스트와 상주 GM으로 제한합니다. 테스트 참가자는 전용 키로 MCP 또는 HTTP 세션을 열고, 일반 참여자와 같은 시야·입력 예산을 사용합니다. GM 조종은 별도의 운영자 OAuth 승인이 필요합니다. [테스트 MCP](docs/MCP.md) · [HTTP API와 SDK](docs/AGENT_API.md) · [GM 플러그인](docs/GM_CHATGPT.md) · [Claude Code 커넥터](docs/GM_CLAUDE_CODE.md)
 
 ## 검증
 

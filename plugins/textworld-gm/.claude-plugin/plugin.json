@@ -1,0 +1,9 @@
+{
+  "name": "textworld-gm",
+  "version": "1.3.0",
+  "description": "Literally 운영자가 상주 봇의 행동과 대사를 조정하는 도구",
+  "homepage": "https://github.com/neocjmix/textworld/blob/main/docs/GM_CLAUDE_CODE.md",
+  "author": {
+    "name": "Literally"
+  }
+}

@@ -830,3 +830,16 @@ GM의 공개 이름을 bot-0001로 변경했다. 사람은 우상단 메뉴에�
 - **기각한 대안**
   - 기존 경로와 새 경로를 병행하는 이중화는 사용자 지시로 하지 않는다.
   - Redis·외부 저장소는 지금 단계에서 운영 비용만 늘린다.
+
+## GM 커넥터를 Claude Code로 확장
+
+- **결정**
+  - ChatGPT용 GM OAuth 서버를 그대로 두고 허용 콜백만 넓힌다. 서버 주소, 도구, 운영자 승인, 토큰 저장소는 공유한다.
+  - Claude Code의 루프백(`http://localhost|127.0.0.1|[::1]:<포트>/callback`)과 Claude 웹·데스크톱 커넥터(`https://claude.{ai,com}/api/mcp/auth_callback`)를 허용한다.
+  - 같은 `plugins/textworld-gm` 폴더에 Claude Code용 `.claude-plugin/plugin.json`과 `.mcp.json`을 더한다. 저장소 루트에 마켓플레이스를 둔다. 스킬 하나를 두 플랫폼이 함께 쓴다.
+- **근거**
+  - Claude Code는 실행마다 다른 포트로 DCR(`token_endpoint_auth_method: none`, PKCE, `resource`, `scope`)을 한다. 실제 2.1.345의 요청으로 이를 확인했다.
+  - 그래서 루프백 콜백은 포트를 비교하지 않는다(RFC 8252 §7.3). 대신 호스트와 경로를 고정한다. 코드는 승인 요청에 쓴 콜백에서만 교환된다.
+  - Chromium은 폼 제출 뒤의 리디렉션에도 CSP `form-action`을 적용한다. 그래서 고정값 `chatgpt.com` 대신 요청별 콜백 출처를 넣는다.
+- **기각**
+  - Claude Code 전용 엔드포인트나 정적 API 키 헤더는 쓰지 않는다. 운영자 키가 클라이언트 설정에 남지 않도록 하는 기존 원칙과 어긋나고, 두 번째 인증 경로를 만든다.

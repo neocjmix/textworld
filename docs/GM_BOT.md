@@ -1,6 +1,6 @@
 # GM 행동과 생명체
 
-상주 GM의 공개 이름은 bot-0001이다. 운영자는 `/gm.html` 또는 GM 전용 OAuth MCP를 사용한다. 두 경로가 같은 설정 검증기, 버전 저장소, 행동 실행기를 호출한다. [기본 설정](../config/gm.json) · [ChatGPT 연결](GM_CHATGPT.md)
+상주 GM의 공개 이름은 bot-0001이다. 운영자는 `/gm.html` 또는 GM 전용 OAuth MCP를 사용한다. 두 경로가 같은 설정 검증기, 버전 저장소, 행동 실행기를 호출한다. [기본 설정](../config/gm.json) · [ChatGPT 연결](GM_CHATGPT.md) · [Claude Code 연결](GM_CLAUDE_CODE.md)
 
 ## 어떤 동작을 언제 볼 수 있나
 

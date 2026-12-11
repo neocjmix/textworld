@@ -14,7 +14,7 @@ https://textworld-production-987c.up.railway.app/gm/mcp
 >
 > hop_walk를 한 번 보여주고 자동 모드로 돌아가.
 
-[설치용 플러그인 패키지](../plugins/textworld-gm)는 같은 주소와 OAuth 등록 방식, 행동 편집용 스킬을 포함한다. [OpenAI 플러그인 연결 절차](https://developers.openai.com/plugins/deploy/connect-chatgpt/)에서 현재 ChatGPT 메뉴를 확인할 수 있다.
+[설치용 플러그인 패키지](../plugins/textworld-gm)는 ChatGPT와 [Claude Code](GM_CLAUDE_CODE.md)가 함께 쓴다. 이 패키지는 같은 주소와 OAuth 등록 방식, 행동 편집용 스킬을 포함한다. [OpenAI 플러그인 연결 절차](https://developers.openai.com/plugins/deploy/connect-chatgpt/)에서 현재 ChatGPT 메뉴를 확인할 수 있다.
 
 | 도구 | 동작 |
 | --- | --- |

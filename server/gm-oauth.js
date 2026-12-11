@@ -1,5 +1,6 @@
 // Single-operator OAuth issuer for the GM resource. Only the consent form sees
-// the GM key. ChatGPT receives opaque credentials scoped to this one resource.
+// the GM key. Connected clients (ChatGPT, Claude, Claude Code) receive opaque
+// credentials scoped to this one resource.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readBody } from './agent-http.js';
 
@@ -13,7 +14,15 @@ const random = () => randomBytes(32).toString('base64url');
 const digest = text => createHash('sha256').update(text).digest();
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && timingSafeEqual(digest(a), digest(b));
 const fail = (code = 'invalid_request', status = 400) => Object.assign(new Error(code), {status});
-const callbacks = /^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|connector\/oauth\/[a-zA-Z0-9_-]{1,128})$/;
+const chatgpt = /^https:\/\/chatgpt\.com\/(?:connector_platform_oauth_redirect|connector\/oauth\/[a-zA-Z0-9_-]{1,128})$/;
+const claude = /^https:\/\/claude\.(?:ai|com)\/api\/mcp\/auth_callback$/;
+// Native apps such as Claude Code receive the code on a loopback listener whose
+// port changes between runs (RFC 8252 §7.3): the port is not part of the match.
+const loopback = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d{1,5}\/callback$/;
+const clientOf = uri => chatgpt.test(uri) ? 'ChatGPT' : claude.test(uri) ? 'Claude' : loopback.test(uri) ? 'Claude Code' : null;
+const anyPort = uri => { const url = new URL(uri); url.port = ''; return url.href; };
+const sameRedirect = (registered, given) => typeof given === 'string' && (given === registered
+  || (loopback.test(registered) && loopback.test(given) && anyPort(registered) === anyPort(given)));
 const authMethods = ['none', 'client_secret_basic', 'client_secret_post'];
 const verifierPattern = /^[a-zA-Z0-9_.~-]{43,128}$/;
 
@@ -27,10 +36,10 @@ async function form(req) {
   return new URLSearchParams(Buffer.concat(chunks).toString());
 }
 
-const consent = `<!doctype html><html lang="ko"><meta charset="utf-8">
+const consent = client => `<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Literally GM 연결</title>
 <style>html{font:16px system-ui;color:#242424}main{max-width:25rem;margin:12vh auto;padding:1.5rem}h1{font-size:1.5rem}p{line-height:1.6}input,button{display:block;width:100%;box-sizing:border-box;font:inherit;margin:.6rem 0 1.2rem;padding:.75rem;border:1px solid #aaa;border-radius:.65rem}button{background:#222;color:white}</style>
-<main><h1>ChatGPT에 GM 연결</h1><p>이 연결로 bot-0001의 행동 설정을 읽고 바꾸거나, 공개 월드에서 행동을 실행할 수 있습니다.</p>
+<main><h1>${client}에 GM 연결</h1><p>${client === 'Claude Code' ? '이 컴퓨터에서 실행 중인 Claude Code가 연결을 요청했습니다. ' : ''}이 연결로 bot-0001의 행동 설정을 읽고 바꾸거나, 공개 월드에서 행동을 실행할 수 있습니다.</p>
 <form method="post"><label>Literally 운영자 키<input name="key" type="password" required autocomplete="current-password"></label>
 <button>연결 허용</button></form></main></html>`;
 
@@ -50,7 +59,7 @@ export function createGMOAuth({token, db, issuer, charge, verifyOperator, now = 
   // Signed registration receipts avoid allocating storage for public discovery.
   function register(body) {
     const redirects = body?.redirect_uris, method = body?.token_endpoint_auth_method ?? 'client_secret_basic';
-    if (!Array.isArray(redirects) || redirects.length !== 1 || typeof redirects[0] !== 'string' || !callbacks.test(redirects[0])) throw fail('invalid_redirect_uri');
+    if (!Array.isArray(redirects) || redirects.length !== 1 || typeof redirects[0] !== 'string' || !clientOf(redirects[0])) throw fail('invalid_redirect_uri');
     if (!authMethods.includes(method)) throw fail('invalid_client_metadata');
     const data = Buffer.from(JSON.stringify([random(), redirects[0], method])).toString('base64url');
     const id = data + '.' + sign('registration', data);
@@ -78,7 +87,7 @@ export function createGMOAuth({token, db, issuer, charge, verifyOperator, now = 
   }
   function authorizeRequest(params) {
     const client = registration(params.get('client_id'));
-    if (params.get('redirect_uri') !== client.redirect || params.get('response_type') !== 'code'
+    if (!sameRedirect(client.redirect, params.get('redirect_uri')) || params.get('response_type') !== 'code'
       || params.get('resource') !== resource || (params.get('scope') ?? gmScope) !== gmScope
       || params.get('code_challenge_method') !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(params.get('code_challenge') || '')) throw fail();
     return client;
@@ -95,7 +104,7 @@ export function createGMOAuth({token, db, issuer, charge, verifyOperator, now = 
       until=row.access_until;
     } else if (fields.get('grant_type') === 'authorization_code') {
       const key=fields.get('code'), code=codes.get(key), verifier=fields.get('code_verifier') || '';
-      if (!code || code.until <= time || code.client !== client.id || fields.get('redirect_uri') !== client.redirect
+      if (!code || code.until <= time || code.client !== client.id || fields.get('redirect_uri') !== code.redirect
         || !verifierPattern.test(verifier) || !same(digest(verifier).toString('base64url'),code.challenge)) throw fail('invalid_grant');
       codes.delete(key);
       grants.add.run(accessHash,refreshHash,client.id,until,time+week); grants.trim.run();
@@ -124,12 +133,14 @@ export function createGMOAuth({token, db, issuer, charge, verifyOperator, now = 
             code_challenge_methods_supported:['S256'], authorization_response_iss_parameter_supported:true});
       } else if (path === authPath+'/authorize') {
         const params=url.searchParams, client=authorizeRequest(params);
-        res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://chatgpt.com; frame-ancestors 'none'; base-uri 'none'");
+        const redirect=params.get('redirect_uri');
+        // Chromium applies form-action to the redirect that follows the POST.
+        res.setHeader('Content-Security-Policy',`default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${new URL(redirect).origin}; frame-ancestors 'none'; base-uri 'none'`);
         if (req.method === 'GET') {
           // A native form POST needs its same-origin Origin for the consent check below.
           res.setHeader('Referrer-Policy', 'same-origin');
           res.setHeader('Cross-Origin-Opener-Policy','unsafe-none');
-          res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(consent);
+          res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(consent(clientOf(client.redirect)));
         } else {
           if (req.method !== 'POST') throw fail('method_not_allowed',405);
           if (req.headers.origin !== issuer) throw fail('invalid_origin',403);
@@ -139,8 +150,8 @@ export function createGMOAuth({token, db, issuer, charge, verifyOperator, now = 
           const code=random(), time=now();
           for (const [id,item] of codes) if (item.until <= time) codes.delete(id);
           if (codes.size >= 64) throw fail('temporarily_unavailable',429);
-          codes.set(code,{client:client.id,challenge:params.get('code_challenge'),until:time+60_000});
-          const target=new URL(client.redirect);target.searchParams.set('code',code);target.searchParams.set('iss',issuer);
+          codes.set(code,{client:client.id,redirect,challenge:params.get('code_challenge'),until:time+60_000});
+          const target=new URL(redirect);target.searchParams.set('code',code);target.searchParams.set('iss',issuer);
           if(params.has('state')) target.searchParams.set('state',params.get('state'));
           res.writeHead(303,{Location:target.href});res.end();
         }

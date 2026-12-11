@@ -1,0 +1,14 @@
+{
+  "name": "literally",
+  "owner": {
+    "name": "Literally"
+  },
+  "description": "Literally 운영 도구 모음",
+  "plugins": [
+    {
+      "name": "textworld-gm",
+      "source": "./plugins/textworld-gm",
+      "description": "Literally 상주 GM 봇의 행동·대사·도안을 조정하는 MCP 커넥터와 스킬"
+    }
+  ]
+}
