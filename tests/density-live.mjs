@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
+import { createServerDecoder, clientMessage } from './server-message.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 const { userAgent } = devices['Pixel 7'];
 
@@ -11,12 +12,12 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'
 try {
   const context=await browser.newContext({ userAgent, viewport:{width:800,height:600}});
   const pages=await Promise.all([context.newPage(),context.newPage()]),errors=[],protocol=[],inputBytes=[],contextBytes=[];
-  for(const page of pages){page.on('pageerror',e=>errors.push(e.message));page.on('websocket',ws=>{
+  for(const page of pages){page.on('pageerror',e=>errors.push(e.message));page.on('websocket',ws=>{const decode=createServerDecoder();
     ws.on('framereceived',e=>{
-      const m=JSON.parse(String(e.payload));if(m.type==='error')protocol.push(m.code);
-      if(m.type==='snapshot')contextBytes.push(Buffer.byteLength(JSON.stringify(m.input)));
+      for(const m of decode(e.payload)){if(m.type==='error')protocol.push(m.code);
+      if(m.type==='snapshot')contextBytes.push(Buffer.byteLength(JSON.stringify(m.input)));}
     });
-    ws.on('framesent',e=>{const m=JSON.parse(String(e.payload));if(m.type==='input')inputBytes.push(Buffer.byteLength(String(e.payload)));});
+    ws.on('framesent',e=>{const m=clientMessage(e.payload);if(m.type==='input')inputBytes.push(Buffer.byteLength(String(e.payload)));});
   });}
   await Promise.all(pages.map((p,i)=>p.goto(`http://127.0.0.1:${port}/#x=2&y=${4+i*6}`)));
   await Promise.all(pages.map(p=>p.waitForFunction(()=>window.textworld?.inspect().connected)));

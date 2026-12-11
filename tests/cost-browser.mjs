@@ -11,7 +11,7 @@ if (!url) {
   const address = await app.listen(0, '127.0.0.1');
   url = `http://127.0.0.1:${address.port}/cost.html`;
 }
-const cfg={headless:true,executablePath:'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']};
+const cfg={headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']};
 if(url.startsWith('https:')&&process.env.HTTPS_PROXY){const p=new URL(process.env.HTTPS_PROXY);cfg.proxy={server:p.protocol+'//'+p.host};if(p.username)cfg.proxy.username=decodeURIComponent(p.username);if(p.password)cfg.proxy.password=decodeURIComponent(p.password);}
 const browser=await chromium.launch(cfg);
 const usd=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);

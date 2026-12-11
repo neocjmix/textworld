@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, devices } from 'playwright';
 import { createTextworld } from '../server/index.js';
-import { decodeWire } from '../shared/wire.js';
+import { createServerDecoder, clientMessage } from './server-message.js';
 
 const app = createTextworld({ storagePath: ':memory:' });
 const { port } = await app.listen(0, '127.0.0.1');
@@ -13,14 +13,12 @@ let selfId;
 const jumps = [], errors = [];
 first.on('pageerror', e => errors.push(e.message));
 observer.on('pageerror', e => errors.push(e.message));
-first.on('websocket', socket => socket.on('framereceived', frame => {
-  const message = decodeWire(JSON.parse(frame.payload.toString()));
-  if (message.type === 'snapshot' && !selfId) selfId = message.selfId;
-}));
-observer.on('websocket', socket => socket.on('framereceived', frame => {
-  const message = decodeWire(JSON.parse(frame.payload.toString()));
-  if (message.type === 'jump') jumps.push(message.id);
-}));
+first.on('websocket', socket => { const decode = createServerDecoder(); socket.on('framereceived', frame => {
+  for (const message of decode(frame.payload)) if (message.type === 'snapshot' && !selfId) selfId = message.selfId;
+}); });
+observer.on('websocket', socket => { const decode = createServerDecoder(); socket.on('framereceived', frame => {
+  for (const message of decode(frame.payload)) if (message.type === 'jump') jumps.push(message.id);
+}); });
 try {
   await Promise.all(pages.map(page => page.goto(`http://127.0.0.1:${port}/#x=64&y=32`)));
   await Promise.all(pages.map(page => page.waitForFunction(() => window.textworld?.inspect().connected)));

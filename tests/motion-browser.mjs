@@ -1,4 +1,4 @@
-import { decodeWire } from '../shared/wire.js';
+import { createServerDecoder, clientMessage } from './server-message.js';
 // Real Chromium pointer/wheel/touch integration. This is not a physical device
 // or OS-trackpad validation; native wheel tails are supplied explicitly below.
 import assert from 'node:assert/strict';
@@ -114,9 +114,9 @@ try {
   const second = await browser.newContext({ userAgent });
   const a = await first.newPage(), b = await second.newPage();
   let actor;
-  a.on('websocket', socket => socket.on('framereceived', frame => {
-    const msg = decodeWire(JSON.parse(frame.payload.toString())); if (msg.type === 'snapshot') actor = msg.selfId;
-  }));
+  a.on('websocket', socket => { const decode = createServerDecoder(); socket.on('framereceived', frame => {
+    for (const msg of decode(frame.payload)) if (msg.type === 'snapshot') actor = msg.selfId;
+  }); });
   await Promise.all([ready(a), ready(b)]);
   await mouseFlick(a);
   const released = (await state(a)).cursor;

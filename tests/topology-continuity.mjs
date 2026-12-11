@@ -1,4 +1,4 @@
-import { decodeWire } from '../shared/wire.js';
+import { clientMessage } from './server-message.js';
 import assert from 'node:assert/strict';
 import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
@@ -40,33 +40,35 @@ try {
   const near=await b.evaluate(()=>window.textworld.inspect());assert.equal(near.composing,false);
   await b.locator('#input').focus();await b.keyboard.insertText('새');await b.waitForFunction(()=>window.textworld.inspect().pending===0);
   assert.equal(app.world.getCell(near.cursor.x,near.cursor.y).text,'새');
+  // A lost region frame leaves a sequence gap: the browser asks for a full
+  // snapshot once and resumes the live map.
   const recovering = await context.newPage();
-  let corruptNext = false, patches = 0, repairs = 0;
+  let dropNext = false, dropped = 0, repairs = 0;
   await recovering.routeWebSocket('**/ws', client => {
     const upstream = client.connectToServer();
-    client.onMessage(raw => { if (decodeWire(JSON.parse(raw)).type === 'sync') repairs++; upstream.send(raw); });
+    client.onMessage(raw => { if (clientMessage(raw).type === 'sync') repairs++; upstream.send(raw); });
     upstream.onMessage(raw => {
-      const message = decodeWire(JSON.parse(raw));
-      if (corruptNext && message.basis) {
-        corruptNext = false; patches++; message.basis.revision++;
-        client.send(JSON.stringify(message));
-      } else client.send(raw);
+      if (dropNext && typeof raw !== 'string' && raw[0] === 0x42) { dropNext = false; dropped++; return; }
+      client.send(raw);
     });
   });
-  await recovering.goto(`http://127.0.0.1:${port}/`);
+  await recovering.goto(`http://127.0.0.1:${port}/#x=300&y=40`);
   await recovering.waitForFunction(() => window.textworld?.inspect().connected);
-  // Let the browser negotiate its topology format before the server changes epoch.
-  const readySocket = [...app.wss.clients].at(-1);
-  for (let attempt=0; attempt<100 && !readySocket.topologyDelta; attempt++) await recovering.waitForTimeout(20);
-  assert.ok(readySocket.topologyDelta);
+  await recovering.waitForFunction(() => document.getElementById('intro').hidden);
+  const spot = (await recovering.evaluate(() => window.textworld.inspect())).cursor;
   const beforeRepairs = repairs;
-  corruptNext = true;
-  app.world.resize(app.world.width+2,app.world.height,[],{seed:61});
-  await recovering.waitForFunction(epoch => window.textworld.inspect().world.epoch === epoch,app.world.epoch);
-  assert.equal(patches,1);
-  assert.equal(repairs,beforeRepairs+1);
+  dropNext = true;
+  app.world.applyWrite({ author: 'tool', id: 'lost', epoch: app.world.epoch, x: spot.x + 3, y: spot.y, text: 'L' });
+  await recovering.waitForTimeout(150);
+  app.world.applyWrite({ author: 'tool', id: 'after', epoch: app.world.epoch, x: spot.x + 4, y: spot.y, text: 'R' });
+  await recovering.waitForFunction(({ x, y }) => {
+    const cells = window.textworld.inspect().cells;
+    return cells.some(c => c.x === x + 3 && c.y === y && c.text === 'L') && cells.some(c => c.x === x + 4 && c.y === y && c.text === 'R');
+  }, spot);
+  assert.equal(dropped, 1);
+  assert.equal(repairs, beforeRepairs + 1);
   await recovering.close();
-  console.log('PASS mismatched topology revision requests a full snapshot and resumes the live map');
+  console.log('PASS a lost region frame requests one full snapshot and resumes the live map');
   await mkdir('artifacts',{recursive:true});await a.screenshot({path:'artifacts/topology-local-continuity.png'});
   assert.deepEqual(errors,[]);
   console.log('PASS two browsers: remote resize preserves text pixels, active Korean composition and reconversion; a crossed seam corrects the cursor');

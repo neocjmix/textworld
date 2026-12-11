@@ -1,5 +1,5 @@
 import { agentTestToken } from './test-agent-key.js';
-import { decodeWire } from '../shared/wire.js';
+import { createServerDecoder, clientMessage } from './server-message.js';
 import assert from 'node:assert/strict';
 import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
@@ -9,21 +9,21 @@ const { userAgent } = devices['Pixel 7'];
 
 const app = createTextworld({ agentTestToken, storagePath: ':memory:', now: () => 1000000 });
 const { port } = await app.listen(0, '127.0.0.1'), base = 'http://127.0.0.1:' + port;
-const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium', args: ['--no-sandbox'] });
 const results = [], errors = [];
 let agent;
 try {
   const context = await browser.newContext({ userAgent, viewport: { width: 1000, height: 800 } });
   let hold = false, queued = [];
   await context.routeWebSocket('**/ws', ws => {
-    const server = ws.connectToServer();
+    const server = ws.connectToServer(), decode = createServerDecoder();
     ws.onMessage(data => {
-      const m = decodeWire(JSON.parse(String(data)));
+      const m = clientMessage(data);
       if (hold && m.type === 'input') queued.push(() => server.send(data)); else server.send(data);
     });
     server.onMessage(data => {
-      const m = decodeWire(JSON.parse(String(data)));
-      if (m.type === 'error') errors.push(m);
+      const decoded = decode(data);
+      for (const m of decoded) if (m.type === 'error') errors.push(m);
       ws.send(data);
     });
   });

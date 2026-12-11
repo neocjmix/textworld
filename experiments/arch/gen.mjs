@@ -3,20 +3,8 @@
 // Sampled readers fully decode to time other participants' writes.
 import { WebSocket } from 'ws';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { decodeWire } from '../../shared/wire.js';
-import { chunksIn, decodeBinary } from '../../shared/regions.js';
-import http from 'node:http';
-const agent = new http.Agent({ keepAlive: true, maxSockets: Infinity });
-const get = url => new Promise((resolve, reject) => {
-  http.get(url, { agent }, response => {
-    const parts = [];
-    response.on('data', part => parts.push(part));
-    response.on('end', () => resolve({ status: response.statusCode, text: Buffer.concat(parts).toString(),
-      headerBytes: response.rawHeaders.reduce((a, h) => a + h.length + 2, 17) }));
-    response.on('error', reject);
-  }).on('error', reject);
-});
-
+import { WIRE_VERSION } from '../../shared/wire.js';
+import { decodeBinary } from '../../shared/regions.js';
 const abs = () => performance.timeOrigin + performance.now();
 let cfg, people = new Map(), stats;
 const sockets = new Map();
@@ -28,7 +16,7 @@ function fresh() {
 
 function connect(p, { recording = false } = {}) {
   const started = abs();
-  const url = 'ws://127.0.0.1:' + cfg.port + '/ws' + (cfg.mode === 'regions' ? '?regions=1' : cfg.mode === 'regions2' ? '?regions=2' : cfg.mode === 'pull' ? '?regions=pull' : '');
+  const url = 'ws://127.0.0.1:' + cfg.port + '/ws';
   const ws = new WebSocket(url, { localAddress: '127.' + (1 + Math.floor(p.i / 62500)) + '.' + Math.floor((p.i % 62500) / 250) + '.' + ((p.i % 250) + 2),
     handshakeTimeout: 20000, perMessageDeflate: false });
   const c = { ws, p, seq: 0, epoch: 1, placed: false, chunkSeq: new Map(), pending: new Map() };
@@ -47,29 +35,24 @@ function connect(p, { recording = false } = {}) {
       if (!needs) return;
       let m;
       if (isBinary) {
-        if (raw[0] === 0x52 && !sampled) return;
+        if (raw[0] !== 0x53 && !sampled) return;
         const decoded = decodeBinary(new Uint8Array(raw.buffer, raw.byteOffset, raw.length), c.width || 512);
-        if (decoded.frame) return frame(c, decoded.frame);
+        if (decoded.frames) { for (const f of decoded.frames) frame(c, f); return; }
         m = decoded.snapshot; c.width = m.world.width;
       } else {
         const text = raw.toString();
-        if (!sampled && c.placed && !text.includes('"ack"') && !text.includes('"error"') && !text.includes('"snapshot"')) return;
+        if (!sampled && c.placed && !text.includes('"ack"') && !text.includes('"error"')) return;
         m = JSON.parse(text);
       }
-      if (Array.isArray(m) && m[0] === 'r') return frame(c, m);
-      if (Array.isArray(m) && m[0] === 'tw3') return; // subscription list
-      m = decodeWire(m);
-      for (const item of m.type === 'batch' ? m.messages : [m]) {
+      if (Array.isArray(m)) return; // tw3 subscription list
+      for (const item of [m]) {
         if (item.type === 'snapshot') {
           c.epoch = item.world.epoch;
           if (item.regions) for (const f of item.regions.frames) frame(c, f);
-          if (!c.hello) { c.hello = true; ws.send(JSON.stringify({ type: 'hello', batchVersion: 1, wireVersion: 2, topologyDelta: 1, view: p.view })); place(); }
+          if (!c.hello) { c.hello = true; ws.send(JSON.stringify({ type: 'hello', wireVersion: WIRE_VERSION, view: p.view })); place(); }
           else if (stats.recording) stats.resyncs++;
-        } else if (item.type === 'view') {
-          c.epoch = item.world.epoch;
-          if (sampled && c.placed && stats.recording) for (const cell of item.observation.cells || []) if (cell.text) see(c, cell.version);
         } else if (item.type === 'ack') {
-          if (item.id === 'place') { c.placed = true; clearTimeout(timer); if (cfg.mode === 'pull') pollLoop(c); resolve(abs() - started); continue; }
+          if (item.id === 'place') { c.placed = true; clearTimeout(timer); resolve(abs() - started); continue; }
           const input = c.pending.get(item.id);
           if (!input) continue;
           c.pending.delete(item.id);
@@ -86,20 +69,6 @@ function connect(p, { recording = false } = {}) {
   });
 }
 
-async function pollLoop(c) {
-  const p = c.p, cols = Math.min(p.view.cols, 512), rows = Math.min(p.view.rows, 256);
-  const wants = new Map([...chunksIn({ x: p.x - Math.floor(cols / 2), y: p.y - Math.floor(rows / 2), cols, rows }, 512, 256)].map(i => [i, -1]));
-  while (!c.replaced && c.ws.readyState === WebSocket.OPEN) {
-    const url = 'http://127.0.0.1:' + cfg.port + '/api/regions/poll?e=' + c.epoch + '&c=' + [...wants].map(([i, s]) => i + '.' + s).join(',');
-    let response;
-    try { response = await get(url); }
-    catch { if (stats.recording) stats.errors.poll = (stats.errors.poll || 0) + 1; await sleep(100); continue; }
-    const text = response.text;
-    if (stats.recording) { stats.bytes += Buffer.byteLength(text) + response.headerBytes; stats.messages++; stats.polls = (stats.polls || 0) + 1; }
-    if (response.status !== 200) { await sleep(50); continue; }
-    for (const f of JSON.parse(text)) { wants.set(f[2], f[3]); frame(c, f); }
-  }
-}
 function see(c, version) {
   if (c.seenVersions?.has(version)) return;
   (c.seenVersions ??= new Set()).add(version);

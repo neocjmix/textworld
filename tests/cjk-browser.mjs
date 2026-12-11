@@ -1,4 +1,4 @@
-import { decodeWire } from '../shared/wire.js';
+import { createServerDecoder, clientMessage } from './server-message.js';
 // Actual Chromium composition and target ranges through the complete app and
 // two independent WebSocket clients. CDP is not a physical OS keyboard test.
 import assert from 'node:assert/strict';
@@ -142,11 +142,9 @@ async function scenario(name, run, { mobile = false, x = 10, y = 8, seed = [], l
   for (const [item, messages] of [[page, actorMessages], [observer, observerMessages]]) {
     item.setDefaultTimeout(6000);
     item.on('pageerror', error => errors.push(error.message));
-    item.on('websocket', socket => socket.on('framereceived', frame => {
-      const message = decodeWire(JSON.parse(frame.payload.toString()));
-      if (message.type === 'batch') messages.push(...message.messages);
-      else messages.push(message);
-    }));
+    item.on('websocket', socket => { const decode = createServerDecoder(); socket.on('framereceived', frame => {
+      messages.push(...decode(frame.payload));
+    }); });
   }
   try {
     const url = `http://127.0.0.1:${port}/#x=${x}&y=${y}`;
@@ -271,7 +269,8 @@ try {
     assert.deepEqual(after.cursor, { x: 100 + 2 * phrase.length, y: 100 });
     assert.equal(await page.locator('#input').textContent(), phrase);
     assert.equal(after.observedView.cols, before.observedView.cols, 'Typing cannot expand observation privileges');
-    assert.ok(after.cells.every(cell => ((cell.x - after.observedView.x + after.world.width) % after.world.width) < after.observedView.cols + 1));
+    // Region delivery shares whole 32-column chunks, kept half a chunk past the view (hysteresis).
+    assert.ok(after.cells.every(cell => ((cell.x - after.observedView.x + 64 + after.world.width) % after.world.width) < after.observedView.cols + 128));
     assert.ok(!after.cells.some(cell => cell.x === 100 && cell.y === 100), 'Earlier text outside the new view must leave the browser cache');
     await observed(observer, 100, 100, phrase[0], seq + 1);
   }, { mobile: true, x: 100, y: 100, largeWorld: true });

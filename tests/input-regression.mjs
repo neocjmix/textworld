@@ -243,7 +243,7 @@ try {
     for (const socket of app.wss.clients) {
       const send = socket.send.bind(socket);
       socket.send = (data, ...args) => {
-        if (!hold || JSON.parse(String(data)).type !== 'ack') send(data, ...args);
+        if (!hold || typeof data !== 'string' || JSON.parse(data).type !== 'ack') send(data, ...args);
       };
     }
     const cdp = await nativeSession(page);

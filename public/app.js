@@ -939,11 +939,20 @@ function receiveRegionFrame(frame) {
   if (changed.length || gone.length) {
     for (const id of gone) peers.delete(id);
     for (const id of changed) peers.set(id, displayPeer(regions.peers.get(id)));
+    if (changed.includes(selfId)) { syncSelfAppearance(); followObservedView(); }
     peerCursors.invalidate();
     showPopulation();
   }
   for (const id of jumps) if (id !== selfId) peerCursors.jump(id);
   return true;
+}
+// The server observes the view centred on this participant's cursor (shared
+// viewRectangle rule); recentre locally instead of receiving every move.
+function followObservedView() {
+  const me = peers.get(selfId);
+  if (!me || !observedView || !world) return;
+  observedView = { ...observedView, x: wrap(me.x - Math.floor(observedView.cols / 2), world.width),
+    y: wrap(me.y - Math.floor(observedView.rows / 2), world.height) };
 }
 function receiveRegionList([, , epoch, list, rect]) {
   if (!regions || awaitingViewSnapshot || epoch !== world?.epoch) return;

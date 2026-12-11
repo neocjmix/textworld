@@ -133,7 +133,11 @@ export class RegionHub {
     }
     const added = [...next].filter(index => !sub.chunks.has(index));
     const removed = [...sub.chunks].filter(index => !next.has(index));
-    if (!added.length && !removed.length) return { changed: false, rect, list: [...next], added };
+    // The client recentres its observed rectangle on its own cursor, so only a
+    // new chunk set or a new view size needs to be announced.
+    const resized = sub.cols !== rect.cols || sub.rows !== rect.rows;
+    sub.cols = rect.cols; sub.rows = rect.rows;
+    if (!added.length && !removed.length) return { changed: resized, rect, list: [...next], added };
     // Equal limits for every participant: newly observed area is charged.
     if (charge) charge(added.length * this.geometry.cols * this.geometry.rows);
     for (const index of removed) this.chunks.get(index)?.subs.delete(sub);

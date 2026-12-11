@@ -1,4 +1,4 @@
-import { decodeWire } from '../shared/wire.js';
+import { createServerDecoder, clientMessage } from './server-message.js';
 // Real browser editing against a real server with held inbound messages.
 // A 300ms minimum delivery delay exposes optimistic paint/ack handoff bugs
 // without making correctness depend on a test machine's animation frame rate.
@@ -32,13 +32,14 @@ const next = (predicate, label) => new Promise((resolve, reject) => {
 async function transport(context) {
   let holding = false, heldAt = 0, frames = [], throttleSync = false;
   await context.routeWebSocket('**/ws', ws => {
-    const server = ws.connectToServer();
+    const server = ws.connectToServer(), decode = createServerDecoder();
     server.onMessage(data => {
-      if (holding) frames.push({ data, send: () => ws.send(data), message: decodeWire(JSON.parse(String(data))) });
+      const message = decode(data)[0];
+      if (holding && message) frames.push({ data, send: () => ws.send(data), message });
       else ws.send(data);
     });
     ws.onMessage(data => {
-      if (throttleSync && decodeWire(JSON.parse(String(data))).type === 'sync') {
+      if (throttleSync && clientMessage(data).type === 'sync') {
         throttleSync = false;
         ws.send(JSON.stringify({ type: 'error', requestType: 'sync', code: 'RATE_LIMIT',
           status: 429, retryAfterMs: 100, message: 'sync retry' }));
@@ -50,8 +51,7 @@ async function transport(context) {
     throttleNextSync() { throttleSync = true; },
     get messages() { return frames.map(frame => frame.message); },
     async dropBatchContaining(text) {
-      const contains = ({ message }) => message.type === 'batch' && message.messages.some(
-        view => view.observation.cells.some(cell => cell.text === text));
+      const contains = ({ message }) => message.type === 'view' && message.observation.cells.some(cell => cell.text === text);
       await next(() => frames.some(contains), 'Expected a batched text update');
       frames.splice(frames.findIndex(contains), 1);
     },

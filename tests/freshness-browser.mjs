@@ -8,7 +8,7 @@ let now=10000000;const app=createTextworld({storagePath:':memory:',now:()=>now})
 app.world.densityController.decide=()=>({changed:false,reason:'test'});
 app.world.registerAuthor('seed',7);
 let i=0;for(const [age,text] of [[120000,'이전 글'],[70000,'조금 전'],[30000,'최근 글'],[0,'방금 쓴 글']]){now=10000000-age;app.world.applyWrite({author:'seed',id:String(i),epoch:1,x:50,y:27+i++,text});}now=10000000;
-const {port}=await app.listen(0,'127.0.0.1');const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+const {port}=await app.listen(0,'127.0.0.1');const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
  const page=await browser.newPage({ userAgent, viewport:{width:1000,height:800}});await page.goto(`http://127.0.0.1:${port}/#x=64&y=32`);await page.waitForFunction(()=>window.textworld?.inspect().connected&&!window.textworld.inspect().cameraActive);
  assert.equal(await page.locator('#intro').isVisible(),true);
@@ -21,6 +21,8 @@ try{
  const second=await browser.newPage({ userAgent, viewport:{width:1000,height:800}});await second.goto(`http://127.0.0.1:${port}/#x=64&y=32`);await second.waitForFunction(()=>window.textworld?.inspect().connected);
  const peers=await second.evaluate(()=>window.textworld.inspect().peers);assert.ok(peers.every(p=>/^#[0-9a-f]{6}$/i.test(p.color)));
  await page.locator('#input').focus(); await page.keyboard.insertText('한');await page.waitForFunction(()=>window.textworld.inspect().pending===0);const before=await page.locator('#input').innerText();now+=16000;
+ // Browsers learn server time from region frames; a frame carries the jumped test clock.
+ app.world.applyWrite({author:'seed',id:'clock',epoch:app.world.epoch,x:40,y:36,text:'·'});
  await page.waitForFunction(()=>{const s=window.textworld.inspect();const c=s.cells.find(c=>c.x===64&&c.y===32);return c&&s.freshness[c.version]==='recent';},null,{timeout:8000});assert.equal(await page.locator('#input').innerText(),before);
  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'artifacts/freshness-mobile.png'});
  await page.reload();await page.waitForFunction(()=>window.textworld?.inspect().connected);assert.equal(await page.locator('#intro').isVisible(),false);

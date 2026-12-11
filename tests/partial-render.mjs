@@ -5,7 +5,7 @@ import { WebSocket } from 'ws';
 import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createTextworld } from '../server/index.js';
-import { decodeWire } from '../shared/wire.js';
+import { createServerDecoder, clientMessage } from './server-message.js';
 const { userAgent } = devices['Pixel 7'];
 
 const results = [];
@@ -20,7 +20,7 @@ for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
   now += 80000;
   const { port } = await app.listen(0, '127.0.0.1');
   const browser = await ({ chromium, firefox, webkit })[engine].launch({ headless: true,
-    ...(engine === 'chromium' ? { executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] } : {}) });
+    ...(engine === 'chromium' ? { executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium', args: ['--no-sandbox'] } : {}) });
   const writers = [];
   try {
     const page = await browser.newPage({ userAgent, viewport: { width: 960, height: 720 }, deviceScaleFactor: 1.25 });
@@ -71,18 +71,18 @@ for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
       const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { localAddress: '127.0.0.2' });
       writers.push(ws);
       let seq = 0, epoch;
-      const initial = new Promise(resolve => ws.once('message', raw => { epoch = decodeWire(JSON.parse(raw)).world.epoch; resolve(); }));
+      const decode = createServerDecoder();
+      const initial = new Promise(resolve => ws.once('message', (raw, binary) => { epoch = decode(raw, binary)[0].world.epoch; resolve(); }));
       await initial;
       const waits = new Map();
-      ws.on('message', raw => {
-        const envelope = decodeWire(JSON.parse(raw));
-        for (const m of envelope.messages || [envelope]) {
+      ws.on('message', (raw, binary) => {
+        for (const m of decode(raw, binary)) {
           if (m.world) epoch = m.world.epoch;
           if (m.type === 'ack') waits.get(m.id)?.resolve(m);
           if (m.type === 'error') waits.get(m.id)?.reject(Error(JSON.stringify(m)));
         }
       });
-      ws.send(JSON.stringify({ type: 'hello', name, batchVersion: 1, wireVersion: 2, topologyDelta: 1 }));
+      ws.send(JSON.stringify({ type: 'hello', name, wireVersion: 3 }));
       return async action => {
         const id = 'test-' + ++seq, deferred = Promise.withResolvers(); waits.set(id, deferred);
         ws.send(JSON.stringify({ type: 'input', id, sequence: seq, epoch, action }));
