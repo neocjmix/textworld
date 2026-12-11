@@ -150,6 +150,7 @@ process.on('message', async message => {
   }
   if (message.kind === 'start') {
     stats.recording = true;
+    const cpu0 = process.cpuUsage(), wall0 = performance.now();
     await run(message.events, message.start);
     const end = message.start + message.duration;
     if (end > abs()) await sleep(end - abs());
@@ -157,7 +158,8 @@ process.on('message', async message => {
     stats.recording = false;
     let pending = 0;
     for (const c of sockets.values()) pending += c.pending.size;
-    process.send({ kind: 'done', stats: { ...stats, pending } });
+    const used = process.cpuUsage(cpu0);
+    process.send({ kind: 'done', stats: { ...stats, pending, cores: (used.user + used.system) / 1000 / (performance.now() - wall0) } });
   }
   if (message.kind === 'exit') { for (const c of sockets.values()) c.ws.terminate(); setTimeout(() => process.exit(0), 200); }
 });

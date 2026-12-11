@@ -44,7 +44,7 @@ events.sort((a, b) => a.t - b.t);
 const here = dirname(fileURLToPath(import.meta.url));
 const config = { propagation: ['regions', 'regions2', 'pull'].includes(mode) ? 'regions' : 'observer', maxParticipants: N + 64,
   ...(mode === 'observer-open' ? { actionRate: 1_000_000, actionBurst: 1_000_000 } : {}) };
-const server = fork(here + '/serve.mjs', [JSON.stringify(config)], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, TEXTWORLD_REGION_PULL: mode === 'pull' ? '1' : '' } });
+const server = fork(here + '/serve.mjs', [JSON.stringify(config)], { execArgv: (process.env.ARCH_SERVER_EXEC || '').split(' ').filter(Boolean), stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, TEXTWORLD_REGION_PULL: mode === 'pull' ? '1' : '' } });
 const once = (child, kind) => new Promise((resolve, reject) => {
   const on = m => { if (m.kind === kind) { child.off('message', on); resolve(m); } };
   child.on('message', on); child.once('exit', code => reject(Error(kind + ': exited ' + code)));
@@ -86,6 +86,7 @@ const summary = {
   rejoinP50: q(merge('rejoinMs'), .5), rejoinP95: q(merge('rejoinMs'), .95), rejoins: merge('rejoinMs').length,
   unexpectedCloses: sum('unexpectedCloses'), regionGaps: sum('gaps'), resyncs: sum('resyncs'),
   egressBytesPerSecond: Math.round(bytes / (seconds + 3)), egressPerPeerBytesPerSecond: Math.round(bytes / (seconds + 3) / N),
+  generatorCores: results.map(r => +(r.cores || 0).toFixed(2)),
   server: serverStats,
 };
 console.log(JSON.stringify(summary, null, 1));
