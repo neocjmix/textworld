@@ -16,6 +16,7 @@ import { createFetchHalo } from './fetch-halo.js';
 import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
+import { RegionStore, REGION_VERSION } from '/shared/regions.js';
 
 const $ = id => document.getElementById(id);
 const app = $('app');
@@ -45,6 +46,8 @@ let world = null, selfId = null, cells = new Map(), peers = new Map();
 let localCells = new Map(), freshnessMarks = new Map(), freshnessBands = {}, colorBands = {};
 let observedView = null, viewRevision = 0, sentView = '', viewTimer, recoveryTimer;
 let awaitingViewSnapshot = false;
+// Shared region frames, composed locally. Null while the server sends per-observer views.
+let regions = null;
 let cursor = { x: 0, y: 0 }, camera = { x: 0, y: 0 };
 let cameraAnchor = null, cameraEpoch = null;
 let dotOrigin = { x: 0, y: 0 };
@@ -952,12 +955,82 @@ function receiveViews(messages) {
   }
   refreshLocalCells();
 }
+function showPopulation() {
+  // Region chunks extend past the view; count only people inside the observed view.
+  let count = peers.size;
+  if (regions && observedView && world) {
+    count = 0;
+    for (const peer of peers.values()) if (wrap(peer.x - observedView.x, world.width) < observedView.cols
+      && wrap(peer.y - observedView.y, world.height) < observedView.rows) count++;
+  }
+  $('population').textContent = `주변 ${count}명`;
+}
+function syncRegionPeers() {
+  peers = new Map([...regions.peers.values()].map(peer => [peer.id, displayPeer(peer)]));
+  peerCursors.invalidate();
+}
+function syncRegionAges() {
+  const { bands, palettes } = regions.bands();
+  freshnessBands = bands;
+  colorBands = displayColors(palettes);
+  freshnessMarks = regions.marks;
+}
+function installRegions(message) {
+  regions = new RegionStore({ geometry: { cols: message.regions.cols, rows: message.regions.rows } });
+  regions.reset(message.world);
+  regions.subscribe(message.regions.list);
+  for (const frame of message.regions.frames) regions.apply(frame);
+  cells = regions.cells;
+  syncRegionPeers();
+  syncRegionAges();
+}
+function receiveRegionFrame(frame) {
+  if (!regions || awaitingViewSnapshot) return;
+  const result = regions.apply(frame);
+  if (result === 'gap') { awaitingViewSnapshot = true; send({ type: 'sync' }); return; }
+  if (result !== 'ok') return;
+  const [, , , , , , , rows, changed, gone, jumps] = frame;
+  for (const [, , , , , version, palette, stamp] of rows) {
+    const info = regions.versions.get(version);
+    if (info) { freshnessBands[version] = regions.band(stamp); colorBands[version] = profileColor(palette)?.ink || ink; }
+  }
+  if (changed.length || gone.length) {
+    for (const id of gone) if (!regions.peers.has(id)) peers.delete(id);
+    for (const [id] of changed) peers.set(id, displayPeer(regions.peers.get(id)));
+    peerCursors.invalidate();
+    showPopulation();
+  }
+  for (const id of jumps || []) if (id !== selfId) peerCursors.jump(id);
+  viewRevision = Math.max(viewRevision, regions.tick);
+  for (const [id, operation] of pending) {
+    if (operation.ackViewRevision !== undefined && operation.ackViewRevision <= viewRevision) pending.delete(id);
+  }
+  refreshLocalCells();
+}
+function receiveRegionList([, , epoch, list, rect]) {
+  if (!regions || awaitingViewSnapshot || epoch !== world?.epoch) return;
+  regions.subscribe(list);
+  observedView = { x: rect[0], y: rect[1], cols: rect[2], rows: rect[3] };
+  syncRegionPeers();
+  showPopulation();
+  refreshLocalCells();
+}
+// Age bands are derived locally from the shared time marker; no age packets.
+setInterval(() => {
+  if (!regions) return;
+  const before = JSON.stringify(freshnessBands) + freshnessMarks.size;
+  syncRegionAges();
+  if (before !== JSON.stringify(freshnessBands) + freshnessMarks.size) { paintDamage.invalidate(); schedule(); }
+}, 1000);
 function connect() {
   sentView = '';
   const touchMac = /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, touchMac ? [ipadProtocol] : []);
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?regions=${REGION_VERSION}`, touchMac ? [ipadProtocol] : []);
   socket.onmessage = event => {
-    const message = decodeWire(JSON.parse(event.data));
+    const value = JSON.parse(event.data);
+    if (Array.isArray(value) && value[0] === 'r') return receiveRegionFrame(value);
+    if (Array.isArray(value) && value[0] === 'tw3') return receiveRegionList(value);
+    const message = decodeWire(value);
     if (message.type === 'snapshot') {
       reconnectAttempts = 0;
       const wasConnected = connected, previousCursor = { ...cursor }, oldEpoch = world?.epoch;
@@ -967,7 +1040,12 @@ function connect() {
       // remaining motion and apply it relative to the corrected cursor.
       if (resized) cameraMotion.cancel();
       if (!sameSession) { cancelMove(); actions.clear(); pending.clear(); id = 0; }
-      if (message.basis) {
+      if (message.regions) {
+        world = message.world; selfId = message.selfId;
+        observedView = message.view || null; viewRevision = message.viewRevision || 0;
+        installRegions(message);
+      } else if (message.basis) {
+        regions = null;
         const basis = message.basis;
         if (!sameSession || awaitingViewSnapshot || oldEpoch !== basis.epoch || viewRevision !== basis.revision) {
           if (!awaitingViewSnapshot) send({type:'sync'});
@@ -977,6 +1055,7 @@ function connect() {
         translateObserved(basis.dx, basis.dy);
         installObservation(message.patch, message.world);
       } else {
+        regions = null;
         world = message.world; selfId = message.selfId;
         freshnessBands = message.freshness || {};
         colorBands = displayColors(message.colors);
@@ -1072,7 +1151,7 @@ function connect() {
         ? `${message.message} 약 ${Math.max(1, Math.ceil((message.retryAfterMs || 1000) / 1000))}초 뒤 다시 시도하세요.`
         : `${observationOnly ? '지도 갱신' : '입력'} 미반영: ${message.message}`);
     }
-    $('population').textContent = `주변 ${peers.size}명`;
+    showPopulation();
   };
   socket.onclose = () => {
     if (profilePending) { profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false; $('profile-error').textContent = '연결을 확인해 주세요.'; }

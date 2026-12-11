@@ -12,6 +12,8 @@ import { VIEW_LIMITS } from '../shared/participant-rules.js';
 import { Budget, LIMITS, NetworkBudgets, ParticipantPolicy, PolicyError } from './participant-policy.js';
 import { Observer, createSnapshotFrame, contains, viewRectangle, validateView } from './visibility.js';
 import { SpatialSubscriptions } from './spatial-subscriptions.js';
+import { RegionHub } from './regions.js';
+import { REGION, REGION_VERSION } from '../shared/regions.js';
 import { createTurnRunner } from './agent-turns.js';
 import { createAgentHTTP } from './agent-http.js';
 import { createLivePlaytest } from './live-playtest.js';
@@ -67,6 +69,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   staticRelease = null, compression = false, compressionThreshold = 1024, resetWorld = false,
   now = Date.now, policyNow = () => performance.now(), maxParticipants = 300,
   actionRate = 240, actionBurst = 192,
+  // 'regions' lets capable sockets receive shared region frames instead of per-observer views.
+  propagation = process.env.TEXTWORLD_PROPAGATION || 'observer',
   metricsPath, metricsToken = process.env.TEXTWORLD_METRICS_TOKEN || '', metricsEnabled = true,
   trustProxy = process.env.TEXTWORLD_TRUST_PROXY || (process.env.RAILWAY_ENVIRONMENT_ID ? 'railway' : false),
   identifyNetwork = req => networkKey(req, trustProxy),
@@ -140,9 +144,13 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   // Bound synchronous fanout before accepting a mutation; readers and already
   // committed views continue. Movement is a public change with an audience too.
   const worldActions = new Budget({rate:actionRate, capacity:actionBurst, now:policyNow});
+  // With shared region frames the per-action cost no longer grows with the
+  // crowd: only per-observer audiences (HTTP/MCP, legacy sockets) are counted,
+  // and an action without such an audience costs one authority unit (1/70).
+  const minimumWeight = propagation === 'regions' ? 1 / 70 : 1;
   const admitAction = (units = 1, point, previous, affected, background = false) => {
     const audience = point ? spatial.candidateCount(point, previous, affected) : 0;
-    const weight = Math.max(1, audience / 70);
+    const weight = Math.max(minimumWeight, audience / 70);
     try {
       if (background) worldActions.check(units * weight + actionBurst / 4);
       worldActions.spend(units * weight);
@@ -200,6 +208,56 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     return true;
   }
   const delivery = createViewDelivery({ write: writeEncoded, record: (name, value) => measurements.record(name, value) });
+  // Shared frames: one Buffer per changed chunk per tick, corked per socket.
+  const writeFrames = (socket, buffers) => {
+    if (socket.readyState !== WebSocket.OPEN) return false;
+    let bytes = 0;
+    for (const buffer of buffers) bytes += buffer.length;
+    if (socket.bufferedAmount + bytes > 2 * 1024 * 1024) {
+      measurements.record('ws.slow_disconnects');
+      socket.close(1013, 'Slow client; reconnect for current view');
+      const deadline = setTimeout(() => socket.terminate(), 1500);
+      deadline.unref();
+      socket.once('close', () => clearTimeout(deadline));
+      return false;
+    }
+    measurements.record('ws.tx_bytes', bytes);
+    if (!socket.textworldPublicListener) measurements.record('ws.playtest_tx_bytes', bytes);
+    socket._socket.cork();
+    for (let i = 0; i < buffers.length; i++) socket.send(buffers[i], { binary: false }, i === buffers.length - 1 ? () => sampleWire(socket) : undefined);
+    socket._socket.uncork();
+    return true;
+  };
+  const hub = propagation === 'regions' ? new RegionHub({ world, write: writeFrames,
+    members: () => [...actors].filter(actor => !actor.closed).map(actor => actor.peer),
+    rectangleOf: actor => viewRectangle(world, actor.peer, actor.observer.view),
+    record: (name, value) => measurements.record(name, value) }) : null;
+  const regionSubscribe = (socket, actor) => {
+    if (actor.regions === 'pull') return;
+    const result = hub.subscribe(socket, actor, { charge: cost => actor.policy.acceptObservation(cost) });
+    if (!result.changed) return;
+    const frames = result.added.map(index => hub.snapshot(index).buffer);
+    writeEncoded(socket, JSON.stringify(['tw3', 'u', world.epoch, result.list,
+      [result.rect.x, result.rect.y, result.rect.cols, result.rect.rows]]));
+    if (frames.length) writeFrames(socket, frames);
+  };
+  const regionSnapshot = (socket, actor, extra = {}) => {
+    hub.ensureEpoch();
+    hub.unsubscribe(socket);
+    const result = actor.regions === 'pull' ? { list: [], rect: viewRectangle(world, actor.peer, actor.observer.view) }
+      : hub.subscribe(socket, actor, { charge: cost => actor.policy.acceptObservation(cost) });
+    actor.input.cursor = { x: actor.peer.x, y: actor.peer.y };
+    const inputState = actor.input.snapshot();
+    const frames = result.list.map(index => hub.snapshot(index).text);
+    const { relocation, ...resize } = extra.resize || {};
+    const head = JSON.stringify({ type: 'snapshot', world: publicWorld(world), selfId: actor.peer.id, cells: [], peers: [], marks: [],
+      view: result.rect, viewRevision: hub.tickNo, limits, input: { sequence: actor.inputSequence, state: inputState },
+      ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.resize ? { resize: { ...resize, relocation } } : {}),
+      regions: { version: REGION_VERSION, cols: REGION.cols, rows: REGION.rows, list: result.list, now: world.now() } });
+    delivery.flush(socket);
+    writeEncoded(socket, head.slice(0, -2) + ',"frames":[' + frames.join(',') + ']}}');
+    actor.lastSnapshotEpoch = world.epoch;
+  };
   const send = (socket, message) => {
     if (message.type === 'view') {
       delivery.enqueue(socket, message, inputStarted ?? performance.now());
@@ -214,6 +272,21 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const notify = () => { for (const listener of listeners.values()) listener(); };
   const scopedUpdate = (socket, actor, { snapshot = false, delta, frame, basis, translated, ...extra } = {}) => {
     if (socket.readyState !== WebSocket.OPEN) return;
+    if (actor.regions) {
+      try {
+        if (snapshot || actor.retry) { clearTimeout(actor.retry); actor.retry = null; regionSnapshot(socket, actor, extra); }
+        else regionSubscribe(socket, actor);
+      } catch (error) {
+        if (!actor.retry) {
+          send(socket, { type: 'error', ...errorRecord(error), requestType: 'view', cursor: { x: actor.peer.x, y: actor.peer.y } });
+          if (error.status === 429) actor.retry = setTimeout(() => {
+            actor.retry = null;
+            if (!actor.closed) scopedUpdate(socket, actor, { snapshot: true, reason: 'observation-retry' });
+          }, Math.max(1, error.retryAfterMs));
+        }
+      }
+      return;
+    }
     try {
       const previous = actor.observer.revision;
       if (actor.retry) {
@@ -256,6 +329,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     const started = performance.now();
     const delta = { cells, peer: actor?.peer, removed: actor?.closed };
     let recipients = 0;
+    if (hub) {
+      if (cells.length) hub.cells(cells);
+      if (actor) hub.peer(actor.peer, actor.closed);
+    }
     if (actor?.socket && !actor.closed) {
       scopedUpdate(actor.socket, actor, { delta });
       recipients++;
@@ -269,6 +346,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     for (const cell of cells) spatial.collect(cell, interested);
     if (actor?.socket) interested.delete(actor);
     for (const observer of interested) {
+      if (observer.regions) continue;
       if (observer.socket) {
         scopedUpdate(observer.socket, observer, { delta });
         recipients++;
@@ -303,11 +381,12 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const publish = (result, actor) => { if (!result.duplicate) dispatch(actor, result.cells); };
   const jump = actor => {
     actor.policy.acceptJump();
+    hub?.jump(actor.peer);
     const interested = new Set();
     spatial.collect(actor.peer, interested);
     const message = { type: 'jump', id: actor.peer.id };
     for (const observer of interested) {
-      if (observer.socket && observer !== actor) send(observer.socket, message);
+      if (observer.socket && observer !== actor && !observer.regions) send(observer.socket, message);
     }
     measurements.record('activity.jump');
   };
@@ -316,7 +395,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const beginUsage = (actor, source) => {
     if (measurements.enabled) actor.policy.usage = new UsageSession(measurements, source);
   };
-  const createActor = (req, { name, view, position, palette: requestedPalette } = {}, source = 'agent_api') => {
+  const createActor = (req, { name, view, position, palette: requestedPalette } = {}, source = 'agent_api', regions = false) => {
     const acceptedView = validateView(view);
     if (requestedPalette !== undefined && !profileColor(requestedPalette)) throw new PolicyError('BAD_COLOR', '팔레트에서 색상을 선택해 주세요.');
     if (actors.size >= maxParticipants) {
@@ -336,7 +415,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       color, x: Math.floor(world.width / 2), y: Math.floor(world.height / 2) };
     world.reserveAuthor(peer.id, color);
     peer.name ||= `여행자 ${actors.size + 1}`;
-    const actor = { peer, network, palette, closed: false, hello: false, alive: true, lastSnapshotEpoch: null };
+    const actor = { peer, network, palette, closed: false, hello: false, alive: true, lastSnapshotEpoch: null, regions };
     actor.policy = new ParticipantPolicy({ world, peer, now: policyNow, network, admitAction: source==='gm' ? (units,point,prev,affected)=>admitAction(units,point,prev,affected,true) : admitAction,
       isVisible: (x, y) => {
         const rectangle = viewRectangle(world, peer, actor.observer.view);
@@ -458,6 +537,21 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       }
       if (await mcp.handle(req, res, url)) return;
       if (await agentHTTP.handle(req, res, url)) return;
+      // Experimental pull variant of region propagation (local comparison only).
+      if (url.pathname === '/api/regions/poll' && hub && process.env.TEXTWORLD_REGION_PULL === '1') {
+        const wants = new Map();
+        for (const part of (url.searchParams.get('c') || '').split(',').slice(0, 64)) {
+          const [index, seq] = part.split('.').map(Number);
+          if (Number.isSafeInteger(index) && Number.isSafeInteger(seq)) wants.set(index, seq);
+        }
+        const waiter = hub.poll(Number(url.searchParams.get('e')), wants, (status, buffers) => {
+          if (res.writableEnded) return;
+          res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(Buffer.concat([Buffer.from('['), ...buffers.flatMap((b, i) => i ? [Buffer.from(','), b] : [b]), Buffer.from(']')]));
+        });
+        if (waiter) res.once('close', () => { clearTimeout(waiter.timer); for (const index of wants.keys()) hub.waiters.get(index)?.delete(waiter); });
+        return;
+      }
       if (url.pathname === '/health') return json(res, 200, { ok: true, world: publicWorld(world), peers: actors.size, capacity: maxParticipants,
         playtest: live?.state ?? 'disabled', revision: process.env.RAILWAY_GIT_COMMIT_SHA || null });
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Unsupported method' });
@@ -484,7 +578,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
         return;
       }
-      actor = createActor(req, undefined, publicListener ? 'public_ws' : 'playtest');
+      actor = createActor(req, undefined, publicListener ? 'public_ws' : 'playtest',
+        hub && (({ [String(REGION_VERSION)]: true, pull: process.env.TEXTWORLD_REGION_PULL === '1' ? 'pull' : false })[new URL(req.url, 'http://textworld.local').searchParams.get('regions')] || false));
       let transferred = false;
       socket.once('close', () => { if (!transferred) removeActor(actor); });
       wss.handleUpgrade(req, socket, head, ws => {
@@ -569,7 +664,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           measurements.record('input.context_entries', actor.input.native.entries.length);
           if (message.epoch !== world.epoch) measurements.record('input.after_resize');
           dispatch(actor, result.cells || [], () => send(socket, { type: 'ack', id: message.id, inputSequence: message.sequence, seq: result.seq,
-            viewRevision: actor.observer.revision + Number(!!actor.retry), epoch: world.epoch, cursor: { x: peer.x, y: peer.y } }), true);
+            viewRevision: actor.regions ? hub.nextTick() : actor.observer.revision + Number(!!actor.retry), epoch: world.epoch, cursor: { x: peer.x, y: peer.y } }), true);
         } else if (message.type === 'jump') { jump(actor); }
         else if (message.type === 'move') { policy.acceptMove(message); movement(actor); }
         else if (message.type === 'view') {
@@ -594,7 +689,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       }
       finally { inputStarted = undefined; }
     });
-    socket.once('close', () => delivery.drop(socket));
+    socket.once('close', () => { delivery.drop(socket); hub?.unsubscribe(socket); });
     socket.on('close', () => { clients.delete(socket); removeActor(actor); });
     socket.on('error', () => {});
   });
@@ -639,7 +734,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   };
   const aging = setInterval(() => {
     if (!cleanupContinuation) cleanup();
-    for (const [socket, actor] of clients) if (world.now() >= actor.observer.nextFreshnessAt) scopedUpdate(socket, actor, { delta: {} });
+    for (const [socket, actor] of clients) if (!actor.regions && world.now() >= actor.observer.nextFreshnessAt) scopedUpdate(socket, actor, { delta: {} });
     for (const [actor, listener] of listeners) if (world.now() >= actor.observer.nextFreshnessAt) listener();
   }, 5000);
   const adaptation = setInterval(async () => {
@@ -665,10 +760,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     finally { measurements.record('topology.adapt_ms', performance.now() - started); }
   }, DENSITY.intervalMs);
   return {
-    server, world, wss, measurements, playtestResources,
+    server, world, wss, measurements, playtestResources, hub,
     listen: (port = 3000, host = '0.0.0.0') => new Promise(resolve => server.listen(port, host, () => resolve(server.address()))),
     close: async () => {
-      closing = true; clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
+      closing = true; hub?.close(); clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
       await live?.close();
       await gmMCP?.close();
       await gm?.close();

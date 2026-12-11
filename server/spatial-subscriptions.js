@@ -68,7 +68,9 @@ export class SpatialSubscriptions {
     let tiles = old?.tiles;
     if (!old || old.epoch !== this.world.epoch || old.view.x !== view.x || old.view.y !== view.y ||
         old.view.cols !== view.cols || old.view.rows !== view.rows) {
-      tiles = tilesIn(view, this.world);
+      // Region subscribers receive shared frames; only per-observer readers
+      // (HTTP/MCP, legacy sockets) are indexed as audiences here.
+      tiles = actor.regions ? new Set() : tilesIn(view, this.world);
       for (const key of old?.tiles || []) if (!tiles.has(key)) remove(this.subscribers, key, actor);
       for (const key of tiles) if (!old?.tiles.has(key)) add(this.subscribers, key, actor);
     }
