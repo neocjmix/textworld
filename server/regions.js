@@ -2,7 +2,7 @@
 // authority; fan-out cost per tick is O(subscribers x dirty chunks), paid as
 // pointer copies of one shared Buffer, independent of how many actions arrived.
 // No per-recipient observation, freshness or colour state is computed here.
-import { REGION, chunkOf, chunksIn, markVisible, encodeFrame } from '../shared/regions.js';
+import { REGION, chunkOf, chunksIn, markVisible, encodeFrame, encodeBatch, prefixFrame } from '../shared/regions.js';
 import { freshness } from '../shared/freshness.js';
 import { occupiedCell } from '../shared/world.js';
 
@@ -12,7 +12,6 @@ export class RegionHub {
     this.world = world; this.rectangleOf = rectangleOf; this.write = write; this.record = record;
     this.geometry = geometry; this.tickMs = tickMs;
     this.subs = new Map();        // socket -> { socket, actor, chunks:Set }
-    this.waiters = new Map();     // chunk -> Set<poll waiter> (pull variant)
     this.tickNo = 0;
     this.handles = new Map();     // peer id -> small integer, stable for the session
     this.meta = new Map();        // peer id -> "name|color" last announced
@@ -38,7 +37,7 @@ export class RegionHub {
   chunk(index) {
     let chunk = this.chunks.get(index);
     if (!chunk) this.chunks.set(index, chunk = { index, seq: 0, cells: new Map(), members: new Map(),
-      dirtyPeers: new Set(), announce: new Set(), gone: new Set(), jumps: new Set(), subs: new Set(), snapshot: null, ring: [] });
+      dirtyPeers: new Set(), announce: new Set(), gone: new Set(), jumps: new Set(), subs: new Set(), snapshot: null });
     return chunk;
   }
   indexOf(x, y) { return chunkOf(x, y, this.world.width, this.geometry); }
@@ -113,21 +112,18 @@ export class RegionHub {
     }
     const frame = ['r', this.epoch, index, chunk.seq, 1, this.tickNo, now, rowsOut,
       [...chunk.members.values()].map(peer => this.peerRow(peer, true)), [], []];
-    const text = JSON.stringify(frame), geometry = this.geometry;
     this.record('regions.snapshot_built');
-    let binary;
-    chunk.snapshot = { text, buffer: Buffer.from(text),
-      get binary() { return binary ??= Buffer.from(encodeFrame(frame, width, geometry)); } };
+    chunk.snapshot = Buffer.from(encodeFrame(frame, width, this.geometry));
     return chunk.snapshot;
   }
 
   /** (Re)compute a socket's chunk set. Returns frames the caller must deliver now. */
-  subscribe(socket, actor, { charge, version = 1 } = {}) {
+  subscribe(socket, actor, { charge } = {}) {
     let sub = this.subs.get(socket);
-    if (!sub) this.subs.set(socket, sub = { socket, actor, chunks: new Set(), version });
+    if (!sub) this.subs.set(socket, sub = { socket, actor, chunks: new Set() });
     const rect = this.rectangleOf(actor);
     const next = chunksIn(rect, this.world.width, this.world.height, this.geometry);
-    if (version >= 2 && sub.chunks.size) {
+    if (sub.chunks.size) {
       // Hysteresis: keep a chunk just left until the view is half a chunk past it,
       // so walking back and forth across a boundary does not refetch snapshots.
       const mx = this.geometry.cols / 2, my = this.geometry.rows / 2;
@@ -152,38 +148,6 @@ export class RegionHub {
     this.subs.delete(socket);
   }
 
-  /** Pull variant: frames newer than the caller's per-chunk sequence. */
-  framesAfter(wants) {
-    const out = [];
-    for (const [index, seq] of wants) {
-      const chunk = this.chunk(index);
-      if (seq === chunk.seq) continue;
-      const first = chunk.ring.findIndex(item => item.seq === seq + 1);
-      if (seq >= 0 && first >= 0 && chunk.ring.at(-1).seq === chunk.seq) for (const item of chunk.ring.slice(first)) out.push(item.buffer);
-      else out.push(this.snapshot(index).buffer);
-    }
-    return out;
-  }
-  poll(epoch, wants, respond, timeoutMs = 25000) {
-    this.pull = true;
-    this.ensureEpoch();
-    if (epoch !== this.epoch) return respond(410, []);
-    const ready = this.framesAfter(wants);
-    if (ready.length) return respond(200, ready);
-    const waiter = { wants, respond, timer: null };
-    waiter.timer = setTimeout(() => this.answer(waiter), timeoutMs);
-    for (const index of wants.keys()) {
-      let set = this.waiters.get(index);
-      if (!set) this.waiters.set(index, set = new Set());
-      set.add(waiter);
-    }
-    return waiter;
-  }
-  answer(waiter) {
-    clearTimeout(waiter.timer);
-    for (const index of waiter.wants.keys()) this.waiters.get(index)?.delete(waiter);
-    waiter.respond(200, this.framesAfter(waiter.wants));
-  }
   tick() {
     // Subscribers of a previous epoch are re-sent snapshots by the resize path.
     if (this.ensureEpoch()) return;
@@ -193,32 +157,27 @@ export class RegionHub {
     const now = this.world.now();
     const perSocket = new Map();
     let frames = 0, frameBytes = 0;
+    const width = this.world.width;
     for (const chunk of this.dirty) {
       chunk.seq++; chunk.snapshot = null;
       const cells = [...chunk.cells.values()].map(cell => this.cellRow(cell, now));
       const peers = [...chunk.dirtyPeers].map(id => chunk.members.get(id)).filter(Boolean).map(peer => this.peerRow(peer, chunk.announce.has(peer.id)));
       const frame = ['r', this.epoch, chunk.index, chunk.seq, 0, this.tickNo, now, cells, peers, [...chunk.gone], [...chunk.jumps]];
-      let json, binary;
-      const width = this.world.width, geometry = this.geometry;
-      const encoded = { get json() { return json ??= Buffer.from(JSON.stringify(frame)); },
-        get binary() { return binary ??= Buffer.from(encodeFrame(frame, width, geometry)); } };
       chunk.cells.clear(); chunk.dirtyPeers.clear(); chunk.announce.clear(); chunk.gone.clear(); chunk.jumps.clear();
-      frames++;
-      if (this.pull) { chunk.ring.push({ seq: chunk.seq, buffer: encoded.json }); if (chunk.ring.length > 32) chunk.ring.shift(); }
+      if (!chunk.subs.size) continue;
+      // Encoded once; every subscriber receives the same bytes.
+      const prefixed = prefixFrame(encodeFrame(frame, width, this.geometry));
+      frames++; frameBytes += prefixed.length;
       for (const sub of chunk.subs) {
         let list = perSocket.get(sub);
         if (!list) perSocket.set(sub, list = []);
-        list.push(sub.version >= 2 ? encoded.binary : encoded.json);
+        list.push(prefixed);
       }
-      if (json) frameBytes += json.length;
-      if (binary) frameBytes += binary.length;
     }
-    const due = new Set();
-    if (this.pull) for (const chunk of this.dirty) for (const waiter of this.waiters.get(chunk.index) || []) due.add(waiter);
     this.dirty.clear();
-    for (const waiter of due) this.answer(waiter);
     let deliveries = 0;
-    for (const [sub, buffers] of perSocket) { this.write(sub.socket, buffers, sub.version >= 2); deliveries += buffers.length; }
+    // One message per socket per tick: all of its changed chunks, in order.
+    for (const [sub, list] of perSocket) { this.write(sub.socket, encodeBatch(list)); deliveries += list.length; }
     this.record('regions.tick_ms', performance.now() - started);
     this.record('regions.frames', frames);
     this.record('regions.frame_bytes', frameBytes);

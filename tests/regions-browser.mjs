@@ -6,7 +6,7 @@ import { createTextworld } from '../server/index.js';
 const { userAgent } = devices['Pixel 7'];
 
 let clock = 1_000_000;
-const app = createTextworld({ storagePath: ':memory:', propagation: 'regions', metricsEnabled: false, now: () => clock });
+const app = createTextworld({ storagePath: ':memory:', metricsEnabled: false, now: () => clock });
 const { port } = await app.listen(0, '127.0.0.1');
 const url = `http://127.0.0.1:${port}`;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
@@ -24,8 +24,7 @@ try {
   for (const page of [a, b]) page.on('pageerror', e => errors.push(e.message));
   await Promise.all([a.goto(`${url}/#x=64&y=32`), b.goto(`${url}/#x=64&y=32`)]);
   await Promise.all([ready(a), ready(b)]);
-  assert.equal((await inspect(a)).propagation, 'regions');
-  assert.equal((await inspect(b)).propagation, 'regions');
+  assert.ok((await inspect(a)).regionClock > 0 && (await inspect(b)).regionClock > 0);
   await a.waitForFunction(() => window.textworld.inspect().peers.length === 2);
   check('two browsers join over shared region frames and see each other');
 
@@ -56,7 +55,7 @@ try {
   for (const socket of app.wss.clients) socket.terminate();
   await Promise.all([a, b].map(page => page.waitForFunction(() => window.textworld.inspect().connected, null, { timeout: 15000 })));
   await a.waitForFunction(() => window.textworld.inspect().peers.length === 2);
-  assert.equal((await inspect(a)).propagation, 'regions');
+  assert.ok((await inspect(a)).regionClock > 0);
   await Promise.all([a, b].map(page => page.waitForFunction(() => !window.textworld.inspect().connected, null, { timeout: 5000 }).catch(() => {})));
   await Promise.all([a, b].map(page => page.waitForFunction(() => window.textworld.inspect().connected, null, { timeout: 15000 })));
   await b.waitForTimeout(500);

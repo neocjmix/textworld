@@ -99,11 +99,12 @@ test('two independent observers receive one atomic native replacement and its fi
   const [patchA, patchB, ack] = await Promise.all([
     a.next(m => hasCell(m, 10, 3, '你', 2)), b.next(m => hasCell(m, 10, 3, '你', 2)), writer.next(m => m.type === 'ack' && m.id === 'replace'),
   ]);
-  assert.deepEqual(patchA.observation.cells, patchB.observation.cells);
-  assert.deepEqual(patchA.observation.forget, patchB.observation.forget);
+  // Observers converge on the same atomic state; the replaced tail is gone.
+  const row = client => Array.from({ length: 6 }, (_, i) => { const cell = client.state.cells.get(`${10 + i},3`); return cell && [cell.text, cell.width, cell.version]; });
+  assert.deepEqual(row(a), row(b));
+  assert.deepEqual(row(a).slice(0, 5), [['你', 2, 2], ['', 0, 2], ['好', 2, 2], ['', 0, 2], undefined]);
+  assert.equal(row(a)[5][0], suffix.text);
   assert.equal(ack.seq, 2);
-  assert.ok(patchA.observation.cells.every(cell => cell.version === 2));
-  assert.deepEqual(patchA.observation.forget, [{ x: 14, y: 3 }]);
   assert.deepEqual(ack.cursor, { x: 14, y: 3 });
   assert.deepEqual(app.world.getCell(15, 3), suffix);
   await b.next(m => hasPeer(m, writer.state.selfId, 14, 3));

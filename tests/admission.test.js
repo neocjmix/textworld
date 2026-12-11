@@ -68,12 +68,20 @@ test('one backpressured link closes with 1013 while its neighbor receives the ne
 
 test('aggregate action pressure refuses before a write, keeps the read stream and admits the next ordinal', async t => {
   let clock = 0;
-  const app = createTextworld({storagePath:':memory:',policyNow:() => clock,actionRate:120,actionBurst:96});
+  const app = createTextworld({agentTestToken,storagePath:':memory:',policyNow:() => clock,actionRate:120,actionBurst:96,
+    identifyNetwork: req => req.headers['x-test-network'] || 'browser'});
   t.after(() => app.close());
   const {port} = await app.listen(0,'127.0.0.1');
   const url = 'ws://127.0.0.1:'+port+'/ws';
   const reader = connect(url), walker = connect(url);
   await Promise.all([reader,walker].map(client => client.next(m => m.type === 'snapshot')));
+  // Browsers share region frames and add no per-viewer cost; seventy agent
+  // observers make every action here cost exactly one unit.
+  for (let i = 0; i < 70; i++) {
+    const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v2/sessions', {
+      method: 'POST', headers: { ...testAuthorization, 'content-type': 'application/json', 'x-test-network': String(i) }, body: '{}' });
+    assert.equal(response.status, 201); await response.json();
+  }
   for (const client of [reader,walker]) client.send({type:'hello',batchVersion:1});
   for (let n=1; n<=96; n++) walker.send({type:'input',epoch:1,id:'walk'+n,sequence:n,
     action:{kind:'move',dx:n%2 ? 1 : -1,dy:0,newOrigin:true}});
@@ -105,7 +113,8 @@ test('edits and movement both pay for their crowd before taking effect', async t
   const writer = connect('ws://127.0.0.1:' + port + '/ws');
   await writer.next(m => m.type === 'snapshot');
   writer.send({ type: 'hello', batchVersion: 1 });
-  for (let i = 0; i < 71; i++) {
+  // The writer's own browser is not an audience; 72 agent observers are.
+  for (let i = 0; i < 72; i++) {
     const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v2/sessions', {
       method: 'POST', headers: { ...testAuthorization, 'content-type': 'application/json', 'x-test-network': String(i) }, body: '{}',
     });
@@ -155,7 +164,7 @@ test('crowd cost keeps increasing beyond the old five-unit ceiling', async t => 
 
 test('a write at a tile edge pays for readers of its CJK continuation before mutation', async t => {
   let clock = 0;
-  const app = createTextworld({ agentTestToken, storagePath: ':memory:', actionRate: 120, actionBurst: 10,
+  const app = createTextworld({ agentTestToken, storagePath: ':memory:', actionRate: 120, actionBurst: 1,
     policyNow: () => clock, identifyNetwork: req => req.headers['x-test-network'] || 'writer' });
   t.after(() => app.close());
   const { port } = await app.listen(0, '127.0.0.1');
@@ -165,7 +174,9 @@ test('a write at a tile edge pays for readers of its CJK continuation before mut
   const send = (sequence, action) => writer.send({type:'input', id:String(sequence), sequence, action});
   send(1, {kind:'goto',x:14,y:32,newOrigin:true});
   await writer.next(m => m.type === 'ack' && m.id === '1');
-  for (let i = 0; i < 71; i++) {
+  // 69 one-cell readers of the continuation column: the write alone costs
+  // 69/70 of the one-unit budget; without them it would cost 1/70.
+  for (let i = 0; i < 69; i++) {
     clock += 1000;
     const response = await fetch('http://127.0.0.1:' + port + '/api/agents/v2/sessions', {
       method:'POST', headers:{...testAuthorization,'content-type':'application/json','x-test-network':String(i)},

@@ -4,7 +4,6 @@
 // frame twice, or over a snapshot that already contains it, is harmless.
 import { freshness } from './freshness.js';
 
-export const REGION_VERSION = 1;
 export const REGION = Object.freeze({ cols: 32, rows: 16, tickMs: 50 });
 // Marks (recently erased cells) stay visible while their age band is one of these.
 const MARK_BANDS = new Set(['now', 'recent', 'minutes']);
@@ -153,7 +152,7 @@ export class RegionStore {
 // ---- Binary representation (region wire version 2) -------------------------
 // Same information as the JSON frame; positions are chunk-local, consistent
 // two-cell tails are implied by their head, ages and versions are varints.
-const FRAME_KIND = 0x52, SNAPSHOT_KIND = 0x53;
+const FRAME_KIND = 0x52, SNAPSHOT_KIND = 0x53, BATCH_KIND = 0x42;
 const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
 class Writer {
@@ -244,8 +243,32 @@ export function encodeSnapshot(head, frames) {
   for (const f of frames) { w.varint(f.length); w.raw(f); }
   return w.done();
 }
+function varintBytes(v) { const w = new Writer(); w.varint(v); return w.done(); }
+/** A frame with its length prefix, ready to be shared inside batches. */
+export function prefixFrame(frame) {
+  const prefix = varintBytes(frame.length), out = new Uint8Array(prefix.length + frame.length);
+  out.set(prefix); out.set(frame, prefix.length);
+  return out;
+}
+/** One message carrying several prefixed frames (a socket's share of one tick). */
+export function encodeBatch(prefixed) {
+  const head = varintBytes(prefixed.length);
+  let length = 1 + head.length;
+  for (const p of prefixed) length += p.length;
+  const out = new Uint8Array(length);
+  out[0] = BATCH_KIND; out.set(head, 1);
+  let offset = 1 + head.length;
+  for (const p of prefixed) { out.set(p, offset); offset += p.length; }
+  return out;
+}
 export function decodeBinary(bytes, width) {
-  if (bytes[0] === FRAME_KIND) return { frame: decodeFrame(bytes, width) };
+  if (bytes[0] === FRAME_KIND) return { frames: [decodeFrame(bytes, width)] };
+  if (bytes[0] === BATCH_KIND) {
+    const r = new Reader(bytes); r.u8();
+    const frames = [];
+    for (let n = r.varint(); n > 0; n--) frames.push(decodeFrame(r.raw(r.varint()), width));
+    return { frames };
+  }
   const r = new Reader(bytes);
   if (r.u8() !== SNAPSHOT_KIND) throw new Error('Unknown binary message');
   const head = JSON.parse(r.str()), frames = [];

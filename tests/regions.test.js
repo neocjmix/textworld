@@ -3,37 +3,38 @@ import assert from 'node:assert/strict';
 import { WebSocket } from 'ws';
 import { createTextworld } from '../server/index.js';
 import { RegionStore, chunksIn, REGION, decodeBinary } from '../shared/regions.js';
-import { decodeWire } from '../shared/wire.js';
-import { connect as legacyConnect } from './ws-client.js';
+import { WIRE_VERSION } from '../shared/wire.js';
 
-function regionClient(url, version = 1) {
-  const socket = new WebSocket(url + '?regions=' + version), messages = [], waiters = [];
+function regionClient(url) {
+  const socket = new WebSocket(url), messages = [], waiters = [];
   const store = new RegionStore();
-  const state = { store, gaps: 0, frames: 0, jumps: [] };
+  const state = { store, gaps: 0, frames: 0, batches: 0, jumps: [] };
   socket.on('error', () => {});
   socket.on('message', (raw, isBinary) => {
     let message;
     if (isBinary) {
       const decoded = decodeBinary(new Uint8Array(raw.buffer, raw.byteOffset, raw.length), state.world?.width);
-      message = decoded.frame ?? decoded.snapshot;
-    } else message = JSON.parse(raw.toString());
-    if (Array.isArray(message) && message[0] === 'r') {
-      state.frames++;
-      const result = store.apply(message);
-      if (result === 'gap') state.gaps++;
-      if (result === 'ok') state.jumps.push(...store.last.jumps);
-      message = { type: 'frame', frame: message };
-    } else if (Array.isArray(message) && message[0] === 'tw3') {
-      store.subscribe(message[3]);
-      message = { type: 'list', list: message[3], rect: message[4] };
-    } else {
-      if (!message.type) message = decodeWire(message);
-      if (message.type === 'snapshot') {
-        assert.ok(message.regions, 'region socket received a legacy snapshot');
+      if (decoded.frames) {
+        state.batches++;
+        for (const frame of decoded.frames) {
+          state.frames++;
+          const result = store.apply(frame);
+          if (result === 'gap') state.gaps++;
+          if (result === 'ok') state.jumps.push(...store.last.jumps);
+        }
+        message = { type: 'frames', frames: decoded.frames };
+      } else {
+        message = decoded.snapshot;
         Object.assign(state, { world: message.world, selfId: message.selfId });
         store.reset(message.world);
         store.subscribe(message.regions.list);
         for (const frame of message.regions.frames) store.apply(frame);
+      }
+    } else {
+      message = JSON.parse(raw.toString());
+      if (Array.isArray(message) && message[0] === 'tw3') {
+        store.subscribe(message[3]);
+        message = { type: 'list', list: message[3], rect: message[4] };
       }
     }
     messages.push(message);
@@ -64,14 +65,14 @@ function regionClient(url, version = 1) {
 
 async function fixture(t, options = {}) {
   let clock = 1_000_000;
-  const app = createTextworld({ storagePath: ':memory:', propagation: 'regions', metricsEnabled: false, now: () => clock, ...options });
+  const app = createTextworld({ storagePath: ':memory:', metricsEnabled: false, now: () => clock, ...options });
   t.after(() => app.close());
   const { port } = await app.listen(0, '127.0.0.1');
   const url = 'ws://127.0.0.1:' + port + '/ws';
-  const join = async (x, y, view = { cols: 40, rows: 12 }, version = 1) => {
-    const client = regionClient(url, version);
+  const join = async (x, y, view = { cols: 40, rows: 12 }) => {
+    const client = regionClient(url);
     await client.next(m => m.type === 'snapshot');
-    client.send({ type: 'hello', wireVersion: 2, view });
+    client.send({ type: 'hello', wireVersion: WIRE_VERSION, view });
     const ack = await client.input({ kind: 'goto', x, y, newOrigin: true }, 'place');
     assert.equal(ack.type, 'ack');
     await client.until(() => client.store.peers.get(client.state.selfId)?.x === x);
@@ -129,12 +130,13 @@ test('chunk coverage wraps around the torus', () => {
 test('moving the view subscribes new chunks with cached snapshots and drops old ones', async t => {
   const { join } = await fixture(t);
   const a = await join(10, 10), b = await join(10, 10);
-  await b.input({ kind: 'goto', x: 100, y: 50, newOrigin: true });
+  // Far enough from chunk 0 on the torus to leave its hysteresis margin.
+  await b.input({ kind: 'goto', x: 80, y: 40, newOrigin: true });
   await b.input({ kind: 'type', text: '멀' });
   const list = await a.next(m => m.type === 'list', 10).catch(() => null);
   assert.equal(list, null, 'a did not move');
-  await a.input({ kind: 'goto', x: 100, y: 51, newOrigin: true });
-  await a.until(() => cellAt(a, 100, 50)?.text === '멀');
+  await a.input({ kind: 'goto', x: 80, y: 41, newOrigin: true });
+  await a.until(() => cellAt(a, 80, 40)?.text === '멀');
   assert.ok(![...a.store.chunks.keys()].includes(0), 'old chunk dropped');
   assert.ok(a.store.peers.has(b.state.selfId));
 });
@@ -153,21 +155,6 @@ test('expiry, jumps and departures are delivered as region state', async t => {
   await b.until(() => !b.store.peers.has(a.state.selfId));
 });
 
-test('legacy observers and region subscribers share one world', async t => {
-  const { url, join } = await fixture(t);
-  const legacy = legacyConnect(url);
-  await legacy.next(m => m.type === 'snapshot');
-  legacy.send({ type: 'hello', batchVersion: 1, x: 64, y: 32, view: { cols: 20, rows: 9 } });
-  await legacy.sync();
-  const region = await join(64, 33);
-  await region.input({ kind: 'type', text: '나' });
-  await legacy.next(m => m.type === 'view' && m.observation.cells.some(cell => cell.text === '나'));
-  legacy.send({ type: 'write', epoch: 1, id: 'l1', x: 64, y: 32, text: 'Z' });
-  const reply = await legacy.next(m => (m.type === 'ack' || m.type === 'error') && m.id === 'l1');
-  assert.equal(reply.type, 'ack', JSON.stringify(reply));
-  await region.until(() => cellAt(region, 64, 32)?.text === 'Z');
-});
-
 test('a resize sends region subscribers a fresh snapshot in the new epoch', async t => {
   const { app, join } = await fixture(t);
   const a = await join(64, 32);
@@ -184,27 +171,31 @@ test('a resize sends region subscribers a fresh snapshot in the new epoch', asyn
   assert.equal(ack.epoch, app.world.epoch);
 });
 
-test('without region propagation the same URL falls back to per-observer views', async t => {
-  const app = createTextworld({ storagePath: ':memory:', metricsEnabled: false });
-  t.after(() => app.close());
-  const { port } = await app.listen(0, '127.0.0.1');
-  const client = legacyConnect('ws://127.0.0.1:' + port + '/ws?regions=1');
-  const snapshot = await client.next(m => m.type === 'snapshot');
-  assert.equal(snapshot.regions, undefined);
-  assert.ok(Array.isArray(snapshot.cells));
+test('every committed change reaches subscribers and invalidates cached chunk snapshots', async t => {
+  const { app, join, url } = await fixture(t);
+  const a = await join(64, 32);
+  // A change committed outside the participant path (expiry, GM, tooling).
+  app.world.applyWrite({ author: 'tool', id: 'direct', epoch: 1, x: 70, y: 33, text: '外' });
+  await a.until(() => cellAt(a, 70, 33)?.text === '外');
+  const late = regionClient(url);
+  const snapshot = await late.next(m => m.type === 'snapshot');
+  assert.ok(snapshot.regions.frames.length > 0);
+  await late.until(() => cellAt(late, 70, 33)?.text === '外');
+  late.socket.close();
 });
 
-test('binary region frames carry the same state as JSON frames', async t => {
+test('one tick reaches each socket as a single message and subscribers converge to identical state', async t => {
   const { join } = await fixture(t);
-  const json = await join(64, 32), binary = await join(66, 33, undefined, 2);
-  await binary.input({ kind: 'type', text: '가나' });
-  await json.until(() => cellAt(json, 66, 33)?.text === '가' && cellAt(json, 68, 33)?.text === '나');
-  await binary.until(() => cellAt(binary, 66, 33)?.text === '가' && cellAt(binary, 67, 33)?.width === 0);
-  await json.input({ kind: 'type', text: 'Z' });
-  await binary.until(() => cellAt(binary, 64, 32)?.text === 'Z');
+  const a = await join(64, 32), b = await join(66, 33);
+  const batches = a.state.batches;
+  await b.input({ kind: 'type', text: '가나' });
+  await a.input({ kind: 'type', text: 'Z' });
+  await a.until(() => cellAt(a, 66, 33)?.text === '가' && cellAt(a, 68, 33)?.text === '나');
+  await b.until(() => cellAt(b, 64, 32)?.text === 'Z');
   const keys = client => [...client.store.cells.values()].filter(c => c.y >= 30 && c.y <= 35 && c.x >= 60 && c.x <= 72)
     .map(c => [c.x, c.y, c.text, c.width, c.leadX, c.version].join()).sort();
-  await binary.until(() => JSON.stringify(keys(binary)) === JSON.stringify(keys(json)));
-  assert.deepEqual(binary.store.peers.get(json.state.selfId), json.store.peers.get(json.state.selfId));
-  assert.equal(binary.state.gaps, 0);
+  await b.until(() => JSON.stringify(keys(a)) === JSON.stringify(keys(b)));
+  assert.deepEqual(a.store.peers.get(b.state.selfId), b.store.peers.get(b.state.selfId));
+  assert.ok(a.state.frames - 0 >= a.state.batches - batches);
+  assert.equal(a.state.gaps + b.state.gaps, 0);
 });

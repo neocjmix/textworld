@@ -1,22 +1,19 @@
 import { agentTestToken, testAuthorization } from './test-agent-key.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import WebSocket from 'ws';
 import { createTextworld } from '../server/index.js';
-import { decodeWire } from '../shared/wire.js';
+import { connect } from './ws-client.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-test('jump is ephemeral, limited until landing, and sent only to visible peers', async () => {
+test('jump is ephemeral, limited until landing, and reaches only subscribers of its region', async () => {
   const app = createTextworld({ agentTestToken, storagePath: ':memory:', identifyNetwork: req => req.headers['x-test-id'] });
   const { port } = await app.listen(0, '127.0.0.1');
   const sockets = [];
   async function join(id, x, y) {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { 'x-test-id': id } });
-    const messages = [];
-    socket.on('message', raw => { const m = decodeWire(JSON.parse(raw)); messages.push(...(m.type === 'batch' ? m.messages : [m])); });
-    await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+    const client = connect(`ws://127.0.0.1:${port}/ws`, { headers: { 'x-test-id': id } });
+    const { socket, messages } = client;
     sockets.push(socket);
-    while (!messages.some(message => message.type === 'snapshot')) await wait(10);
+    await client.next(message => message.type === 'snapshot');
     socket.send(JSON.stringify({ type: 'hello', x, y, view: { cols: 16, rows: 8 } }));
     await wait(40);
     return { socket, messages };

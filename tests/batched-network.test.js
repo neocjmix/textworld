@@ -24,7 +24,9 @@ const move = (client, x, y) => client.send({ type: 'move', epoch: 1, x, y });
 const ack = (client, id) => client.next(message => message.type === 'ack' && message.id === id);
 const batchesWith = predicate => message => message.type === 'view' && predicate(message);
 
-test('live batch preserves each CJK overwrite and cursor move, filters hidden writes and reports departure', async t => {
+// Region frames carry state, not events: overwrites within one tick coalesce
+// to the final glyph; frames for unsubscribed chunks are never sent.
+test('live frames converge on the final CJK overwrite and cursor, filter hidden writes and report departure', async t => {
   const { join } = await fixture(t);
   const reader = await join(64, 32), writer = await join(64, 32), distant = await join(5, 5);
   const baseline = await reader.sync(), from = reader.messages.length;
@@ -36,13 +38,19 @@ test('live batch preserves each CJK overwrite and cursor move, filters hidden wr
   move(writer, 64, 32);
   write(writer, 'c', 64, 32, '다');
   await ack(writer, 'c');
+  await reader.next(() => reader.state.peers.some(peer => peer.id === writer.state.selfId && peer.x === 66), from);
   writer.socket.close();
   await reader.next(batchesWith(view => view.observation.departed?.includes(writer.state.selfId)), from);
   const updates = stream(reader, from).filter(message => message.type === 'view').map(message => message.observation);
-  assert.deepEqual(updates.flatMap(update => update.cells.filter(cell => cell.width === 2).map(cell => cell.text)), ['가', '나', '다']);
-  assert.deepEqual(updates.flatMap(update => update.peers.filter(peer => peer.id === writer.state.selfId).map(peer => peer.x)), [66, 64, 66, 64, 66]);
-  assert.deepEqual(updates.map(update => update.revision), Array.from({ length: updates.length }, (_, i) => baseline.viewRevision + 1 + i));
+  const wide = updates.flatMap(update => update.cells.filter(cell => cell.width === 2).map(cell => cell.text));
+  assert.equal(wide.at(-1), '다');
+  assert.ok(wide.every(text => ['가', '나', '다'].includes(text)));
+  assert.equal(reader.state.cells.get('64,32').text, '다');
+  assert.equal(updates.flatMap(update => update.peers.filter(peer => peer.id === writer.state.selfId).map(peer => peer.x)).at(-1), 66);
+  const revisions = updates.map(update => update.revision);
+  assert.ok(revisions[0] > baseline.viewRevision && revisions.every((revision, i) => !i || revision > revisions[i - 1]));
   assert.doesNotMatch(JSON.stringify(updates), /비|밀/);
+  assert.equal([...reader.state.cells.values()].some(cell => /비|밀/.test(cell.text)), false);
   assert.ok(updates.every(update => update.cells.every(cell => cell.x === 64 || cell.x === 65)));
 });
 

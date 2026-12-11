@@ -82,11 +82,12 @@ test('simultaneous competing writes share one server order regardless of network
   await a.locate(9, 9); await b.locate(9, 9);
   a.send({ type: 'write', id: 'race-a', epoch: 1, x: 9, y: 9, text: '가' });
   b.send({ type: 'write', id: 'race-b', epoch: 1, x: 9, y: 9, text: '나' });
-  await Promise.all([a.next(message => observationOf(message)?.cells.some(cell => cell.version === 2)), b.next(message => observationOf(message)?.cells.some(cell => cell.version === 2))]);
-  const patches = client => client.messages.filter(message => message.type === 'view' && message.observation.cells.length).map(message => message.observation.cells);
-  assert.deepEqual(patches(a), patches(b));
-  assert.deepEqual(patches(a).map(cells => cells[0].version), [1, 2]);
-  assert.equal(app.world.getCell(9, 9).text, patches(a).at(-1)[0].text);
+  // Both observers converge on the single server order's final state.
+  const final = client => client.next(() => client.state.cells.get('9,9')?.version === 2);
+  await Promise.all([final(a), final(b)]);
+  const cell = client => { const { text, width, version } = client.state.cells.get('9,9'); return { text, width, version }; };
+  assert.deepEqual(cell(a), cell(b));
+  assert.equal(app.world.getCell(9, 9).text, cell(a).text);
   assert.equal(app.world.getCell(9, 9).version, 2);
 });
 
@@ -134,10 +135,9 @@ test('explicit writing origin reaches both sockets while an omitted origin start
   writer.send({ type: 'write', id: 'prefix', epoch: 1, x: 7, y: 3, text: 'AB' });
   await writer.next(message => message.type === 'ack' && message.id === 'prefix');
   writer.send({ type: 'write', id: 'continued', epoch: 1, x: 9, y: 3, lineStartX: 7, text: 'C\nD' });
-  const patch = await observer.next(message => hasCell(message, 7, 4, 'D'));
-  assert.deepEqual(patch.observation.cells.map(({ x, y, text }) => ({ x, y, text })), [
-    { x: 9, y: 3, text: 'C' }, { x: 7, y: 4, text: 'D' },
-  ]);
+  await observer.next(message => hasCell(message, 7, 4, 'D'));
+  const textAt = (x, y) => observer.state.cells.get(`${x},${y}`)?.text;
+  assert.deepEqual([textAt(7, 3), textAt(8, 3), textAt(9, 3), textAt(7, 4), textAt(8, 4)], ['A', 'B', 'C', 'D', undefined]);
   const ack = await writer.next(message => message.type === 'ack' && message.id === 'continued');
   assert.deepEqual(ack.cursor, { x: 8, y: 4 });
   await observer.next(message => hasPeer(message, writer.state.selfId, 8, 4));
@@ -147,10 +147,8 @@ test('explicit writing origin reaches both sockets while an omitted origin start
   assert.deepEqual(app.world.snapshot(), before);
   await writer.locate(20, 3);
   writer.send({ type: 'write', id: 'default-lines', epoch: 1, x: 20, y: 3, text: 'E\nF' });
-  const legacy = await observer.next(message => hasCell(message, 20, 4, 'F'));
-  assert.deepEqual(legacy.observation.cells.map(({ x, y, text }) => ({ x, y, text })), [
-    { x: 20, y: 3, text: 'E' }, { x: 20, y: 4, text: 'F' },
-  ]);
+  await observer.next(message => hasCell(message, 20, 4, 'F'));
+  assert.deepEqual([textAt(20, 3), textAt(20, 4), textAt(21, 3)], ['E', 'F', undefined]);
 });
 
 test('old clients receive an update instruction before incompatible writes can mutate cells', async t => {

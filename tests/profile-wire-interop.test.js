@@ -1,28 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WebSocket } from 'ws';
 import { createTextworld } from '../server/index.js';
-import { decodeWire } from '../shared/wire.js';
-const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-test('all sockets use the new palette protocol and old version hello is rejected',async()=>{
- const app=createTextworld({storagePath:':memory:'}); const {port}=await app.listen(0,'127.0.0.1');const sockets=[];
- async function join(version){
-  const ws=new WebSocket(`ws://127.0.0.1:${port}/ws`),raw=[];
-  ws.on('message',data=>raw.push(data.toString()));
-  await new Promise((resolve,reject)=>{ws.once('open',resolve);ws.once('error',reject)});sockets.push(ws);
-  while(!raw.length)await sleep(5);
-  assert.equal(JSON.parse(raw[0])[0],'tw2');
-  ws.send(JSON.stringify({type:'hello',batchVersion:1,wireVersion:version}));await sleep(100);
-  return {ws,raw};
- }
- try {
-  const writer=await join(2),reader=await join(2),old=await join(1);
-  assert.ok(old.raw.some(frame=>JSON.parse(frame).code==='CLIENT_UPDATE_REQUIRED'));
-  writer.ws.send(JSON.stringify({type:'profile',id:'profile',name:'색 시험',palette:7}));
-  await sleep(250);
-  const frame=reader.raw.find(value=>value.includes('색 시험'));
-  assert.ok(frame && frame.includes(',7,'));
-  const decoded=decodeWire(JSON.parse(frame));
-  assert.ok(decoded.messages.some(message=>message.observation.peers.some(peer=>peer.name==='색 시험'&&peer.color===7)));
- } finally {for(const ws of sockets)ws.terminate();await app.close();}
+import { connect } from './ws-client.js';
+
+test('sockets receive binary region snapshots, profiles propagate as region labels and old hello is rejected', async t => {
+  const app = createTextworld({ storagePath: ':memory:' }); t.after(() => app.close());
+  const { port } = await app.listen(0, '127.0.0.1');
+  const join = async version => {
+    const client = connect(`ws://127.0.0.1:${port}/ws`);
+    const snapshot = await client.next(message => message.type === 'snapshot');
+    assert.ok(snapshot.binaryBytes > 0 && snapshot.regions);
+    const after = client.messages.length;
+    client.send({ type: 'hello', wireVersion: version });
+    return { client, after };
+  };
+  const writer = await join(3), reader = await join(3), old = await join(2);
+  await old.client.next(message => message.type === 'error' && message.code === 'CLIENT_UPDATE_REQUIRED', old.after);
+  writer.client.socket.send(JSON.stringify({ type: 'profile', id: 'profile', name: '색 시험', palette: 7 }));
+  const update = await reader.client.next(message => message.type === 'view'
+    && message.observation.peers.some(peer => peer.name === '색 시험'));
+  assert.equal(update.observation.peers.find(peer => peer.name === '색 시험').color, 7);
+  for (const { client } of [writer, reader, old]) client.socket.terminate();
 });

@@ -155,15 +155,18 @@ test('bounded context retains provisional Korean range through compaction and re
   assert.equal([...app.world.cells.values()].some(c => c.text === 'ㅎ'), false);
 });
 
-test('failed input storage rolls back native context, cursor and budgets', async t => {
+test('a storage outage does not reject or roll back accepted input', async t => {
   const { app, client, input } = await fixture(t);
-  const before = (await client.sync()).input.state;
   app.world.db.exec("CREATE TRIGGER fail_cells BEFORE INSERT ON cells BEGIN SELECT RAISE(ABORT, 'test'); END");
-  const { reply } = await input(native(0, 0, '한'), { expectError: true });
-  assert.deepEqual((await client.sync()).input.state, before); assert.equal(app.world.seq, 0);
-  app.world.db.exec('DROP TRIGGER fail_cells');
-  await input(native(0, 0, 'A'.repeat(64)));
-  assert.equal(app.world.seq, 1, 'failed attempt refunded its write budget');
+  const error = console.error; console.error = () => {};
+  try {
+    await input(native(0, 0, '한'));
+    assert.equal(app.world.seq, 1);
+    assert.equal(app.world.flush(), 0, 'the journal is kept for retry');
+  } finally { console.error = error; }
+  app.world.store.exec('DROP TRIGGER fail_cells');
+  assert.ok(app.world.flush() >= 1);
+  assert.equal(app.world.db.prepare("SELECT count(*) AS n FROM cells WHERE text='한'").get().n, 1);
 });
 
 test('replaying unacknowledged intentions changes only a local prediction', () => {

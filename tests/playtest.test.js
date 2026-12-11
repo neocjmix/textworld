@@ -71,7 +71,7 @@ test('a writer sends one grapheme at a time and rests after a delayed acknowledg
   const writes = [];
   let release;
   server.on('connection', socket => {
-    socket.send(JSON.stringify({ type: 'snapshot', world: { epoch: 1 }, peers: [] }));
+    socket.send(JSON.stringify({ type: 'snapshot', world: { epoch: 1 }, input: { state: { cursor: { x: 0, y: 0 } } } }));
     socket.on('message', raw => {
       const m = JSON.parse(raw);
       if (m.type !== 'input') return;

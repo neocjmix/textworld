@@ -15,10 +15,7 @@ test('palette changes preserve the color of old writing across restart and allow
   const first = write('one', 2, 'A');
   world.setAuthorPalette('one', 1);
   const second = write('two', 3, 'B');
-  world.db.exec("CREATE TRIGGER reject_palette BEFORE INSERT ON author_color_changes WHEN NEW.palette=7 BEGIN SELECT RAISE(ABORT,'reject palette'); END");
-  assert.throws(() => world.setAuthorPalette('one', 7), /reject palette/);
   assert.equal(world.authorColorAt('one',second.seq), 1);
-  world.db.exec('DROP TRIGGER reject_palette');
   world.setAuthorPalette('one', 7);
   const third = write('three', 4, '한');
   world.reserveAuthor('two', 7);

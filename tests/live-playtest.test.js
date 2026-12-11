@@ -1,5 +1,5 @@
-import { decodeWire } from '../shared/wire.js';
 import test from 'node:test';
+import { connect } from './ws-client.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -75,23 +75,17 @@ test('visiting is passive; one authenticated run shares cells with ordinary map 
   await assert.rejects(stat(join(f.dir, 'playtests')), { code: 'ENOENT' });
   assert.equal((await f.operator({ command: 'start', id, plan: { ...plan, phases: [] } })).status, 400);
 
-  const browser = new WebSocket(f.base.replace('http:', 'ws:') + '/ws');
-  let actorsSeen = false, inkSeen = false;
-  browser.on('message', raw => {
-    const m = decodeWire(JSON.parse(raw));
-    for (const item of m.type === 'batch' ? m.messages : [m]) {
-      const view = item.type === 'snapshot' ? item : item.observation;
-      if (view?.peers?.some(p => p.name.startsWith('글쓴이'))) actorsSeen = true;
-      if (view?.cells?.some(c => c.text?.trim())) inkSeen = true;
-    }
-  });
-  await once(browser, 'open');
+  const map = connect(f.base.replace('http:', 'ws:') + '/ws'), browser = map.socket;
+  const actorsSeen = () => map.state.peers.some(p => p.name.startsWith('글쓴이'));
+  const inkSeen = () => [...map.state.cells.values()].some(c => c.text?.trim());
+  await map.next(message => message.type === 'snapshot');
+  map.send({ type: 'hello', view: { cols: 320, rows: 128 } });
   try {
     const start = { command: 'start', id, plan };
     const responses = await Promise.all([f.operator(start), f.operator(start)]);
     assert.deepEqual(responses.map(r => r.status).sort(), [200, 202]);
     assert.equal((await f.operator({ ...start, id: randomUUID() })).status, 409);
-    await until(async () => (await f.health()).peers === 10 && actorsSeen && inkSeen);
+    await until(async () => (await f.health()).peers === 10 && actorsSeen() && inkSeen());
     await until(async () => (await f.operator()).data.position);
     const where = await fetch(f.base + '/playtest', { redirect: 'manual' });
     assert.match(where.headers.get('location'), /^\/#x=\d+&y=\d+$/);

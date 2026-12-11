@@ -11,14 +11,13 @@ import { createCameraMotion } from './camera-motion.js';
 import { cursorFill, createPeerCursorLayer } from './cursor-colors.js';
 import { jumpPose, JUMP_DURATION } from './jump-motion.js';
 import { createKeyboardViewport } from './keyboard-viewport.js';
-import { decodeWire, WIRE_VERSION } from '/shared/wire.js';
+import { WIRE_VERSION } from '/shared/wire.js';
 import { createFetchHalo } from './fetch-halo.js';
 import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
 import { RegionStore, decodeBinary } from '/shared/regions.js';
 // Binary region frames; a server without them falls back to per-observer views.
-const REGION_WIRE = 2;
 
 const $ = id => document.getElementById(id);
 const app = $('app');
@@ -888,75 +887,8 @@ function goToHash() {
   }
   return false;
 }
-function applyView(message) {
-  if (!world || awaitingViewSnapshot || message.world.epoch < world.epoch) return false;
-  const observation = message.observation;
-  if (message.world.epoch > world.epoch || (!observation.reset && observation.revision > viewRevision + 1)) {
-    awaitingViewSnapshot = true;
-    send({ type: 'sync' });
-    return false;
-  }
-  if (observation.revision < viewRevision) return false;
-  installObservation(observation, message.world);
-  return true;
-}
 function displayPeer(peer) { return { ...peer, color: profileColor(peer.color)?.ink || ink }; }
 function displayColors(colors) { return Object.fromEntries(Object.entries(colors || {}).map(([version, id]) => [version, profileColor(id)?.ink || ink])); }
-function installObservation(observation, metadata) {
-  if (!observation.partial || observation.peers.length || observation.departed?.length) peerCursors.invalidate();
-  if (observation.partial) {
-    for (const version of observation.forgetVersions || []) {
-      delete freshnessBands[version];
-      delete colorBands[version];
-    }
-    Object.assign(freshnessBands, observation.freshness);
-    Object.assign(colorBands, displayColors(observation.colors));
-    for (const point of observation.unmark || []) freshnessMarks.delete(cellKey(point.x, point.y));
-    for (const mark of observation.marks) freshnessMarks.set(cellKey(mark.x, mark.y), mark.version);
-    for (const id of observation.departed || []) peers.delete(id);
-    for (const peer of observation.peers) peers.set(peer.id, displayPeer(peer));
-  } else {
-    freshnessBands = observation.freshness || {};
-    colorBands = displayColors(observation.colors);
-    freshnessMarks = new Map((observation.marks || []).map(m => [cellKey(m.x, m.y), m.version]));
-    peers = new Map(observation.peers.map(peer => [peer.id, displayPeer(peer)]));
-  }
-  world = metadata;
-  syncSelfAppearance();
-  observedView = observation.view;
-  viewRevision = observation.revision;
-  if (observation.reset) cells = new Map();
-  for (const point of observation.forget || []) cells.delete(cellKey(point.x, point.y));
-  for (const cell of observation.cells) {
-    const key = cellKey(cell.x, cell.y);
-    if (cell.text || cell.width === 0) cells.set(key, cell); else cells.delete(key);
-  }
-}
-function translateObserved(dx, dy) {
-  if (!dx && !dy) return;
-  const move = value => ({...value, x:value.x+dx, y:value.y+dy,
-    ...(Number.isInteger(value.leadX) ? {leadX:value.leadX+dx} : {})});
-  cells = new Map([...cells.values()].map(cell => {
-    const next = move(cell); return [cellKey(next.x,next.y), next];
-  }));
-  peers = new Map([...peers].map(([id, other]) => [id, move(other)]));
-  freshnessMarks = new Map([...freshnessMarks].map(([key, version]) => {
-    const [x,y] = key.split(',').map(Number); return [cellKey(x+dx,y+dy),version];
-  }));
-}
-function receiveViews(messages) {
-  let changed = false;
-  for (const message of messages) {
-    if (applyView(message)) changed = true;
-  }
-  if (!changed) return;
-  // Keep author predictions painted between their immediate ACK and the
-  // ordered observation containing the corresponding authoritative change.
-  for (const [id, operation] of pending) {
-    if (operation.ackViewRevision !== undefined && operation.ackViewRevision <= viewRevision) pending.delete(id);
-  }
-  refreshLocalCells();
-}
 function showPopulation() {
   // Region chunks extend past the view; count only people inside the observed view.
   let count = peers.size;
@@ -986,11 +918,19 @@ function installRegions(message) {
   syncRegionPeers();
   syncRegionAges();
 }
+function receiveRegionFrames(frames) {
+  for (const frame of frames) if (!receiveRegionFrame(frame)) return;
+  viewRevision = Math.max(viewRevision, regions.tick);
+  for (const [id, operation] of pending) {
+    if (operation.ackViewRevision !== undefined && operation.ackViewRevision <= viewRevision) pending.delete(id);
+  }
+  refreshLocalCells();
+}
 function receiveRegionFrame(frame) {
-  if (!regions || awaitingViewSnapshot) return;
+  if (!regions || awaitingViewSnapshot) return false;
   const result = regions.apply(frame);
-  if (result === 'gap') { awaitingViewSnapshot = true; send({ type: 'sync' }); return; }
-  if (result !== 'ok') return;
+  if (result === 'gap') { awaitingViewSnapshot = true; send({ type: 'sync' }); return false; }
+  if (result !== 'ok') return true;
   const { changed, gone, jumps } = regions.last;
   for (const [, , , , , version] of frame[7]) {
     const info = regions.versions.get(version);
@@ -1003,11 +943,7 @@ function receiveRegionFrame(frame) {
     showPopulation();
   }
   for (const id of jumps) if (id !== selfId) peerCursors.jump(id);
-  viewRevision = Math.max(viewRevision, regions.tick);
-  for (const [id, operation] of pending) {
-    if (operation.ackViewRevision !== undefined && operation.ackViewRevision <= viewRevision) pending.delete(id);
-  }
-  refreshLocalCells();
+  return true;
 }
 function receiveRegionList([, , epoch, list, rect]) {
   if (!regions || awaitingViewSnapshot || epoch !== world?.epoch) return;
@@ -1027,18 +963,17 @@ setInterval(() => {
 function connect() {
   sentView = '';
   const touchMac = /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?regions=${REGION_WIRE}`, touchMac ? [ipadProtocol] : []);
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, touchMac ? [ipadProtocol] : []);
   socket.binaryType = 'arraybuffer';
   socket.onmessage = event => {
     let value;
     if (event.data instanceof ArrayBuffer) {
       const decoded = decodeBinary(new Uint8Array(event.data), world?.width);
-      if (decoded.frame) return receiveRegionFrame(decoded.frame);
+      if (decoded.frames) return receiveRegionFrames(decoded.frames);
       value = decoded.snapshot;
     } else value = JSON.parse(event.data);
-    if (Array.isArray(value) && value[0] === 'r') return receiveRegionFrame(value);
     if (Array.isArray(value) && value[0] === 'tw3') return receiveRegionList(value);
-    const message = decodeWire(value);
+    const message = value;
     if (message.type === 'snapshot') {
       reconnectAttempts = 0;
       const wasConnected = connected, previousCursor = { ...cursor }, oldEpoch = world?.epoch;
@@ -1048,30 +983,9 @@ function connect() {
       // remaining motion and apply it relative to the corrected cursor.
       if (resized) cameraMotion.cancel();
       if (!sameSession) { cancelMove(); actions.clear(); pending.clear(); id = 0; }
-      if (message.regions) {
-        world = message.world; selfId = message.selfId;
-        observedView = message.view || null; viewRevision = message.viewRevision || 0;
-        installRegions(message);
-      } else if (message.basis) {
-        regions = null;
-        const basis = message.basis;
-        if (!sameSession || awaitingViewSnapshot || oldEpoch !== basis.epoch || viewRevision !== basis.revision) {
-          if (!awaitingViewSnapshot) send({type:'sync'});
-          awaitingViewSnapshot = true;
-          return;
-        }
-        translateObserved(basis.dx, basis.dy);
-        installObservation(message.patch, message.world);
-      } else {
-        regions = null;
-        world = message.world; selfId = message.selfId;
-        freshnessBands = message.freshness || {};
-        colorBands = displayColors(message.colors);
-        freshnessMarks = new Map((message.marks || []).map(m => [cellKey(m.x, m.y), m.version]));
-        observedView = message.view || null; viewRevision = message.viewRevision || 0;
-        cells = new Map(message.cells.filter(c => c.text || c.width === 0).map(c => [cellKey(c.x, c.y), c]));
-        peers = new Map(message.peers.map(peer => [peer.id, displayPeer(peer)]));
-      }
+      world = message.world; selfId = message.selfId;
+      observedView = message.view || null; viewRevision = message.viewRevision || 0;
+      installRegions(message);
       awaitingViewSnapshot = false;
       const me = peers.get(selfId);
       peerCursors.invalidate();
@@ -1088,7 +1002,7 @@ function connect() {
       if (!wasConnected) browserMeasurements.connected();
       if (!sameSession) {
         const view = requestedView();
-        send({ type: 'hello', batchVersion: 1, wireVersion: WIRE_VERSION, topologyDelta: 1, view, ...(profilePreference ? { name: profilePreference.name, ...(profilePreference.palette == null ? {} : { palette: profilePreference.palette }) } : {}) });
+        send({ type: 'hello', wireVersion: WIRE_VERSION, view, ...(profilePreference ? { name: profilePreference.name, ...(profilePreference.palette == null ? {} : { palette: profilePreference.palette }) } : {}) });
         sentView = JSON.stringify(view);
       } else reportView({ immediate: true });
       if (firstSnapshot) {
@@ -1113,10 +1027,6 @@ function connect() {
         $('profile-form').querySelector('[type="submit"]').disabled = false;
         closeProfile(profilePanel.contains(document.activeElement));
       }
-    } else if (message.type === 'jump') {
-      if (message.id !== selfId) peerCursors.jump(message.id);
-    } else if (message.type === 'view' || message.type === 'batch') {
-      receiveViews(message.type === 'batch' ? message.messages : [message]);
     } else if (message.type === 'ack') {
       browserMeasurements.ack(message.id);
       const predicted = actions.get(message.inputSequence)?.prediction;
@@ -1208,7 +1118,7 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ propagation: regions ? 'regions' : 'views', regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
 if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {
   import('./keyboard-trace.js').then(({ enableKeyboardTrace }) => {
     enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), layout: app,

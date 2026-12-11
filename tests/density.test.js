@@ -23,7 +23,7 @@ test('a completely full world reaches the density band progressively and then st
   assert.ok(world.ink/(world.width*world.height)>=DENSITY.lower);
 });
 
-test('density counts visible CJK width and ignores whitespace, with transaction rollback', t => {
+test('density counts visible CJK width and ignores whitespace, and keeps accepted writing when storage fails', t => {
   const world=new World({now:()=>0});t.after(()=>world.close());
   world.applyWrite({author:'a',id:'first',epoch:1,x:4,y:4,text:'한 A　'});
   assert.equal(world.ink,3);
@@ -31,9 +31,14 @@ test('density counts visible CJK width and ignores whitespace, with transaction 
   assert.equal(world.ink,2);
   world.erase({author:'a',id:'erase',epoch:1,x:7,y:4});
   assert.equal(world.ink,1);
+  // Storage failure never undoes accepted writing; the journal is retried.
   world.db.exec("CREATE TRIGGER deny_write BEFORE INSERT ON history BEGIN SELECT RAISE(ABORT, 'rollback'); END");
-  assert.throws(()=>world.applyWrite({author:'a',id:'failure',epoch:1,x:10,y:10,text:'한글'}));
-  assert.equal(world.ink,1);
+  const error=console.error;console.error=()=>{};
+  try{world.applyWrite({author:'a',id:'failure',epoch:1,x:10,y:10,text:'한글'});assert.equal(world.flush(),0);}finally{console.error=error;}
+  assert.equal(world.ink,5);
+  world.store.exec('DROP TRIGGER deny_write');
+  assert.equal(world.flush(),1);
+  assert.equal(world.db.prepare("SELECT count(*) AS n FROM cells WHERE y=10 AND text IN ('한','글')").get().n,2);
   world.resize(144,64,[],{seed:7});
   assert.equal(world.ink,[...world.cells.values()].reduce((sum,c)=>sum+inkArea(c),0));
 });

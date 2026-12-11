@@ -14,11 +14,22 @@ export class WorldError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
-/** Single-writer authority. SQLite commits are complete before patches are broadcast. */
+/**
+ * Single-writer authority held in memory. Accepted changes are visible and
+ * acknowledged at once; SQLite receives them as a journal, one transaction per
+ * flush interval. Any direct database access through `world.db` first drains
+ * the journal, so readers of the store always see every accepted change. A
+ * crash can lose at most one interval of public text (constitution §9).
+ */
 export class World {
-  constructor({ width = 128, height = 64, storagePath = ':memory:', now = Date.now, resetWorld = false } = {}) {
+  constructor({ width = 128, height = 64, storagePath = ':memory:', now = Date.now, resetWorld = false, flushMs = 50 } = {}) {
     if (storagePath !== ':memory:') mkdirSync(dirname(storagePath), { recursive: true });
-    this.db = new DatabaseSync(storagePath);
+    this.journal = [];
+    this.pendingOperations = new Map();
+    this.flushMs = flushMs;
+    this.flushTimer = null;
+    this.store = new DatabaseSync(storagePath);
+    this.statements = new Map();
     recoverResizeTables(this.db);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -122,10 +133,47 @@ export class World {
     for (const cell of this.cells.values()) {
       this.lastAuthorVersion.set(cell.author, Math.max(this.lastAuthorVersion.get(cell.author) || 0, cell.version));
     }
+    this.lastTime = this.db.prepare('SELECT version,updatedAt FROM change_times ORDER BY version DESC LIMIT 1').get() ?? null;
     this.lastResize = this.now();
     this.ink = [...this.cells.values()].reduce((sum, cell) => sum + inkArea(cell), 0);
     this.densityController = new DensityController(this.now(), this.ink);
     this.saveMeta();
+  }
+  get db() { this.flush(); return this.store; }
+  statement(sql) {
+    let prepared = this.statements.get(sql);
+    if (!prepared) this.statements.set(sql, prepared = this.store.prepare(sql));
+    return prepared;
+  }
+  enqueue(step) {
+    this.journal.push(step);
+    this.flushTimer ??= setTimeout(() => { this.flushTimer = null; this.flush(); }, this.flushMs);
+    this.flushTimer.unref?.();
+  }
+  /** Commit the journal as one transaction (or join an open one). */
+  flush() {
+    if (!this.journal.length) return 0;
+    const steps = this.journal;
+    this.journal = [];
+    const own = !this.store.isTransaction;
+    if (own) this.store.exec('BEGIN IMMEDIATE');
+    try {
+      for (const step of steps) step();
+      this.statement("INSERT OR REPLACE INTO meta (key,value) VALUES ('world',?)").run(JSON.stringify(this.metadata()));
+      if (own) this.store.exec('COMMIT');
+    } catch (error) {
+      if (own) this.store.exec('ROLLBACK');
+      this.journal = steps.concat(this.journal);
+      this.flushFailures = (this.flushFailures || 0) + 1;
+      if (this.flushFailures === 1) console.error('World journal flush failed; retrying.', error);
+      this.flushTimer ??= setTimeout(() => { this.flushTimer = null; this.flush(); }, Math.max(this.flushMs, 1000));
+      this.flushTimer.unref?.();
+      return 0;
+    }
+    this.flushFailures = 0;
+    this.pendingOperations.clear();
+    this.flushed = (this.flushed || 0) + steps.length;
+    return steps.length;
   }
   metadata() { return { width: this.width, height: this.height, epoch: this.epoch, seq: this.seq, textLayout: 2 }; }
   snapshot() { return { world: this.metadata(), seq: this.seq, cells: [...this.cells.values()].filter(occupiedCell) }; }
@@ -141,10 +189,12 @@ export class World {
   // session boundary, including after housekeeping has reclaimed a result.
   prior(author, id) {
     if (typeof id !== 'string' || id.length < 1 || id.length > 100) throw new WorldError('BAD_ID', '입력 식별자가 필요합니다.');
-    const previous = this.db.prepare('SELECT result FROM operations WHERE author=? AND id=?').get(author, id);
+    const pending = this.pendingOperations.get(author + '\u0000' + id);
+    if (pending) return { ...pending, cells: pending.cells.map(cell => ({ ...cell })), duplicate: true };
+    const previous = this.statement('SELECT result FROM operations WHERE author=? AND id=?').get(author, id);
     if (!previous) return null;
     const result = JSON.parse(previous.result);
-    const stamp = this.db.prepare('SELECT updatedAt FROM change_times WHERE version<=? ORDER BY version DESC LIMIT 1').get(result.seq);
+    const stamp = this.statement('SELECT updatedAt FROM change_times WHERE version<=? ORDER BY version DESC LIMIT 1').get(result.seq);
     if (stamp) for (const cell of result.cells) cell.updatedAt = stamp.updatedAt;
     return { ...result, duplicate: true };
   }
@@ -199,26 +249,26 @@ export class World {
   commit(changes, { author, id, cursor, reason }) {
     const seq = this.seq + 1;
     const time = this.now();
-    const previousTime = this.db.prepare('SELECT updatedAt FROM change_times ORDER BY version DESC LIMIT 1').get();
+    const previousTime = this.lastTime;
     // A sparse sequence-to-time index: all writes within a five-second
     // interval share one marker; cells already carry the sequence reference.
     const newTime = !previousTime || time < previousTime.updatedAt || time - previousTime.updatedAt >= 5000;
     const updatedAt = newTime ? time : previousTime.updatedAt;
     const cells = changes.map(cell => ({ ...cell, width: cell.width ?? 1, leadX: cell.leadX ?? null, version: seq, author, updatedAt, group: id }));
     const result = { seq, epoch: this.epoch, cells, cursor, id, author };
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      if (newTime) this.db.prepare('INSERT INTO change_times VALUES (?,?)').run(seq, updatedAt);
-      const upsert = this.db.prepare('INSERT OR REPLACE INTO cells (x,y,text,version,author,updatedAt,groupId,width,leadX) VALUES (?,?,?,?,?,?,?,?,?)');
-      const history = this.db.prepare('INSERT INTO history (seq,x,y,text,author,updatedAt,groupId,reason,width,leadX) VALUES (?,?,?,?,?,?,?,?,?,?)');
+    if (newTime) this.lastTime = { version: seq, updatedAt };
+    const receipt = JSON.stringify({ ...result, cells: result.cells.map(({ updatedAt, ...cell }) => cell) });
+    this.pendingOperations.set(author + '\u0000' + id, { ...result, cells: cells.map(cell => ({ ...cell })) });
+    this.enqueue(() => {
+      if (newTime) this.statement('INSERT INTO change_times VALUES (?,?)').run(seq, updatedAt);
+      const upsert = this.statement('INSERT OR REPLACE INTO cells (x,y,text,version,author,updatedAt,groupId,width,leadX) VALUES (?,?,?,?,?,?,?,?,?)');
+      const history = this.statement('INSERT INTO history (seq,x,y,text,author,updatedAt,groupId,reason,width,leadX) VALUES (?,?,?,?,?,?,?,?,?,?)');
       for (const cell of cells) {
         upsert.run(cell.x, cell.y, cell.text, seq, author, 0, id, cell.width, cell.leadX);
         history.run(seq, cell.x, cell.y, cell.text, author, 0, id, reason, cell.width, cell.leadX);
       }
-      this.db.prepare('INSERT INTO operations VALUES (?,?,?)').run(author, id, JSON.stringify({ ...result, cells: result.cells.map(({ updatedAt, ...cell }) => cell) }));
-      this.db.prepare("INSERT OR REPLACE INTO meta (key,value) VALUES ('world',?)").run(JSON.stringify({ ...this.metadata(), seq }));
-      this.db.exec('COMMIT');
-    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+      this.statement('INSERT INTO operations VALUES (?,?,?)').run(author, id, receipt);
+    });
     this.seq = seq;
     this.lastAuthorVersion.set(author, seq);
     for (const cell of cells) {
@@ -250,12 +300,11 @@ export class World {
     const previous = changes.at(-1);
     // Repeated selections before this participant writes need only the latest.
     const replace = previous && previous.version > (this.lastAuthorVersion.get(author) || 0);
-    this.db.exec('BEGIN IMMEDIATE');
-    try {
-      if (replace) this.db.prepare('DELETE FROM author_color_changes WHERE author=? AND version=?').run(author, previous.version);
-      this.db.prepare('INSERT OR REPLACE INTO author_color_changes(author,version,palette) VALUES (?,?,?)').run(author, version, palette);
-      this.db.exec('COMMIT');
-    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    const dropped = replace ? previous.version : null;
+    this.enqueue(() => {
+      if (dropped !== null) this.statement('DELETE FROM author_color_changes WHERE author=? AND version=?').run(author, dropped);
+      this.statement('INSERT OR REPLACE INTO author_color_changes(author,version,palette) VALUES (?,?,?)').run(author, version, palette);
+    });
     if (replace) changes.pop();
     changes.push({ version, palette });
     this.colorChanges.set(author, changes);
@@ -270,7 +319,7 @@ export class World {
   releaseAuthor(author) {
     this.reservedAuthors.delete(author);
     if (!this.persistedAuthors.has(author)) {
-      this.db.prepare('DELETE FROM author_color_changes WHERE author=?').run(author);
+      this.enqueue(() => this.statement('DELETE FROM author_color_changes WHERE author=?').run(author));
       this.colorChanges.delete(author);
       this.lastAuthorVersion.delete(author);
       const color = this.authorColors.get(author);
@@ -283,7 +332,8 @@ export class World {
   }
   registerAuthor(author, color) {
     if (!profileColor(color)) throw new WorldError('BAD_COLOR', '색상을 선택해 주세요.');
-    this.db.prepare("INSERT INTO author_colors (author,color) VALUES (?,?)").run(author, color);
+    if (this.persistedAuthors.has(author)) throw new WorldError('AUTHOR_EXISTS', '이미 등록된 작성자입니다.');
+    this.enqueue(() => this.statement('INSERT INTO author_colors (author,color) VALUES (?,?)').run(author, color));
     this.authorColors.set(author, color);
     this.usedColors.add(color);
     this.persistedAuthors.add(author);
@@ -365,5 +415,9 @@ export class World {
     const { to, preservation } = selected;
     return { ...control, ...this.resize(to.width, to.height, peers, selected), preservation };
   }
-  close() { this.db.close(); }
+  close() {
+    clearTimeout(this.flushTimer); this.flushTimer = null;
+    this.flush();
+    this.store.close();
+  }
 }
