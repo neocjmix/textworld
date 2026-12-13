@@ -6,12 +6,12 @@
  },
  "rhythm": {
   "stepPauseMs": [
-   350,
-   900
+   1200,
+   2800
   ],
   "idlePollMs": [
-   500,
-   1200
+   1600,
+   3600
   ],
   "nearbyCells": 12
  },
@@ -19,35 +19,37 @@
   {
    "id": "wander",
    "label": "돌아다니기",
-   "weight": 5,
+   "weight": 3,
    "durationMs": [
-    9000,
-    24000
+    8000,
+    18000
    ],
    "actions": [
     "step",
-    "step",
-    "step",
-    "stride",
+    "climb",
+    "small_jump",
+    "descend",
     "turn",
-    "pause"
+    "jump_twice",
+    "stairs"
    ]
   },
   {
    "id": "stroll",
    "label": "산책",
-   "weight": 3,
+   "weight": 2,
    "durationMs": [
     8000,
-    22000
+    16000
    ],
    "actions": [
-    "stride",
     "step",
+    "descend",
     "tiptoe",
+    "climb",
+    "small_jump",
     "look",
-    "step",
-    "turn"
+    "stairs"
    ]
   },
   {
@@ -55,49 +57,50 @@
    "label": "두리번거리기",
    "weight": 3,
    "durationMs": [
-    6000,
+    8000,
     18000
    ],
    "actions": [
-    "step",
     "look",
+    "hop_up",
+    "jump_twice",
     "pause",
-    "small_jump",
-    "turn",
-    "backstep"
+    "hop_down",
+    "sit"
    ]
   },
   {
    "id": "playful",
    "label": "신나서 뛰놀기",
-   "weight": 2,
+   "weight": 3,
    "durationMs": [
-    5000,
+    6000,
     14000
    ],
    "actions": [
-    "hop_walk",
+    "hop_up",
     "skip",
-    "small_jump",
+    "jump_streak",
+    "hop_down",
     "spin",
-    "dash",
-    "step"
+    "jump_streak"
    ]
   },
   {
    "id": "rest",
    "label": "앉아서 쉬기",
-   "weight": 2,
+   "weight": 4,
    "durationMs": [
-    5000,
-    14000
+    10000,
+    22000
    ],
    "actions": [
     "sit",
-    "pause",
-    "look",
+    "small_jump",
     "sit",
-    "small_jump"
+    "jump_twice",
+    "look",
+    "jump_streak"
    ]
   }
  ],
@@ -105,160 +108,160 @@
   {
    "action": "mutter",
    "intervalMs": [
-    50000,
-    110000
+    180000,
+    400000
    ],
    "condition": "always"
   },
   {
    "action": "ponder",
    "intervalMs": [
-    180000,
-    360000
+    600000,
+    1200000
    ],
    "condition": "always"
   },
   {
    "action": "lore",
    "intervalMs": [
-    240000,
-    480000
+    840000,
+    1560000
    ],
    "condition": "always"
   },
   {
    "action": "greet",
    "intervalMs": [
-    45000,
-    100000
+    140000,
+    300000
    ],
    "condition": "near"
   },
   {
    "action": "chat",
    "intervalMs": [
-    70000,
-    150000
+    240000,
+    480000
    ],
    "condition": "near"
   },
   {
    "action": "reading",
    "intervalMs": [
-    40000,
-    100000
+    140000,
+    320000
    ],
    "condition": "text"
   },
   {
    "action": "mark",
    "intervalMs": [
-    30000,
-    80000
+    120000,
+    280000
    ],
    "condition": "empty"
   },
   {
    "action": "drawing",
    "intervalMs": [
-    240000,
-    480000
+    360000,
+    780000
    ],
    "condition": "empty"
   },
   {
    "action": "show_jellyfish",
    "intervalMs": [
-    540000,
-    1020000
+    460000,
+    870000
    ],
    "condition": "empty"
   },
   {
    "action": "show_flock",
    "intervalMs": [
-    600000,
-    1080000
+    510000,
+    920000
    ],
    "condition": "empty"
   },
   {
    "action": "show_cat",
    "intervalMs": [
-    660000,
-    1140000
+    560000,
+    970000
    ],
    "condition": "empty"
   },
   {
    "action": "show_ufo",
    "intervalMs": [
-    720000,
-    1200000
+    610000,
+    1020000
    ],
    "condition": "empty"
   },
   {
    "action": "show_cloud",
    "intervalMs": [
-    540000,
-    1260000
+    460000,
+    1070000
    ],
    "condition": "empty"
   },
   {
    "action": "show_ghost",
    "intervalMs": [
-    600000,
-    1020000
+    510000,
+    870000
    ],
    "condition": "empty"
   },
   {
    "action": "show_firework",
    "intervalMs": [
-    660000,
-    1080000
+    560000,
+    920000
    ],
    "condition": "empty"
   },
   {
    "action": "show_flower",
    "intervalMs": [
-    720000,
-    1140000
+    610000,
+    970000
    ],
    "condition": "empty"
   },
   {
    "action": "show_robot",
    "intervalMs": [
-    540000,
-    1200000
+    460000,
+    1020000
    ],
    "condition": "empty"
   },
   {
    "action": "show_worm",
    "intervalMs": [
-    600000,
-    1260000
+    510000,
+    1070000
    ],
    "condition": "empty"
   },
   {
    "action": "show_fish",
    "intervalMs": [
-    660000,
-    1020000
+    560000,
+    870000
    ],
    "condition": "empty"
   },
   {
    "action": "show_firefly",
    "intervalMs": [
-    720000,
-    1080000
+    610000,
+    920000
    ],
    "condition": "empty"
   }
@@ -2984,6 +2987,11 @@
       500,
       1000
      ]
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": -2
     }
    ]
   },
@@ -3014,6 +3022,11 @@
       900,
       1800
      ]
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": -2
     }
    ]
   },
@@ -3044,6 +3057,11 @@
       900,
       1800
      ]
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": -2
     }
    ]
   },
@@ -3064,6 +3082,11 @@
       500,
       1000
      ]
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": 2
     }
    ]
   },
@@ -3091,6 +3114,11 @@
       700,
       1400
      ]
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": -2
     }
    ]
   },
@@ -3115,6 +3143,11 @@
       700,
       1400
      ]
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": 2
     }
    ]
   },
@@ -4021,6 +4054,234 @@
      "ms": [
       400,
       800
+     ]
+    }
+   ]
+  },
+  "jump_twice": {
+   "label": "통통",
+   "cooldownMs": 0,
+   "sequence": [
+    {
+     "type": "jump"
+    },
+    {
+     "type": "wait",
+     "ms": [
+      200,
+      350
+     ]
+    },
+    {
+     "type": "jump"
+    },
+    {
+     "type": "wait",
+     "ms": [
+      300,
+      600
+     ]
+    }
+   ]
+  },
+  "jump_streak": {
+   "label": "연속 점프",
+   "cooldownMs": 0,
+   "sequence": [
+    {
+     "type": "jump"
+    },
+    {
+     "type": "wait",
+     "ms": [
+      150,
+      280
+     ]
+    },
+    {
+     "type": "jump"
+    },
+    {
+     "type": "wait",
+     "ms": [
+      150,
+      280
+     ]
+    },
+    {
+     "type": "jump"
+    },
+    {
+     "type": "wait",
+     "ms": [
+      150,
+      280
+     ]
+    },
+    {
+     "type": "jump"
+    },
+    {
+     "type": "wait",
+     "ms": [
+      150,
+      280
+     ]
+    },
+    {
+     "type": "jump"
+    },
+    {
+     "type": "wait",
+     "ms": [
+      400,
+      800
+     ]
+    }
+   ]
+  },
+  "climb": {
+   "label": "위로 올라가기",
+   "cooldownMs": 0,
+   "sequence": [
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": -1
+    },
+    {
+     "type": "wait",
+     "ms": [
+      300,
+      600
+     ]
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": -1
+    },
+    {
+     "type": "wait",
+     "ms": [
+      300,
+      700
+     ]
+    }
+   ]
+  },
+  "descend": {
+   "label": "아래로 내려가기",
+   "cooldownMs": 0,
+   "sequence": [
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": 1
+    },
+    {
+     "type": "wait",
+     "ms": [
+      300,
+      600
+     ]
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": 1
+    },
+    {
+     "type": "wait",
+     "ms": [
+      300,
+      700
+     ]
+    }
+   ]
+  },
+  "hop_up": {
+   "label": "폴짝 위로",
+   "cooldownMs": 0,
+   "sequence": [
+    {
+     "type": "jump"
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": -2
+    },
+    {
+     "type": "wait",
+     "ms": [
+      300,
+      600
+     ]
+    }
+   ]
+  },
+  "hop_down": {
+   "label": "폴짝 아래로",
+   "cooldownMs": 0,
+   "sequence": [
+    {
+     "type": "jump"
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": 2
+    },
+    {
+     "type": "wait",
+     "ms": [
+      300,
+      600
+     ]
+    }
+   ]
+  },
+  "stairs": {
+   "label": "계단 걷기",
+   "cooldownMs": 0,
+   "sequence": [
+    {
+     "type": "move",
+     "dx": 1,
+     "dy": 0,
+     "rotate": true
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": 1,
+     "rotate": true
+    },
+    {
+     "type": "wait",
+     "ms": [
+      250,
+      500
+     ]
+    },
+    {
+     "type": "move",
+     "dx": 1,
+     "dy": 0,
+     "rotate": true
+    },
+    {
+     "type": "move",
+     "dx": 0,
+     "dy": 1,
+     "rotate": true
+    },
+    {
+     "type": "wait",
+     "ms": [
+      300,
+      600
      ]
     }
    ]
