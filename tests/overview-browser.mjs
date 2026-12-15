@@ -9,7 +9,10 @@ const { port } = await app.listen(0, '127.0.0.1');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium', headless: true,
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const context = await browser.newContext({ ...devices['iPhone 13'] });
+// Record haptic taps; the overview transition should give exactly one each way.
+await context.addInitScript(() => { window.__haptics = []; navigator.vibrate = pattern => { window.__haptics.push(pattern); return true; }; });
 const page = await context.newPage();
+const haptics = () => page.evaluate(() => window.__haptics.length);
 const errors = [], summaries = [];
 page.on('pageerror', e => errors.push(e.message));
 page.on('response', response => { if (response.url().endsWith('/api/overview')) summaries.push(response.status()); });
@@ -35,6 +38,7 @@ try {
   await page.waitForTimeout(900);
   assert.equal((await state()).hidden, true, 'a pinch that began above the minimum zoom never opens the overview');
   assert.equal(await zoomOf(), .6, 'that pinch rests at the minimum zoom');
+  assert.equal(await haptics(), 0, 'resistance alone gives no haptic tap');
   // The same holds for a continuous Ctrl+wheel burst.
   await page.mouse.move(195, 400);
   for (let k = 0; k < 4; k++) { await page.keyboard.down('Control'); await page.mouse.wheel(0, -120); await page.keyboard.up('Control'); await page.waitForTimeout(30); }
@@ -52,6 +56,7 @@ try {
   await page.waitForTimeout(1200);
   let now = await state();
   assert.equal(now.pressed, 'true', 'pinching out past the minimum zoom opens the overview');
+  assert.equal(await haptics(), 1, 'crossing into the overview taps once');
   assert.deepEqual(now.cursor, before, 'opening never moves the cursor');
   assert.ok(summaries.includes(200), 'the overview fetched the world summary');
   const pixels = await page.locator('#overview canvas').first().evaluate(canvas => [canvas.width, canvas.height]);
@@ -66,6 +71,7 @@ try {
   await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
   now = await state();
   assert.equal(now.pressed, 'false');
+  assert.equal(await haptics(), 2, 'landing back on the map taps once');
   assert.deepEqual(now.cursor, before, 'closing lands on the unchanged cursor');
   // The toolbar button opens it too; a pinch on the overview closes it.
   await page.locator('#overview-toggle').tap();
@@ -74,6 +80,15 @@ try {
   await touch('touchStart', 30);
   for (const d of [60, 100, 140, 170]) { await touch('touchMove', d); await page.waitForTimeout(60); }
   await touch('touchEnd', 0);
+  await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
+  assert.equal(await haptics(), 4, 'button open and pinch close tap once each');
+  // Without the Vibration API (iOS Safari) a hidden native switch gives the tick.
+  await page.evaluate(() => { navigator.vibrate = undefined; });
+  await page.locator('#overview-toggle').tap();
+  await page.waitForFunction(() => !document.getElementById('overview').hidden);
+  const tick = await page.evaluate(() => { const s = document.querySelector('input[switch]'); return s && { checked: s.checked, hidden: s.closest('label').getAttribute('aria-hidden') }; });
+  assert.deepEqual(tick, { checked: true, hidden: 'true' }, 'the iOS fallback toggles a hidden switch');
+  await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
   assert.deepEqual(errors, []);
   console.log('overview browser: ok');

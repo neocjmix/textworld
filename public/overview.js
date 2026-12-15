@@ -114,7 +114,7 @@ export function overviewFrame({ t, world, rows, width, height }) {
   return { R, planeW, planeH, s1, s2, eye, viewProj, pixels: height / (2 * tan) };
 }
 
-export function createOverview({ host, state, onActive = () => {}, fetchSummary = () => fetch('/api/overview').then(r => r.json()) }) {
+export function createOverview({ host, state, onActive = () => {}, onTransition = () => {}, fetchSummary = () => fetch('/api/overview').then(r => r.json()) }) {
   const root = document.createElement('div');
   root.id = 'overview'; root.hidden = true;
   root.setAttribute('aria-label', '세계 전체 보기. 드래그로 돌려 보고, 확대하거나 Esc를 누르면 내 커서로 돌아갑니다.');
@@ -383,7 +383,7 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
     if (pinch) {
       const [a, b] = [...pointers.values()];
       p = Math.min(1, Math.max(0, pinch.progress + Math.log(pinch.distance / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))) / Math.log(4)));
-      schedule(); return;
+      follow(); schedule(); return;
     }
     if (!drag) return;
     const now = performance.now(), dt = Math.max(1, now - drag.time);
@@ -404,7 +404,7 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
   root.addEventListener('lostpointercapture', endPointer);
   root.addEventListener('wheel', event => {
     event.preventDefault();
-    if (event.ctrlKey || event.metaKey) { target = event.deltaY > 0 ? 1 : 0; schedule(); return; }
+    if (event.ctrlKey || event.metaKey) { target = event.deltaY > 0 ? 1 : 0; commit(target === 1); schedule(); return; }
     const scale = .35 / Math.max(cssSize.width, cssSize.height);
     du += (event.shiftKey ? event.deltaY : event.deltaX) * scale; dv += (event.shiftKey ? 0 : event.deltaY) * scale;
     schedule();
@@ -419,19 +419,24 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
   }, { capture: true });
   addEventListener('resize', () => { if (!root.hidden) schedule(); });
 
-  function release() { driven = false; target = p > .5 ? 1 : 0; schedule(); }
+  // The committed side (map or overview) changes once per transition: a pinch
+  // crossing the middle (with hysteresis), or an explicit open/close.
+  let side = false;
+  function commit(next) { if (next !== side) { side = next; onTransition(next); } }
+  const follow = () => commit(side ? p > .45 : p > .55);
+  function release() { driven = false; target = p > .5 ? 1 : 0; commit(target === 1); schedule(); }
   const api = {
     get active() { return target > 0 || p > 0 || driven; },
     get progress() { return p; },
     supported: !!gl,
-    open() { if (!activate()) return; target = 1; driven = false; schedule(); },
-    close() { target = 0; driven = false; schedule(); },
+    open() { if (!activate()) return; target = 1; driven = false; commit(true); schedule(); },
+    close() { target = 0; driven = false; commit(false); schedule(); },
     toggle() { if (target > 0) api.close(); else api.open(); },
     /** Drive the transition directly from an outer pinch gesture. */
     drive(progress) {
       if (progress <= 0 && !api.active) return;
       if (!activate()) return;
-      driven = true; p = progress; target = progress; schedule();
+      driven = true; p = progress; target = progress; follow(); schedule();
     },
     release() { if (driven) release(); },
   };

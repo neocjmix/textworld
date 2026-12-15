@@ -18,6 +18,7 @@ import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
 import { RegionStore, decodeBinary } from '/shared/regions.js';
 import { createOverview, progressForZoom } from './overview.js';
+import { haptic } from './haptic.js';
 // Binary region frames; a server without them falls back to per-observer views.
 
 const $ = id => document.getElementById(id);
@@ -79,7 +80,7 @@ try {
 } catch { /* Storage may be unavailable. */ }
 let drag = null, pinch = null;
 // The torus overview is a look-around: it never moves the cursor.
-const overview = createOverview({ host: $('viewport'),
+const overview = createOverview({ host: $('viewport'), onTransition: haptic,
   state: () => ({ world, cursor, selfColor: peers.get(selfId)?.color }),
   onActive(active) {
     $('overview-toggle').setAttribute('aria-pressed', String(active));
