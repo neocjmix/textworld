@@ -120,13 +120,16 @@ const visible = () => {
 };
 const usesFinePointer = () => matchMedia('(pointer: fine)').matches;
 function notice(message) {
+  inputTrace?.note('notice', { text: message });
   clearTimeout(noticeTimer);
   $('notice').textContent = message;
   $('notice').hidden = false;
   noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 5500);
 }
+let inputTrace = null;
 function send(message) {
   if (!connected || socket.readyState !== WebSocket.OPEN) return false;
+  inputTrace?.sent(message);
   socket.send(JSON.stringify(message));
   return true;
 }
@@ -1078,6 +1081,7 @@ function connect() {
     } else value = JSON.parse(event.data);
     if (Array.isArray(value) && value[0] === 'tw3') return receiveRegionList(value);
     const message = value;
+    inputTrace?.received(message);
     if (message.type === 'snapshot') {
       reconnectAttempts = 0;
       const wasConnected = connected, previousCursor = { ...cursor }, oldEpoch = world?.epoch;
@@ -1223,6 +1227,11 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
 window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
+if (new URLSearchParams(location.search).get('input-trace') === '1') {
+  import('./input-trace.js').then(({ enableInputTrace }) => {
+    inputTrace = enableInputTrace({ input, notice, state: () => ({ cursor, composing, pending: pending.size, nativeContext }) });
+  }).catch(() => notice('입력 기록 도구를 열 수 없습니다.'));
+}
 if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {
   import('./keyboard-trace.js').then(({ enableKeyboardTrace }) => {
     enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), layout: app,
