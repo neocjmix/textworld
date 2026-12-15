@@ -19,7 +19,7 @@
     "test:plaintext": "node tests/plaintext-security.mjs",
     "test:input": "node tests/input-regression.mjs",
     "test:writing": "node tests/writing-interactions.mjs",
-    "test:ime": "node tests/standard-input.mjs",
+    "test:ime": "node tests/standard-input.mjs && node tests/ios-hangul.mjs",
     "test:motion": "node tests/motion-browser.mjs",
     "test:cjk": "node tests/cjk-browser.mjs",
     "test:typing": "node tests/typing-latency.mjs",

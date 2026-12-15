@@ -702,6 +702,11 @@ function unsupportedInput(type) {
           : '입력 범위를 확인할 수 없습니다. 지도에서 자리를 다시 고른 뒤 입력해 주세요.';
   notice(message);
 }
+// iPhone and iPad keyboards edit Hangul by replacing the previous character
+// and remember it across script DOM resets (docs/DECISIONS.md).
+const replacementKeyboard = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  || new URLSearchParams(location.search).get('keyboard') === 'replacement';
 function resetComposition() {
   nativeInput?.reset();
   composing = false; preedit = ''; preeditRange = null;
@@ -742,6 +747,7 @@ nativeInput = createNativeInput(input, {
   },
   onReset: resetNativeProjection,
   onUnsupported: unsupportedInput,
+  replacementLead: replacementKeyboard,
 });
 input.addEventListener('keydown', event => {
   stopPan();
@@ -1229,7 +1235,7 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
 window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
 if (new URLSearchParams(location.search).get('input-trace') === '1') {
   import('./input-trace.js').then(({ enableInputTrace }) => {
-    inputTrace = enableInputTrace({ input, notice, state: () => ({ cursor, composing, pending: pending.size, nativeContext }) });
+    inputTrace = enableInputTrace({ input, notice, state: () => ({ cursor, composing, pending: pending.size, nativeContext, lead: nativeInput.lead }) });
   }).catch(() => notice('입력 기록 도구를 열 수 없습니다.'));
 }
 if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {

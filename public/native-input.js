@@ -1,4 +1,5 @@
 import { nativeWindow } from '../shared/native-context.js';
+import { compose, decompose, isHangul, startsWith } from '../shared/hangul-jamo.js';
 
 const isReturn = type => type === 'insertLineBreak' || type === 'insertParagraph';
 const isCellDelete = type => type === 'deleteContentBackward' || type === 'deleteContentForward';
@@ -19,13 +20,36 @@ export function createNativeInput(
     onUnsupported = () => {},
     onCompositionChange = () => {},
     onInvalidated = () => {},
-    onReset = () => {}
+    onReset = () => {},
+    // iOS edits Hangul by replacing the character before the caret and keeps
+    // that syllable across script DOM changes. A lead character before the
+    // projected text mirrors what the keyboard still believes is there.
+    replacementLead = false
   }
 ) {
   let committed = input.textContent,
     pending = null,
     session = null,
-    preview = '';
+    preview = '',
+    lead = null,
+    cut = null,
+    cutTimer = 0;
+  const SENTINEL = '\u200B';
+  const leadText = () => lead?.dom ?? '';
+  const dom = () => (lead ? lead.dom + committed.slice(lead.own.length) : committed);
+  // DOM offset to projected offset. A merged lead character also carries
+  // `own`, projected text the keyboard fused into its remembered syllable.
+  const project = point => (lead ? (point < lead.dom.length ? 0 : point - lead.dom.length + lead.own.length) : point);
+  function makeLead(previous, keep) {
+    if (!replacementLead) return null;
+    const last = [...previous].at(-1);
+    return keep && isHangul(last) ? { dom: last, keys: decompose(last), own: '' } : { dom: SENTINEL, keys: [], own: '' };
+  }
+  if (replacementLead) {
+    committed = '';
+    lead = makeLead('', false);
+    input.textContent = lead.dom;
+  }
 
   function offset(node, index) {
     if (node !== input && !input.contains(node)) return null;
@@ -40,11 +64,12 @@ export function createNativeInput(
   }
   function selection() {
     const selected = document.getSelection();
-    if (!selected?.rangeCount) return { selectionStart: committed.length, selectionEnd: committed.length };
+    const length = dom().length;
+    if (!selected?.rangeCount) return { selectionStart: project(length), selectionEnd: project(length) };
     const range = selected.getRangeAt(0);
     const start = offset(range.startContainer, range.startOffset),
       end = offset(range.endContainer, range.endOffset);
-    return { selectionStart: start ?? committed.length, selectionEnd: end ?? committed.length };
+    return { selectionStart: project(start ?? length), selectionEnd: project(end ?? length) };
   }
   function target(event) {
     const ranges = event.getTargetRanges();
@@ -58,7 +83,10 @@ export function createNativeInput(
     preview = text;
     onPreedit(text, range);
   }
-  function replaceDOM(text, caret = text.length, anchor = caret) {
+  function replaceDOM(projected, caret = projected.length, anchor = caret) {
+    const shift = lead ? lead.dom.length - lead.own.length : 0;
+    const text = leadText() + (lead ? projected.slice(lead.own.length) : projected);
+    caret += shift; anchor += shift;
     input.textContent = text;
     // Resetting a background input context must not move focus out of help or
     // another control. A focused editing host still receives its native caret.
@@ -75,9 +103,10 @@ export function createNativeInput(
     selected.removeAllRanges();
     selected.addRange(range);
   }
-  function clearDOM() {
+  function clearDOM(previous = '', keep = false) {
     committed = '';
     pending = null;
+    lead = makeLead(previous, keep);
     replaceDOM('');
   }
   function descriptor(before, after, range, inputType) {
@@ -93,7 +122,12 @@ export function createNativeInput(
       !after.endsWith(before.slice(end))
     )
       return null;
-    return { before, start, end, text: after.slice(start, start + length), after, inputType, ...selection() };
+    const edit = { before, start, end, text: after.slice(start, start + length), after, inputType, ...selection() };
+    if (!lead) return edit;
+    const L = lead.dom.length;
+    if (start < L || !before.startsWith(lead.dom) || !after.startsWith(lead.dom)) return null;
+    const own = lead.own;
+    return { ...edit, before: own + before.slice(L), after: own + after.slice(L), start: start - L + own.length, end: end - L + own.length };
   }
   function accept(edit) {
     if (!edit || edit.before !== committed) {
@@ -112,6 +146,7 @@ export function createNativeInput(
     // detach a provisional Korean syllable just before native reconversion.
     const window = nativeWindow(committed, edit.selectionStart, edit.selectionEnd);
     if (window) {
+      if (lead && window.start > 0) lead = makeLead('', false);
       committed = committed.slice(window.start, window.end);
       replaceDOM(committed, edit.selectionEnd - window.start, edit.selectionStart - window.start);
     }
@@ -133,7 +168,9 @@ export function createNativeInput(
     if (after === ended.before) return;
     accept(descriptor(ended.before, after, ended.range, 'insertCompositionText'));
   }
-  function reset() {
+  function reset(keep = true) {
+    if (cut) settle();
+    const previous = input.textContent;
     pending = null;
     committed = '';
     show();
@@ -141,11 +178,76 @@ export function createNativeInput(
     if (session) {
       // Changing the native DOM while IME owns it destroys its replacement range.
       session.valid = false;
-    } else clearDOM();
+    } else clearDOM(previous, keep);
+  }
+  // Projected text [0, own) becomes `text`; the DOM already shows the result.
+  function replaceOwn(own, next, text) {
+    const before = committed,
+      after = text + before.slice(own.length);
+    lead = next;
+    if (after !== before) {
+      const edit = { before, start: 0, end: own.length, text, after, inputType: 'insertReplacementText', selectionStart: text.length, selectionEnd: text.length };
+      if (onEdit(edit) === false) {
+        committed = '';
+        lead = makeLead('', false);
+        replaceDOM('');
+        onUnsupported('insertReplacementText');
+        return false;
+      }
+    }
+    committed = after;
+    if (input.textContent !== dom()) replaceDOM(committed, text.length);
+    return true;
+  }
+  function eraseBefore() {
+    committed = '';
+    if (input.textContent !== dom()) replaceDOM('');
+    onCommand('deleteContentBackward');
+  }
+  const keysOf = text => {
+    const keys = [];
+    for (const ch of text) {
+      const part = decompose(ch);
+      if (!part) return null;
+      keys.push(...part);
+    }
+    return keys;
+  };
+  // The keyboard rewrote the lead region (lead.dom is what the DOM now shows
+  // there). Only keys beyond the remembered syllable are projected; fewer
+  // keys than remembered mean Backspace reached the character before.
+  function settle() {
+    clearTimeout(cutTimer);
+    cut = null;
+    const { dom: region, keys: held, own } = lead,
+      keys = keysOf(region);
+    if (keys && held.length && startsWith(keys, held)) {
+      const chars = [...region];
+      for (let i = 1; i <= chars.length; i++) {
+        const prefix = chars.slice(0, i).join('');
+        if (keysOf(prefix).length === held.length) {
+          replaceOwn(own, { dom: prefix, keys: held, own: '' }, region.slice(prefix.length));
+          return;
+        }
+      }
+      const fresh = compose(keys.slice(held.length));
+      replaceOwn(own, { dom: region, keys: held, own: fresh }, fresh);
+    } else if (keys && startsWith(held, keys)) {
+      if (own) replaceOwn(own, { ...lead, own: '' }, '');
+      lead = keys.length ? { dom: region, keys, own: '' } : makeLead('', false);
+      eraseBefore();
+    } else {
+      if (own) replaceOwn(own, { ...lead, own: '' }, '');
+      lead = makeLead('', false);
+      eraseBefore();
+      if (!region) return;
+      replaceDOM(region);
+      accept({ before: '', start: 0, end: 0, text: region, after: region, inputType: 'insertText', selectionStart: region.length, selectionEnd: region.length });
+    }
   }
   function command(type) {
     if (session) return false;
-    reset();
+    reset(false);
     onCommand(type);
     return true;
   }
@@ -163,9 +265,22 @@ export function createNativeInput(
       end: Math.max(old.end, original(range.end, true))
     };
   }
+  // The caret never stands inside the lead: typing there would edit text the
+  // keyboard believes is behind it.
+  function keepCaretAfterLead() {
+    if (!lead?.dom || session || cut || document.activeElement !== input) return;
+    const { selectionStart, selectionEnd } = selection();
+    const selected = document.getSelection(), range = selected?.rangeCount && selected.getRangeAt(0);
+    const start = range && offset(range.startContainer, range.startOffset);
+    if (start === null || start === undefined || start >= lead.dom.length) return;
+    replaceDOM(committed, Math.max(selectionEnd, lead.own.length), Math.max(selectionStart, lead.own.length));
+  }
+  input.addEventListener('focus', keepCaretAfterLead);
+  document.addEventListener('selectionchange', keepCaretAfterLead);
   input.addEventListener('compositionstart', () => {
     if (session?.ending) finish();
-    session = { before: committed, range: null, valid: input.textContent === committed, ending: false };
+    if (cut) settle();
+    session = { before: dom(), range: null, valid: input.textContent === dom(), ending: false };
     pending = null;
     onCompositionChange(true);
   });
@@ -191,10 +306,13 @@ export function createNativeInput(
     const text = transfer ? transfer.getData('text/plain') : event.data;
     if (!text) return;
     const before = input.textContent;
-    if (before !== committed) return;
+    if (before !== dom()) return;
     const after = before.slice(0, range.start) + text + before.slice(range.end);
-    replaceDOM(after, range.start + text.length);
-    accept(descriptor(before, after, range, type));
+    const edit = descriptor(before, after, range, type);
+    if (!edit) return;
+    const caret = edit.start + edit.text.length;
+    replaceDOM(edit.after, caret);
+    accept({ ...edit, selectionStart: caret, selectionEnd: caret });
   }
   function selectionRange() {
     const { selectionStart: start, selectionEnd: end } = selection();
@@ -218,10 +336,36 @@ export function createNativeInput(
     if (session?.ending && (isReturn(type) || isCellDelete(type))) finish();
     const before = input.textContent,
       range = target(event);
+    if (cut) {
+      // The replacement half of the keyboard's delete-then-insert.
+      if (insertTextTypes.has(type) && range && range.start === lead.dom.length && range.end === range.start && before === lead.dom) {
+        pending = { before, range, inputType: type, cut: true };
+        return;
+      }
+      settle();
+      if (event.cancelable) event.preventDefault();
+      pending = null;
+      if (isCellDelete(type)) eraseBefore();
+      return;
+    }
+    if (lead?.dom && !session && range && range.start < lead.dom.length) {
+      const L = lead.dom.length;
+      if (type === 'deleteContentBackward' && range.end === L && before === lead.dom && lead.keys.length) {
+        // Wait for the replacement the keyboard may insert at once.
+        pending = { before, range, inputType: type, cut: true };
+        return;
+      }
+      if (event.cancelable) {
+        event.preventDefault();
+        pending = null;
+        if (isCellDelete(type)) eraseBefore();
+      } else pending = { before, range, inputType: type, rejected: true };
+      return;
+    }
     if (!session && (event.isComposing || type === 'insertCompositionText')) {
       // The browser says this is a draft, but we did not observe its start.
       // Never reinterpret an unknown native composition as committed text.
-      session = { before: committed, range: null, valid: false, ending: false };
+      session = { before: dom(), range: null, valid: false, ending: false };
       onCompositionChange(true);
       onUnsupported('compositionLifecycle');
     }
@@ -264,8 +408,18 @@ export function createNativeInput(
       }
       return;
     }
+    if (transaction?.cut) {
+      // The DOM after the lead is empty, so the whole host is the region.
+      lead = { ...lead, dom: after };
+      if (transaction.inputType.startsWith('delete')) {
+        cut = true;
+        clearTimeout(cutTimer);
+        cutTimer = setTimeout(() => cut && settle(), 60);
+      } else settle();
+      return;
+    }
     if (!transaction) {
-      if (after !== committed) {
+      if (after !== dom()) {
         replaceDOM(committed);
         onUnsupported('missingNativeRange');
       }
@@ -297,6 +451,9 @@ export function createNativeInput(
     },
     get text() {
       return committed;
+    },
+    get lead() {
+      return lead ? lead.dom : '';
     },
     cancel: reset,
     reset,

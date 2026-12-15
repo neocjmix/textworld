@@ -8,7 +8,7 @@ export function enableInputTrace({ input, state, notice }) {
   function push(kind, detail = {}) {
     const s = state();
     rows.push({ t: Math.round(performance.now() - started), kind, ...detail, dom: short(input.textContent), cursor: `${s.cursor.x},${s.cursor.y}`,
-      composing: s.composing ? 1 : 0, pending: s.pending, ctx: s.nativeContext });
+      composing: s.composing ? 1 : 0, pending: s.pending, ctx: s.nativeContext, lead: s.lead ? [...s.lead].map(c => c.codePointAt(0).toString(16)).join(' ') : undefined });
     if (rows.length > 600) rows.shift();
   }
   const ranges = event => (event.getTargetRanges?.() || []).map(r => {
