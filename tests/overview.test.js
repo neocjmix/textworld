@@ -49,3 +49,19 @@ test('GET /api/overview serves the summary', async t => {
   assert.equal(bytes(body.ink).length, body.cols * body.rows);
   assert.equal((await fetch(`http://127.0.0.1:${port}/api/overview`, { method: 'POST' })).status, 405);
 });
+
+test('each inked bin reports its top writing colours with ink shares', t => {
+  const world = new World({ width: 128, height: 64 }); t.after(() => world.close());
+  world.registerAuthor('red', 1); world.registerAuthor('blue', 7);
+  world.applyWrite({ author: 'red', id: 'r', epoch: 1, x: 0, y: 0, text: 'r' });
+  world.applyWrite({ author: 'blue', id: 'b', epoch: 1, x: 2, y: 2, text: 'bbb' });
+  const summary = summarizeWorld(world, []);
+  // 128 × 64 world: one cell per bin column, so the bins are separate.
+  assert.deepEqual(summary.colors.find(([k]) => k === 0), [0, 1, 255]);
+  assert.deepEqual(summary.colors.find(([k]) => k === 2 * OVERVIEW.cols + 2), [2 * OVERVIEW.cols + 2, 7, 255]);
+  const mixed = new World({ width: 256, height: 128 }); t.after(() => mixed.close());
+  mixed.registerAuthor('red', 1); mixed.registerAuthor('blue', 7);
+  mixed.applyWrite({ author: 'blue', id: 'b', epoch: 1, x: 0, y: 0, text: 'bb' });
+  mixed.applyWrite({ author: 'red', id: 'r', epoch: 1, x: 0, y: 1, text: 'r' });
+  assert.deepEqual(summarizeWorld(mixed, []).colors[0], [0, 7, 170, 1, 85]);
+});

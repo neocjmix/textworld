@@ -9,13 +9,16 @@ const base64 = bytes => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLe
 export function summarizeWorld(world, peers, now = Date.now()) {
   const { cols, rows, freshMs } = OVERVIEW;
   const width = world.width, height = world.height;
-  const ink = new Float64Array(cols * rows), fresh = new Float64Array(cols * rows);
+  const ink = new Float64Array(cols * rows), fresh = new Float64Array(cols * rows), palettes = new Map();
   const bin = (x, y) => Math.min(rows - 1, Math.floor(y * rows / height)) * cols + Math.min(cols - 1, Math.floor(x * cols / width));
   for (const cell of world.cells.values()) {
     const area = inkArea(cell);
     if (!area) continue;
     const k = bin(cell.x, cell.y);
     ink[k] += area;
+    const shares = palettes.get(k) || new Map(), palette = world.authorColorAt(cell.author, cell.version);
+    shares.set(palette, (shares.get(palette) || 0) + area);
+    palettes.set(k, shares);
     if (now - (cell.updatedAt ?? 0) < freshMs) fresh[k] += area;
   }
   const binArea = Math.max(1, width * height / (cols * rows));
@@ -40,8 +43,13 @@ export function summarizeWorld(world, peers, now = Date.now()) {
     const palette = [...entry.palettes].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
     return [k % cols, Math.floor(k / cols), entry.count, palette];
   });
+  // Up to three writing colours per bin with their share of its ink (0–255).
+  const colors = [...palettes].sort(([a], [b]) => a - b).map(([k, shares]) => {
+    const top = [...shares].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 3);
+    return [k, ...top.flatMap(([palette, amount]) => [palette, Math.round(255 * amount / ink[k])])];
+  });
   return { version: 1, epoch: world.epoch, width, height, cols, rows,
-    ink: base64(inkBytes), fresh: base64(freshBytes), cursors };
+    ink: base64(inkBytes), fresh: base64(freshBytes), colors, cursors };
 }
 
 export function createOverview({ world, peers, now = Date.now, ttlMs = OVERVIEW.ttlMs }) {

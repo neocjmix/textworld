@@ -79,7 +79,9 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   if (!Number.isSafeInteger(maxParticipants) || maxParticipants < 1) throw new RangeError('Invalid participant capacity');
   if (!Number.isSafeInteger(compressionThreshold) || compressionThreshold < 1024) throw new RangeError('Invalid compression threshold');
   if (!Number.isSafeInteger(actionRate) || actionRate < 1 || !Number.isSafeInteger(actionBurst) || actionBurst < 1) throw new RangeError('Invalid world action budget');
-  const world = new World({ storagePath, now, resetWorld });
+  const world = new World({ storagePath, now, resetWorld,
+    // A brand-new world starts at the floor instead of growing into it.
+    width: Math.max(128, DENSITY.minWidth), height: Math.max(64, DENSITY.minHeight) });
   const serveStatic = createStaticAssets(root, { release: staticRelease });
   world.storagePath = storagePath;
   const outbound = { publicHttpBytes: 0, publicWebSocketBytes: 0 };

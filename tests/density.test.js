@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { World } from '../server/world.js';
 import { DENSITY, DensityController, inkArea } from '../server/density.js';
 
@@ -99,4 +100,17 @@ test('an idle restored world raises each undersized axis by normal steps, even a
     assert.equal(world.height, Math.max(height,DENSITY.minHeight));
     assert.equal(world.ink,3);
   }
+});
+
+test('production policy keeps a cold world explorable and grows an empty small world to the floor', () => {
+  const env = { ...process.env }; delete env.TEXTWORLD_DENSITY_PROFILE;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import { DENSITY, DensityController } from './server/density.js';
+    const c = new DensityController(0, 0);
+    const r = c.decide({ now: 1000, occupied: 0, width: 128, height: 48, lastResize: -1e9 });
+    console.log(JSON.stringify({ ...DENSITY, mode: r.mode, targetArea: r.targetArea }));`], { env, cwd: new URL('..', import.meta.url) });
+  const p = JSON.parse(out);
+  assert.deepEqual([p.minWidth, p.minHeight, p.maxWidth, p.maxHeight], [1024, 512, 4096, 2048]);
+  assert.ok(p.lower < p.target && p.target < p.upper && p.target === .04);
+  assert.equal(p.mode, 'grow'); assert.equal(p.targetArea, 1024 * 512);
 });

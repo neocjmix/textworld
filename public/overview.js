@@ -5,6 +5,9 @@ import { LAND_WIDTH, LAND_HEIGHT, LAND_BITS } from './overview-land.js';
 import { PROFILE_COLORS } from '/shared/profile-colors.js';
 
 const FOV = 34 * Math.PI / 180, TUBE = 2;
+// While zooming out the world flows this far along the tube, so the cursor ends
+// where the tilted camera looks most directly at the surface.
+const SURFACE_SHIFT = .12;
 const smooth = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
 const wrapUnit = v => v - Math.floor(v);
 const shortestUnit = v => v - Math.round(v);
@@ -14,6 +17,9 @@ const LABELS = [['아시아', 50, 95], ['유럽', 50, 15], ['아프리카', 5, 2
   ['오세아니아', -25, 135], ['태평양', 10, -160], ['대서양', 25, -40], ['인도양', -25, 78]]
   .map(([name, lat, lon]) => ({ name, u: wrapUnit((lon + 180) / 360), v: (1 - Math.sin(lat * Math.PI / 180)) / 2 }));
 
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+const PALETTE_RGB = PROFILE_COLORS.map(color => rgb(color.ink)), NEUTRAL = rgb('#202020');
+const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 const land = (() => {
   const raw = atob(LAND_BITS), out = new Float32Array(LAND_WIDTH * LAND_HEIGHT);
   for (let k = 0; k < out.length; k++) out[k] = (raw.charCodeAt(k >> 3) >> (k & 7)) & 1;
@@ -48,9 +54,9 @@ vec3 normalAt(float a, float b, vec3 p) {
   return normalize(cross(morph(a + e, b) - p, morph(a, b + e) - p));
 }`;
 const POINT_VS = `precision highp float;
-attribute vec2 aPlane; attribute float aSize; attribute float aShade;
+attribute vec2 aPlane; attribute float aSize; attribute vec3 aColor;
 uniform mat4 uViewProj; uniform vec3 uEye; uniform float uPixels;
-varying float vShade; varying float vAlpha;
+varying vec3 vColor; varying float vAlpha;
 ${MORPH_GLSL}
 void main() {
   vec3 p = morph(aPlane.x, aPlane.y); vec3 n = normalAt(aPlane.x, aPlane.y, p);
@@ -59,11 +65,11 @@ void main() {
   float facing = dot(n, normalize(uEye - p));
   vAlpha = smoothstep(-0.05, 0.2, facing);
   gl_PointSize = clamp(aSize * uPixels / length(uEye - p), 1.0, 22.0);
-  vShade = aShade;
+  vColor = aColor;
 }`;
 const POINT_FS = `precision mediump float;
-varying float vShade; varying float vAlpha;
-void main() { vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard; gl_FragColor = vec4(vec3(vShade), vAlpha); }`;
+varying vec3 vColor; varying float vAlpha;
+void main() { vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard; gl_FragColor = vec4(vColor, vAlpha); }`;
 const SURFACE_VS = `precision highp float;
 attribute vec2 aPlane; uniform mat4 uViewProj; uniform vec3 uEye; uniform float uInflate;
 ${MORPH_GLSL}
@@ -136,7 +142,7 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
   function setup() {
     if (programs || !gl) return;
     programs = { points: compile(POINT_VS, POINT_FS), surface: compile(SURFACE_VS, SURFACE_FS) };
-    buffers = { plane: gl.createBuffer(), size: gl.createBuffer(), shade: gl.createBuffer() };
+    buffers = { plane: gl.createBuffer(), size: gl.createBuffer(), color: gl.createBuffer() };
   }
   // A fixed point grid on the plane; the world's data flows across it.
   function grid(frameInfo) {
@@ -151,7 +157,7 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
     }
     grid.cols = cols; grid.rows = rows;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffers.plane); gl.bufferData(gl.ARRAY_BUFFER, plane, gl.STATIC_DRAW);
-    grid.size = new Float32Array(pointCount); grid.shade = new Float32Array(pointCount);
+    grid.size = new Float32Array(pointCount); grid.color = new Float32Array(pointCount * 3);
     const mu = 160, mv = 80, verts = [], index = [];
     for (let j = 0; j <= mv; j++) for (let i = 0; i <= mu; i++) verts.push((i / mu - .5) * frameInfo.planeW, (.5 - j / mv) * frameInfo.planeH);
     for (let j = 0; j < mv; j++) for (let i = 0; i < mu; i++) { const k = j * (mu + 1) + i; index.push(k, k + mu + 1, k + 1, k + 1, k + mu + 1, k + mu + 2); }
@@ -169,11 +175,23 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
       const f = fresh && d > .01 ? bilinear(fresh, summary.cols, summary.rows, u, v) : 0;
       const inked = smooth(.02, .55, d);
       grid.size[k] = spacing * ((.22 + .2 * l) + inked * .55);
-      const base = .87 - .3 * l, dark = .36 - .3 * f;
-      grid.shade[k] = base + (dark - base) * inked;
+      const base = .87 - .3 * l;
+      // Pointillism: each point takes one writing colour in proportion to its bin's ink.
+      let paint = NEUTRAL;
+      if (inked > 0 && summary) {
+        const shares = summary.colors.get(Math.min(summary.rows - 1, Math.floor(wrapUnit(v) * summary.rows)) * summary.cols
+          + Math.min(summary.cols - 1, Math.floor(wrapUnit(u) * summary.cols)));
+        if (shares) {
+          let pick = hash(Math.floor(wrapUnit(u) * cols * 4), Math.floor(wrapUnit(v) * rows * 4)) * 255;
+          for (let n = 0; n < shares.length; n += 2) { pick -= shares[n + 1]; if (pick < 0) { paint = PALETTE_RGB[shares[n]] || NEUTRAL; break; } }
+        }
+      }
+      // Older writing fades toward the paper, like the 2D view.
+      const strength = inked * (.62 + .38 * f);
+      for (let c = 0; c < 3; c++) grid.color[k * 3 + c] = base + (paint[c] - base) * strength;
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, buffers.size); gl.bufferData(gl.ARRAY_BUFFER, grid.size, gl.DYNAMIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffers.shade); gl.bufferData(gl.ARRAY_BUFFER, grid.shade, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers.color); gl.bufferData(gl.ARRAY_BUFFER, grid.color, gl.DYNAMIC_DRAW);
   }
   function uniforms(program, info) {
     const u = program.uniforms;
@@ -193,7 +211,7 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
   }
   function offsets(t) {
     const { world, cursor } = state();
-    return { ou: (cursor.x + .5) / world.width + du, ov: (cursor.y + .5) / world.height + dv + .25 * smooth(.35, 1, t) };
+    return { ou: (cursor.x + .5) / world.width + du, ov: (cursor.y + .5) / world.height + dv + SURFACE_SHIFT * smooth(.35, 1, t) };
   }
   function project(info, a, b) {
     const [x, y, z] = morph(a, b, info.s1, info.s2, info.R);
@@ -222,7 +240,12 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
     }
     // Cursors arrive per summary bin; nearby bins merge in screen space.
     const points = [];
-    if (summary) for (const [gx, gy, count, palette] of summary.cursors) {
+    const ownX = Math.min(summary?.cols - 1, Math.floor(cursor.x * (summary?.cols || 0) / world.width));
+    const ownY = Math.min(summary?.rows - 1, Math.floor(cursor.y * (summary?.rows || 0) / world.height));
+    if (summary) for (let [gx, gy, count, palette] of summary.cursors) {
+      // The summary counts this participant too; the own cursor is drawn separately.
+      if (gx === ownX && gy === ownY) count--;
+      if (count <= 0) continue;
       const s = project(info, ...planeOf((gx + .5) / summary.cols, (gy + .5) / summary.rows, ou, ov, info));
       if (s.visible && s.facing > .05) points.push({ ...s, count, color: PROFILE_COLORS[palette]?.ink || '#303030' });
     }
@@ -291,11 +314,11 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
     const points = programs.points;
     gl.useProgram(points.program); uniforms(points, info);
     gl.uniform1f(points.uniforms.uPixels, info.pixels * dpr);
-    attribute(points, 'aPlane', buffers.plane, 2); attribute(points, 'aSize', buffers.size, 1); attribute(points, 'aShade', buffers.shade, 1);
+    attribute(points, 'aPlane', buffers.plane, 2); attribute(points, 'aSize', buffers.size, 1); attribute(points, 'aColor', buffers.color, 3);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.drawArrays(gl.POINTS, 0, pointCount);
     gl.depthMask(true); gl.disable(gl.BLEND);
-    for (const location of [points.attribute('aSize'), points.attribute('aShade')]) if (location >= 0) gl.disableVertexAttribArray(location);
+    for (const location of [points.attribute('aSize'), points.attribute('aColor')]) if (location >= 0) gl.disableVertexAttribArray(location);
     drawOverlay(info, ou, ov);
     root.style.opacity = String(smooth(0, .1, p));
   }
@@ -327,7 +350,9 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
     fetchSummary().then(value => {
       if (!value || value.version !== 1) return;
       const decode = text => { const raw = atob(text), out = new Float32Array(raw.length); for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i) / 255; return out; };
-      summary = { cols: value.cols, rows: value.rows, cursors: value.cursors, inkGrid: decode(value.ink), freshGrid: decode(value.fresh) };
+      const colors = new Map();
+      for (const [k, ...shares] of value.colors || []) colors.set(k, shares);
+      summary = { cols: value.cols, rows: value.rows, cursors: value.cursors, colors, inkGrid: decode(value.ink), freshGrid: decode(value.fresh) };
       if (p > 0) schedule();
     }).catch(() => {});
   }

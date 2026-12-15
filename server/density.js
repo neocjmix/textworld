@@ -1,8 +1,14 @@
 // Policy, deliberately separate from topology and character expiration.
-export const DENSITY = Object.freeze({ lower: .04, target: .08, upper: .125,
+// Production floor: the overview places everyone by GPS, so a palm-sized world
+// would pile the whole planet onto one screen and leave nothing to explore.
+const PRODUCTION = { lower: .02, target: .04, upper: .065,
   intervalMs: 1000, shrinkDelayMs: 30000, shrinkIntervalMs: 5000,
   forecastSeconds: 10, smoothingSeconds: 5, stepFraction: 1 / 8,
-  minWidth: 128, minHeight: 48, maxWidth: 1024, maxHeight: 512 });
+  minWidth: 1024, minHeight: 512, maxWidth: 4096, maxHeight: 2048 };
+// Mechanism tests drive the same controller on small worlds; only numbers differ.
+const COMPACT = { lower: .04, target: .08, upper: .125, minWidth: 128, minHeight: 48, maxWidth: 1024, maxHeight: 512 };
+export const DENSITY = Object.freeze({ ...PRODUCTION,
+  ...(process.env.TEXTWORLD_DENSITY_PROFILE === 'compact' ? COMPACT : {}) });
 
 // Count displayed columns, not UTF-16 bytes, tombstones, written whitespace,
 // or a fixed allowance for idle connections. Wide heads account for both cells.
