@@ -19,6 +19,8 @@ import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
 import { RegionStore, decodeBinary } from '/shared/regions.js';
 import { createOverview, progressForZoom } from './overview.js';
 import { haptic } from './haptic.js';
+import { buildScene } from './things-scene.js';
+import { createThingLayer } from './things.js';
 // Binary region frames; a server without them falls back to per-observer views.
 
 const $ = id => document.getElementById(id);
@@ -26,6 +28,8 @@ const app = $('app');
 const canvas = $('field');
 const ctx = canvas.getContext('2d');
 const peerCursors = createPeerCursorLayer($('peer-cursors'));
+const things = createThingLayer($('things-veil'), $('things-ink'), { onPending: () => schedule() });
+let thingsDirty = true, thingsBuilt = -Infinity, thingsTimer = null, thingCount = 0;
 const input = $('input');
 const nativeSurface = createNativeSurface(input);
 const baseCell = { width: 9, height: 26 };
@@ -137,6 +141,7 @@ function schedule() {
 }
 function refreshLocalCells() {
   localCells = world && pending.size ? projectLocalCells(cells, pending.values(), world) : cells;
+  thingsDirty = true;
   schedule();
 }
 function requestedView() {
@@ -396,6 +401,19 @@ function paintText(text, x, y, d, columns, fonts) {
   if (fonts.current !== font) { ctx.font = font; fonts.current = font; }
   ctx.fillText(text, x + d.width * columns / 2, y + d.height / 2 + 1);
 }
+// Keyword things are rebuilt from the cells at most every 120 ms; drawing them
+// is a blit of cached sprites, so camera frames stay cheap.
+function drawThings(d, dpr) {
+  const now = performance.now();
+  if (thingsDirty && now - thingsBuilt >= 120) {
+    thingsDirty = false; thingsBuilt = now;
+    const items = buildScene(localCells, world, cell => freshnessStyle(typeof cell.version === 'string' ? 'now' : freshnessBands[cell.version]).opacity);
+    thingCount = items.length; things.setItems(items);
+  } else if (thingsDirty && !thingsTimer) thingsTimer = setTimeout(() => { thingsTimer = null; schedule(); }, 130);
+  const dx = shortest(cursor.x - camera.x, world.width), dy = shortest(cursor.y - camera.y, world.height);
+  things.draw({ world, camera, zoom, width: size.width, height: canvas.height / dpr, pixelWidth: canvas.width, pixelHeight: canvas.height, dpr,
+    cursor: { x: (dx + .5) * d.width, y: (dy + .5) * d.height } });
+}
 function draw(cameraFrame = false) {
   const drawStarted=performance.now();let drawnGlyphs=0;
   // The backing store is rounded to physical pixels. Paint its whole extent,
@@ -408,6 +426,7 @@ function draw(cameraFrame = false) {
   }
   const d = dimensions(), v = visible();
   peerCursors.draw(peers, selfId, world, camera, v, d);
+  drawThings(d, dpr);
   const startX = Math.floor(camera.x), startY = Math.floor(camera.y);
   const fonts = { normal: `${18 * zoom}px ${mapFont}`, compact: `${9 * zoom}px ${mapFont}`, current: null };
   const glyphs = [], cursors = [];
@@ -983,6 +1002,7 @@ function syncRegionAges() {
   freshnessBands = bands;
   colorBands = displayColors(palettes);
   freshnessMarks = regions.marks;
+  thingsDirty = true;
 }
 function installRegions(message) {
   regions = new RegionStore({ geometry: { cols: message.regions.cols, rows: message.regions.rows } });
@@ -1202,7 +1222,7 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
 if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {
   import('./keyboard-trace.js').then(({ enableKeyboardTrace }) => {
     enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), layout: app,

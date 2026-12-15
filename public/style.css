@@ -44,6 +44,9 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 #viewport { position: absolute; inset: 0; overflow: clip; }
 #field { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; cursor: grab; touch-action: none; }
 #field:active { cursor: grabbing; }
+/* Keyword things: translucent paper above the text, ink multiplied so the text shows through. No z-index, so the blend reaches the field. */
+.things { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: left top; pointer-events: none; }
+#things-ink { mix-blend-mode: multiply; }
 #input {
   position: absolute;
   z-index: 1;

@@ -37,7 +37,8 @@
     "bench:first-visit": "node experiments/first-visit.mjs",
     "test:cost-browser": "node tests/cost-browser.mjs",
     "test:grafana": "node tests/grafana-smoke.mjs",
-    "test:public": "node tests/public-smoke.mjs"
+    "test:public": "node tests/public-smoke.mjs",
+    "test:things": "node tests/things-browser.mjs"
   },
   "engines": {
     "node": ">=24"

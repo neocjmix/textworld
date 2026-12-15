@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { writePlan, cellKey } from '../shared/world.js';
+import { buildScene, findWords, keywordOf } from '../public/things-scene.js';
+
+const world = { width: 200, height: 100 };
+function field(lines) {
+  const cells = new Map();
+  for (const [text, x, y] of lines) for (const cell of writePlan(text, x, y, world).cells) cells.set(cellKey(cell.x, cell.y), cell);
+  return cells;
+}
+const kinds = items => items.map(i => i.kind).sort();
+
+test('words are runs between blanks, wide glyphs counted once', () => {
+  const words = findWords(field([['나무 집에 가자', 10, 5]]), world);
+  assert.deepEqual(words.map(w => w.text).sort(), ['가자', '나무', '집에']);
+});
+
+test('a keyword may carry one particle but not become another word', () => {
+  assert.equal(keywordOf('물을'), '물');
+  assert.equal(keywordOf('집에'), '집');
+  assert.equal(keywordOf('나무'), '나무');
+  assert.equal(keywordOf('물건'), null);
+  assert.equal(keywordOf('집중'), null);
+  assert.equal(keywordOf('꽃집'), null);
+});
+
+test('lone words become single things', () => {
+  assert.deepEqual(kinds(buildScene(field([['나무', 10, 5], ['집', 40, 5], ['꽃', 70, 5], ['물', 100, 5], ['길', 130, 5]]), world)),
+    ['flower', 'house', 'pond', 'stones', 'tree']);
+});
+
+test('water words on neighbouring rows join into a stream instead of ponds', () => {
+  const items = buildScene(field([['물', 10, 5], ['물', 14, 6], ['물', 18, 6]]), world);
+  assert.equal(items.filter(i => i.kind === 'pond').length, 0);
+  assert.ok(items.filter(i => i.kind === 'tape' && i.tape === 'water').length >= 2);
+});
+
+test('a road across a stream gets one bridge', () => {
+  const lines = [];
+  for (let y = 2; y < 10; y++) lines.push(['길', 20, y]);
+  for (const x of [5, 11, 17, 23, 29]) lines.push(['물', x, 6]);
+  const items = buildScene(field(lines), world);
+  assert.equal(items.filter(i => i.kind === 'bridge').length, 1);
+});
+
+test('crowded trees are cut as one forest sheet', () => {
+  const items = buildScene(field([['나무', 10, 5], ['나무', 15, 5], ['나무', 12, 6], ['나무', 17, 7], ['나무', 120, 30]]), world);
+  const forests = items.filter(i => i.kind === 'forest');
+  assert.equal(forests.length, 1);
+  assert.ok(forests[0].members.length >= 4);
+  assert.equal(items.filter(i => i.kind === 'tree').length, 1);
+});
+
+test('streams join across the torus seam', () => {
+  const items = buildScene(field([['물', 198, 5], ['물', 3, 5]]), world);
+  assert.equal(items.filter(i => i.kind === 'pond').length, 0);
+  const tape = items.find(i => i.kind === 'tape');
+  assert.ok(Math.abs(tape.dx) < 60, `short edge across the seam, got ${tape.dx}`);
+});
+
+test('things fade with their word', () => {
+  const cells = field([['집', 10, 5]]);
+  const [house] = buildScene(cells, world, () => .4);
+  assert.equal(house.alpha, .4);
+});
