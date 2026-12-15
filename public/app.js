@@ -80,8 +80,13 @@ try {
 } catch { /* Storage may be unavailable. */ }
 let drag = null, pinch = null;
 // The torus overview is a look-around: it never moves the cursor.
+// Where the map draws the cursor, relative to the viewport the overview covers.
+function cursorScreen() {
+  const r = $('cursor').getBoundingClientRect(), h = $('viewport').getBoundingClientRect();
+  return r.width ? { x: r.left + r.width / 2 - h.left, y: r.top + r.height / 2 - h.top } : null;
+}
 const overview = createOverview({ host: $('viewport'), onTransition: haptic,
-  state: () => ({ world, cursor, selfColor: peers.get(selfId)?.color }),
+  state: () => ({ world, cursor, selfColor: peers.get(selfId)?.color, cursorScreen: cursorScreen() }),
   onActive(active) {
     $('overview-toggle').setAttribute('aria-pressed', String(active));
     if (active) { stopPan(); cancelComposition(); }
@@ -1197,7 +1202,7 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
 });
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
 if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {
   import('./keyboard-trace.js').then(({ enableKeyboardTrace }) => {
     enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), layout: app,

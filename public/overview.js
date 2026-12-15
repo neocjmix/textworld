@@ -111,7 +111,7 @@ export function overviewFrame({ t, world, rows, width, height }) {
   const target = [0, 0, -(R + TUBE) * smooth(.3, .95, t)];
   const eye = [target[0], target[1] + distance * Math.sin(elevation), target[2] + distance * Math.cos(elevation)];
   const viewProj = multiply(perspective(FOV, aspect, Math.max(.005, distance / 100), distance * 4 + 40), lookAt(eye, target));
-  return { R, planeW, planeH, s1, s2, eye, viewProj, pixels: height / (2 * tan) };
+  return { t, R, planeW, planeH, s1, s2, eye, viewProj, pixels: height / (2 * tan) };
 }
 
 export function createOverview({ host, state, onActive = () => {}, onTransition = () => {}, fetchSummary = () => fetch('/api/overview').then(r => r.json()) }) {
@@ -123,7 +123,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false, premultipliedAlpha: false });
   const g2 = overlay.getContext('2d');
   let p = 0, target = 0, driven = false, du = 0, dv = 0, vu = 0, vv = 0, last = 0, frame = null, summary = null, refresh = null;
-  let pointCount = 0, buffers = null, programs = null, gridKey = '', mesh = null, cssSize = { width: 1, height: 1 }, dpr = 1;
+  let lastCursor = null, pointCount = 0, buffers = null, programs = null, gridKey = '', mesh = null, cssSize = { width: 1, height: 1 }, dpr = 1;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function compile(vs, fs) {
@@ -224,6 +224,19 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     const facing = (n[0] * toEye[0] + n[1] * toEye[1] + n[2] * toEye[2]) / (Math.hypot(...n) * Math.hypot(...toEye) || 1);
     return { x: (sx + 1) / 2 * cssSize.width, y: (1 - sy) / 2 * cssSize.height, facing, visible: w > 0 };
   }
+  // The transition starts where the map left off: the own cursor is pinned to
+  // the map cursor's screen position (a screen-space shift of the projection),
+  // releasing into the overview's own framing as the torus forms.
+  function anchor(info, ou, ov) {
+    const { world, cursor, cursorScreen } = state();
+    const weight = 1 - smooth(0, .5, info.t);
+    if (!cursorScreen || weight <= 0) return;
+    const me = project(info, ...planeOf((cursor.x + .5) / world.width, (cursor.y + .5) / world.height, ou, ov, info));
+    if (!me.visible) return;
+    const ox = (cursorScreen.x - me.x) / cssSize.width * 2 * weight, oy = -(cursorScreen.y - me.y) / cssSize.height * 2 * weight;
+    const m = info.viewProj = Float32Array.from(info.viewProj);
+    for (let column = 0; column < 4; column++) { m[column * 4] += ox * m[column * 4 + 3]; m[column * 4 + 1] += oy * m[column * 4 + 3]; }
+  }
   const planeOf = (u, v, ou, ov, info) => [shortestUnit(u - ou) * info.planeW, -shortestUnit(v - ov) * info.planeH];
   function drawOverlay(info, ou, ov) {
     g2.setTransform(dpr, 0, 0, dpr, 0, 0); g2.clearRect(0, 0, cssSize.width, cssSize.height);
@@ -271,6 +284,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     }
     // The own cursor is always marked, through the surface when it faces away.
     const me = project(info, ...planeOf((cursor.x + .5) / world.width, (cursor.y + .5) / world.height, ou, ov, info));
+    lastCursor = me;
     if (me.visible) {
       const color = selfColor || '#235a9c';
       if (me.facing > .02) {
@@ -291,6 +305,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     const info = overviewFrame({ t: p, world, rows, width: cssSize.width, height: cssSize.height });
     grid(info);
     const { ou, ov } = offsets(p);
+    anchor(info, ou, ov);
     shadePoints(ou, ov, info.planeH / grid.rows);
     gl.viewport(0, 0, glCanvas.width, glCanvas.height);
     gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -439,6 +454,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
       driven = true; p = progress; target = progress; follow(); schedule();
     },
     release() { if (driven) release(); },
+    inspect: () => ({ progress: p, cursor: lastCursor && { x: lastCursor.x, y: lastCursor.y } }),
   };
   return api;
 }

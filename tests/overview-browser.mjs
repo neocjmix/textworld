@@ -48,6 +48,17 @@ try {
   await page.waitForTimeout(900);
   assert.equal((await state()).hidden, true, 'a wheel burst that reached the minimum zoom never opens the overview');
   assert.equal(await zoomOf(), .6);
+  // Early in the transition the torus's own-cursor mark sits exactly on the
+  // map cursor; it never jumps to the screen centre.
+  const mapCursor = await page.evaluate(() => { const r = document.getElementById('cursor').getBoundingClientRect(), h = document.getElementById('viewport').getBoundingClientRect(); return { x: r.left + r.width / 2 - h.left, y: r.top + r.height / 2 - h.top }; });
+  await touch('touchStart', 150);
+  await touch('touchMove', 140); await page.waitForTimeout(120);
+  const early = await page.evaluate(() => window.textworld.inspect().overview);
+  assert.ok(early.progress > 0 && early.progress < .2, `the transition has begun (${early.progress})`);
+  assert.ok(Math.hypot(early.cursor.x - mapCursor.x, early.cursor.y - mapCursor.y) < 2,
+    `torus cursor ${JSON.stringify(early.cursor)} matches map cursor ${JSON.stringify(mapCursor)}`);
+  await touch('touchEnd', 0); await page.waitForTimeout(900);
+  assert.equal((await state()).hidden, true, 'a small pinch springs back to the map');
   // A further pinch out from the minimum zoom opens it.
   await touch('touchStart', 150);
   for (const d of [120, 80, 50, 32, 24]) { await touch('touchMove', d); await page.waitForTimeout(60); }
