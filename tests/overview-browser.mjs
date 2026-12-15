@@ -28,6 +28,9 @@ try {
   // matter how far it goes; only a new pinch begun at the minimum continues.
   await touch('touchStart', 150);
   for (const d of [120, 80, 50, 32, 24, 16, 10]) { await touch('touchMove', d); await page.waitForTimeout(60); }
+  // Bounce: past the minimum the view gives a little, never far, then springs back.
+  const stretched = await zoomOf();
+  assert.ok(stretched < .6 && stretched > .5, `a resisted pinch stretches a little past the minimum (${stretched})`);
   await touch('touchEnd', 0);
   await page.waitForTimeout(900);
   assert.equal((await state()).hidden, true, 'a pinch that began above the minimum zoom never opens the overview');
@@ -36,6 +39,8 @@ try {
   await page.mouse.move(195, 400);
   for (let k = 0; k < 4; k++) { await page.keyboard.down('Control'); await page.mouse.wheel(0, -120); await page.keyboard.up('Control'); await page.waitForTimeout(30); }
   for (let k = 0; k < 30; k++) { await page.keyboard.down('Control'); await page.mouse.wheel(0, 120); await page.keyboard.up('Control'); await page.waitForTimeout(30); }
+  const wheeled = await zoomOf();
+  assert.ok(wheeled < .6 && wheeled > .5, `a resisted wheel burst stretches a little past the minimum (${wheeled})`);
   await page.waitForTimeout(900);
   assert.equal((await state()).hidden, true, 'a wheel burst that reached the minimum zoom never opens the overview');
   assert.equal(await zoomOf(), .6);

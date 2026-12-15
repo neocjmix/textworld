@@ -313,14 +313,26 @@ function pan(dx, dy) {
   panRemainder.y -= y;
   move(cursor.x + x, cursor.y + y, { resetPan: false, preserveMotion: true, cameraImmediate: direct, panView: true, relative: true });
 }
-const MIN_ZOOM = .6, zoomWheel = { at: -Infinity, atMin: false };
-function setZoom(value) {
-  motion.cancel();
+const MIN_ZOOM = .6, zoomWheel = { at: -Infinity, atMin: false, raw: 1, timer: null };
+// Past the minimum a resisted gesture stretches the view a little (rubber band,
+// at most BOUNCE.reach) and springs back once the gesture ends.
+const BOUNCE = { reach: .07, ms: 360 };
+let bounce = null;
+// Springing back still counts as resting at the minimum.
+const atMinimum = () => bounce !== null || zoom <= MIN_ZOOM + 1e-9;
+const rubber = value => MIN_ZOOM - BOUNCE.reach * (1 - Math.exp(-(MIN_ZOOM - value) / BOUNCE.reach));
+function setZoom(value, { elastic = false } = {}) {
+  motion.cancel(); cancelBounce();
   // A gesture that leaves the minimum zoom (beyond finger jitter) must come back
   // as a new gesture before it may open the overview.
   if (value > MIN_ZOOM * 1.15) { if (pinch) pinch.atMin = false; zoomWheel.atMin = false; }
-  if (world && pinch && (pinch.atMin && value < MIN_ZOOM || overview.active)) overview.drive(progressForZoom(value));
-  zoom = Math.min(2, Math.max(MIN_ZOOM, value));
+  const driving = world && pinch && (pinch.atMin && value < MIN_ZOOM || overview.active);
+  if (driving) overview.drive(progressForZoom(value));
+  const resisted = !driving && value < MIN_ZOOM && (elastic || !!pinch) && !overview.active;
+  applyZoom(resisted ? rubber(value) : Math.min(2, Math.max(MIN_ZOOM, value)));
+}
+function applyZoom(value) {
+  zoom = value;
   const d = dimensions();
   app.style.setProperty('--cell-width', `${d.width}px`);
   app.style.setProperty('--cell-height', `${d.height}px`);
@@ -329,6 +341,21 @@ function setZoom(value) {
   if (keyboardVisible) queueViewport();
   center({ immediate: true });
   reportView();
+}
+function cancelBounce() { if (bounce) cancelAnimationFrame(bounce); bounce = null; }
+function bounceBack() {
+  cancelBounce();
+  if (zoom >= MIN_ZOOM) return;
+  if (reducedMotion()) { applyZoom(MIN_ZOOM); return; }
+  const from = zoom, start = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - start) / BOUNCE.ms), c = 1.9;
+    // Ease out with a small overshoot past the minimum: the bounce.
+    const k = 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
+    applyZoom(t < 1 ? from + (MIN_ZOOM - from) * k : MIN_ZOOM);
+    bounce = t < 1 ? requestAnimationFrame(step) : null;
+  };
+  bounce = requestAnimationFrame(step);
 }
 function labelWidth(label) {
   let width = labelWidths.get(label);
@@ -760,7 +787,7 @@ canvas.addEventListener('pointerdown', event => {
   else {
     // Resistance: only a pinch that begins at the minimum zoom may continue into
     // the overview; one long pinch from the normal view stops at the minimum.
-    motion.cancel(); pinch = { distance: distance(), zoom, atMin: zoom <= MIN_ZOOM + 1e-9 }; if (drag) drag.moved = true;
+    motion.cancel(); pinch = { distance: distance(), zoom, atMin: atMinimum() }; if (drag) drag.moved = true;
   }
 });
 canvas.addEventListener('pointermove', event => {
@@ -782,7 +809,7 @@ function endPointer(event, cancelled = false) {
   if (cancelled || pinch) motion.cancel();
   else if (drag?.id === event.pointerId && drag.moved) motion.end();
   pointers.delete(event.pointerId);
-  if (pinch && pointers.size < 2) overview.release();
+  if (pinch && pointers.size < 2) { overview.release(); if (!overview.active) bounceBack(); }
   if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
   if (pointers.size === 1) {
     const [key, p] = [...pointers.entries()][0];
@@ -808,10 +835,15 @@ canvas.addEventListener('wheel', event => {
     // A wheel or trackpad pinch burst is one gesture: it may reach the minimum
     // zoom, but only a new burst begun there opens the overview.
     const now = performance.now();
-    if (now - zoomWheel.at > 350) zoomWheel.atMin = zoom <= MIN_ZOOM + 1e-9;
+    if (now - zoomWheel.at > 350) { zoomWheel.atMin = atMinimum(); zoomWheel.raw = Math.max(MIN_ZOOM, zoom); }
     zoomWheel.at = now;
-    if (event.deltaY > 0 && zoom <= MIN_ZOOM + 1e-9 && zoomWheel.atMin) overview.open();
-    else setZoom(zoom * (event.deltaY > 0 ? .9 : 1.1));
+    if (event.deltaY > 0 && atMinimum() && zoomWheel.atMin) overview.open();
+    else {
+      zoomWheel.raw = Math.min(2, Math.max(MIN_ZOOM / 2, zoomWheel.raw * (event.deltaY > 0 ? .9 : 1.1)));
+      setZoom(zoomWheel.raw, { elastic: true });
+      clearTimeout(zoomWheel.timer);
+      zoomWheel.timer = setTimeout(bounceBack, 160);
+    }
     return;
   }
   const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;

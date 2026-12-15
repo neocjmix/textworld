@@ -188,7 +188,8 @@ try {
 
   const beforeZoom = (await state(a)).cursor;
   for (let index = 0; index < 10; index++) await a.locator('#field').dispatchEvent('wheel', { deltaY: 100, ctrlKey: true, bubbles: true, cancelable: true });
-  assert.equal((await state(a)).zoom, 0.6); await centered(a);
+  // Past the minimum the view stretches briefly, then springs back to it.
+  await a.waitForFunction(() => window.textworld.inspect().zoom === 0.6); await centered(a);
   for (let index = 0; index < 20; index++) await a.locator('#field').dispatchEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true });
   assert.equal((await state(a)).zoom, 2); assert.deepEqual((await state(a)).cursor, beforeZoom); await centered(a);
   check('zoom is bounded and preserves center cell identity');
