@@ -23,6 +23,23 @@ try {
   const cdp = await context.newCDPSession(page);
   const [cx, cy] = [195, 400];
   const touch = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: cx - d, y: cy, id: 1 }, { x: cx + d, y: cy, id: 2 }] });
+  const zoomOf = () => page.evaluate(() => window.textworld.inspect().zoom);
+  // Resistance: one pinch from the normal view stops at the minimum zoom no
+  // matter how far it goes; only a new pinch begun at the minimum continues.
+  await touch('touchStart', 150);
+  for (const d of [120, 80, 50, 32, 24, 16, 10]) { await touch('touchMove', d); await page.waitForTimeout(60); }
+  await touch('touchEnd', 0);
+  await page.waitForTimeout(900);
+  assert.equal((await state()).hidden, true, 'a pinch that began above the minimum zoom never opens the overview');
+  assert.equal(await zoomOf(), .6, 'that pinch rests at the minimum zoom');
+  // The same holds for a continuous Ctrl+wheel burst.
+  await page.mouse.move(195, 400);
+  for (let k = 0; k < 4; k++) { await page.keyboard.down('Control'); await page.mouse.wheel(0, -120); await page.keyboard.up('Control'); await page.waitForTimeout(30); }
+  for (let k = 0; k < 30; k++) { await page.keyboard.down('Control'); await page.mouse.wheel(0, 120); await page.keyboard.up('Control'); await page.waitForTimeout(30); }
+  await page.waitForTimeout(900);
+  assert.equal((await state()).hidden, true, 'a wheel burst that reached the minimum zoom never opens the overview');
+  assert.equal(await zoomOf(), .6);
+  // A further pinch out from the minimum zoom opens it.
   await touch('touchStart', 150);
   for (const d of [120, 80, 50, 32, 24]) { await touch('touchMove', d); await page.waitForTimeout(60); }
   await touch('touchEnd', 0);

@@ -313,10 +313,14 @@ function pan(dx, dy) {
   panRemainder.y -= y;
   move(cursor.x + x, cursor.y + y, { resetPan: false, preserveMotion: true, cameraImmediate: direct, panView: true, relative: true });
 }
+const MIN_ZOOM = .6, zoomWheel = { at: -Infinity, atMin: false };
 function setZoom(value) {
   motion.cancel();
-  if (world && pinch && (value < .6 || overview.active)) overview.drive(progressForZoom(value));
-  zoom = Math.min(2, Math.max(.6, value));
+  // A gesture that leaves the minimum zoom (beyond finger jitter) must come back
+  // as a new gesture before it may open the overview.
+  if (value > MIN_ZOOM * 1.15) { if (pinch) pinch.atMin = false; zoomWheel.atMin = false; }
+  if (world && pinch && (pinch.atMin && value < MIN_ZOOM || overview.active)) overview.drive(progressForZoom(value));
+  zoom = Math.min(2, Math.max(MIN_ZOOM, value));
   const d = dimensions();
   app.style.setProperty('--cell-width', `${d.width}px`);
   app.style.setProperty('--cell-height', `${d.height}px`);
@@ -753,7 +757,11 @@ canvas.addEventListener('pointerdown', event => {
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   try { canvas.setPointerCapture(event.pointerId); } catch {}
   if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false };
-  else { motion.cancel(); pinch = { distance: distance(), zoom }; if (drag) drag.moved = true; }
+  else {
+    // Resistance: only a pinch that begins at the minimum zoom may continue into
+    // the overview; one long pinch from the normal view stops at the minimum.
+    motion.cancel(); pinch = { distance: distance(), zoom, atMin: zoom <= MIN_ZOOM + 1e-9 }; if (drag) drag.moved = true;
+  }
 });
 canvas.addEventListener('pointermove', event => {
   if (!pointers.has(event.pointerId)) return;
@@ -797,7 +805,12 @@ canvas.addEventListener('wheel', event => {
   event.preventDefault();
   if (!world) return;
   if (event.ctrlKey || event.metaKey) {
-    if (event.deltaY > 0 && zoom <= .6 + 1e-9) overview.open();
+    // A wheel or trackpad pinch burst is one gesture: it may reach the minimum
+    // zoom, but only a new burst begun there opens the overview.
+    const now = performance.now();
+    if (now - zoomWheel.at > 350) zoomWheel.atMin = zoom <= MIN_ZOOM + 1e-9;
+    zoomWheel.at = now;
+    if (event.deltaY > 0 && zoom <= MIN_ZOOM + 1e-9 && zoomWheel.atMin) overview.open();
     else setZoom(zoom * (event.deltaY > 0 ? .9 : 1.1));
     return;
   }
