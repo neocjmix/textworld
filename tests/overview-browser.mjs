@@ -82,12 +82,35 @@ try {
   await touch('touchEnd', 0);
   await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
   assert.equal(await haptics(), 4, 'button open and pinch close tap once each');
-  // Without the Vibration API (iOS Safari) a hidden native switch gives the tick.
-  await page.evaluate(() => { navigator.vibrate = undefined; });
+  // Without the Vibration API (iOS Safari) a hidden native switch gives the tick,
+  // but Safari plays it only inside a user activation (tap, touchend), never
+  // during a finger's movement: a pinch crossing defers the tick to the lift.
+  await page.evaluate(() => {
+    navigator.vibrate = undefined; window.__switches = 0; window.__active = true;
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { get isActive() { return window.__active; } } });
+    const click = HTMLLabelElement.prototype.click;
+    HTMLLabelElement.prototype.click = function () { if (this.querySelector('input[switch]')) window.__switches++; return click.call(this); };
+  });
+  const switches = () => page.evaluate(() => window.__switches);
   await page.locator('#overview-toggle').tap();
   await page.waitForFunction(() => !document.getElementById('overview').hidden);
-  const tick = await page.evaluate(() => { const s = document.querySelector('input[switch]'); return s && { checked: s.checked, hidden: s.closest('label').getAttribute('aria-hidden') }; });
-  assert.deepEqual(tick, { checked: true, hidden: 'true' }, 'the iOS fallback toggles a hidden switch');
+  assert.equal(await switches(), 1, 'a tap opens with an immediate switch tick');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
+  assert.equal(await switches(), 2);
+  await page.evaluate(() => { window.__active = false; });
+  // Closing left the map at the minimum zoom, so this pinch crosses over.
+  assert.equal(await zoomOf(), .6);
+  await touch('touchStart', 150);
+  for (const d of [120, 80, 50, 32, 24]) { await touch('touchMove', d); await page.waitForTimeout(60); }
+  assert.equal(await page.evaluate(() => document.getElementById('overview-toggle').getAttribute('aria-pressed')), 'true');
+  assert.equal(await switches(), 2, 'no tick mid-pinch outside a user activation');
+  await page.evaluate(() => { window.__active = true; });
+  await touch('touchEnd', 0);
+  await page.waitForTimeout(1200);
+  assert.equal((await state()).hidden, false);
+  assert.equal(await switches(), 3, 'the deferred tick plays as the fingers lift');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('input[switch]').length), 0, 'the switch leaves no trace');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
   assert.deepEqual(errors, []);
