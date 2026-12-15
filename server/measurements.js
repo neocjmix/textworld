@@ -21,7 +21,7 @@ export const METRICS = new Set(['process.cpu_limit_cores','process.memory_limit_
  'encoding.records','encoding.reused','encoding.compactViews','ws.buffered_bytes','ws.slow_disconnects','ws.error_429','ws.error_other','telemetry.rejected',
  'metrics.flush_ms','metrics.failures','metrics.db_bytes',...usageMetrics,...CLIENT_METRICS.map(m=>`client.reported.${m}`),
  ...routes.flatMap(r=>[`http.${r}.ms`,`http.${r}.tx_bytes`,`http.${r}.declared_rx_bytes`,...statuses.map(s=>`http.${r}.status_${s}`),`http.${r}.status_other`,`http.${r}.aborted`])]);
-export function route(path) {return path==='/mcp'?'mcp':path.startsWith('/api/agents/')||path==='/.well-known/textworld-agent.json'?'agents':path.startsWith('/api/scavenger/')?'scavenger':path==='/api/metrics'?'metrics':path==='/health'?'health':path==='/'?'map':/\.(js|css|html|woff2|svg|ico)$/.test(path)?'static':'other';}
+export function route(path) {return path==='/mcp'?'mcp':path.startsWith('/api/agents/')||path==='/.well-known/textworld-agent.json'?'agents':path.startsWith('/api/scavenger/')?'scavenger':path==='/api/metrics'?'metrics':path==='/api/overview'?'overview':path==='/health'?'health':path==='/'?'map':/\.(js|css|html|woff2|svg|ico)$/.test(path)?'static':'other';}
 const size=p=>{try{return statSync(p).size;}catch{return 0;}};
 
 // Evict whole time buckets so an absent numerator cannot turn into a false zero.

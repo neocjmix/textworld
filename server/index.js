@@ -25,6 +25,7 @@ import { createMCPAgent } from './mcp-agent.js';
 import { expire, EXPIRY_BATCH } from './expiration.js';
 import { pruneRecords } from './retention.js';
 import { DENSITY } from './density.js';
+import { createOverview } from './overview.js';
 import { adaptOnline, stopResize } from './resize-online.js';
 import { localContinuity } from './local-continuity.js';
 import { translateTrail } from '../shared/relocation.js';
@@ -155,6 +156,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const limits = { ...LIMITS, view: VIEW_LIMITS, turn: { maxActions: 16, maxGraphemes: 256, maxUtf16: 4096,
     maxDurationMs: 30000, typingPerSecond: 10, movementPerSecond: 160 }, sessionIdleMs: 120000, maxWaitMs: 25000 };
   const peers = () => [...actors].filter(actor => !actor.closed).map(actor => actor.peer);
+  const overview = createOverview({ world, peers, now });
   const wireCounters = new WeakMap();
   function sampleWire(socket) {
     const counter = wireCounters.get(socket);
@@ -436,6 +438,11 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       if (await mcp.handle(req, res, url)) return;
       if (await agentHTTP.handle(req, res, url)) return;
 
+      if (url.pathname === '/api/overview') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'GET required' });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(req.method === 'HEAD' ? undefined : overview.body());
+      }
       if (url.pathname === '/health') return json(res, 200, { ok: true, world: publicWorld(world), peers: actors.size, capacity: maxParticipants,
         playtest: live?.state ?? 'disabled', revision: process.env.RAILWAY_GIT_COMMIT_SHA || null });
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Unsupported method' });

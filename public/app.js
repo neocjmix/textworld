@@ -17,6 +17,7 @@ import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
 import { RegionStore, decodeBinary } from '/shared/regions.js';
+import { createOverview, progressForZoom } from './overview.js';
 // Binary region frames; a server without them falls back to per-observer views.
 
 const $ = id => document.getElementById(id);
@@ -77,6 +78,13 @@ try {
       (saved.palette == null || profileColor(saved.palette))) profilePreference = saved;
 } catch { /* Storage may be unavailable. */ }
 let drag = null, pinch = null;
+// The torus overview is a look-around: it never moves the cursor.
+const overview = createOverview({ host: $('viewport'),
+  state: () => ({ world, cursor, selfColor: peers.get(selfId)?.color }),
+  onActive(active) {
+    $('overview-toggle').setAttribute('aria-pressed', String(active));
+    if (active) { stopPan(); cancelComposition(); }
+  } });
 let lastJump = -Infinity;
 let dragCameraOffset = null;
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -307,6 +315,7 @@ function pan(dx, dy) {
 }
 function setZoom(value) {
   motion.cancel();
+  if (world && pinch && (value < .6 || overview.active)) overview.drive(progressForZoom(value));
   zoom = Math.min(2, Math.max(.6, value));
   const d = dimensions();
   app.style.setProperty('--cell-width', `${d.width}px`);
@@ -762,6 +771,7 @@ function endPointer(event, cancelled = false) {
   if (cancelled || pinch) motion.cancel();
   else if (drag?.id === event.pointerId && drag.moved) motion.end();
   pointers.delete(event.pointerId);
+  if (pinch && pointers.size < 2) overview.release();
   if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
   if (pointers.size === 1) {
     const [key, p] = [...pointers.entries()][0];
@@ -778,7 +788,11 @@ canvas.addEventListener('pointercancel', event => endPointer(event, true));
 canvas.addEventListener('wheel', event => {
   event.preventDefault();
   if (!world) return;
-  if (event.ctrlKey || event.metaKey) { setZoom(zoom * (event.deltaY > 0 ? .9 : 1.1)); return; }
+  if (event.ctrlKey || event.metaKey) {
+    if (event.deltaY > 0 && zoom <= .6 + 1e-9) overview.open();
+    else setZoom(zoom * (event.deltaY > 0 ? .9 : 1.1));
+    return;
+  }
   const factor = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
   motion.wheel((event.shiftKey ? event.deltaY : event.deltaX) * factor, (event.shiftKey ? 0 : event.deltaY) * factor);
 }, { passive: false });
@@ -862,6 +876,8 @@ $('profile-form').onsubmit = event => {
   }
 };
 $('gps').onclick = event => { locate(); restorePointerTyping(event); };
+$('overview-toggle').onclick = () => overview.toggle();
+if (!overview.supported) $('overview-toggle').hidden = true;
 $('share').onclick = async event => {
   stopPan();
   if (!world) return;

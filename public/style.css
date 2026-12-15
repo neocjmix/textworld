@@ -98,6 +98,10 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   mix-blend-mode: multiply;
   pointer-events: none;
 }
+#overview { position: absolute; inset: 0; z-index: 2; background: var(--paper); touch-action: none; cursor: grab; }
+#overview:active { cursor: grabbing; }
+#overview canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#overview-toggle[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 #peer-cursors { position: absolute; top: 0; left: 0; image-rendering: pixelated; }
 #cursor {
   position: absolute;

@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { chromium, devices } from 'playwright';
+import { createTextworld } from '../server/index.js';
+
+// Torus overview: a pinch past the minimum zoom opens it, looking around never
+// moves the cursor, and closing returns to the ordinary 2D view.
+const app = createTextworld({ storagePath: ':memory:' });
+const { port } = await app.listen(0, '127.0.0.1');
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium', headless: true,
+  args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const context = await browser.newContext({ ...devices['iPhone 13'] });
+const page = await context.newPage();
+const errors = [], summaries = [];
+page.on('pageerror', e => errors.push(e.message));
+page.on('response', response => { if (response.url().endsWith('/api/overview')) summaries.push(response.status()); });
+const state = () => page.evaluate(() => ({ cursor: window.textworld.inspect().cursor,
+  hidden: document.getElementById('overview').hidden, pressed: document.getElementById('overview-toggle').getAttribute('aria-pressed') }));
+try {
+  await page.goto(`http://127.0.0.1:${port}/#x=64&y=32`);
+  await page.waitForFunction(() => window.textworld?.inspect().connected);
+  await page.locator('#intro').waitFor({ state: 'hidden' });
+  const before = (await state()).cursor;
+  const cdp = await context.newCDPSession(page);
+  const [cx, cy] = [195, 400];
+  const touch = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: cx - d, y: cy, id: 1 }, { x: cx + d, y: cy, id: 2 }] });
+  await touch('touchStart', 150);
+  for (const d of [120, 80, 50, 32, 24]) { await touch('touchMove', d); await page.waitForTimeout(60); }
+  await touch('touchEnd', 0);
+  await page.waitForFunction(() => !document.getElementById('overview').hidden);
+  await page.waitForTimeout(1200);
+  let now = await state();
+  assert.equal(now.pressed, 'true', 'pinching out past the minimum zoom opens the overview');
+  assert.deepEqual(now.cursor, before, 'opening never moves the cursor');
+  assert.ok(summaries.includes(200), 'the overview fetched the world summary');
+  const pixels = await page.locator('#overview canvas').first().evaluate(canvas => [canvas.width, canvas.height]);
+  assert.ok(pixels[0] > 100 && pixels[1] > 100, 'the overview renders at screen size');
+  // Rotating is a look-around.
+  await page.mouse.move(200, 420); await page.mouse.down();
+  for (let k = 1; k <= 8; k++) { await page.mouse.move(200 - k * 20, 420 + k * 6); await page.waitForTimeout(16); }
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  assert.deepEqual((await state()).cursor, before, 'rotating the torus never moves the cursor');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
+  now = await state();
+  assert.equal(now.pressed, 'false');
+  assert.deepEqual(now.cursor, before, 'closing lands on the unchanged cursor');
+  // The toolbar button opens it too; a pinch on the overview closes it.
+  await page.locator('#overview-toggle').tap();
+  await page.waitForFunction(() => !document.getElementById('overview').hidden);
+  await page.waitForTimeout(900);
+  await touch('touchStart', 30);
+  for (const d of [60, 100, 140, 170]) { await touch('touchMove', d); await page.waitForTimeout(60); }
+  await touch('touchEnd', 0);
+  await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
+  assert.deepEqual(errors, []);
+  console.log('overview browser: ok');
+} finally { await browser.close(); await app.close(); }
