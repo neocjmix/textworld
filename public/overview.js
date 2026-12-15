@@ -369,7 +369,9 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
   const pointers = new Map();
   let drag = null, pinch = null;
   root.addEventListener('pointerdown', event => {
-    event.preventDefault(); root.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    if (event.isPrimary && pointers.size) { pointers.clear(); drag = null; pinch = null; }
+    try { root.setPointerCapture(event.pointerId); } catch {}
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     vu = vv = 0;
     if (pointers.size === 1) drag = { x: event.clientX, y: event.clientY, time: performance.now() };
@@ -399,6 +401,7 @@ export function createOverview({ host, state, onActive = () => {}, fetchSummary 
   };
   root.addEventListener('pointerup', endPointer);
   root.addEventListener('pointercancel', endPointer);
+  root.addEventListener('lostpointercapture', endPointer);
   root.addEventListener('wheel', event => {
     event.preventDefault();
     if (event.ctrlKey || event.metaKey) { target = event.deltaY > 0 ? 1 : 0; schedule(); return; }

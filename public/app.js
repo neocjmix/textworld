@@ -747,8 +747,11 @@ canvas.addEventListener('pointerdown', event => {
   grabCamera();
   // Keep touch's compatibility mousedown from blurring the native input after pointerup.
   event.preventDefault();
+  // A primary pointer starts a new gesture: any finger still listed is a phantom
+  // whose end never reached the map, and would turn every touch into a pinch.
+  if (event.isPrimary && pointers.size) { pointers.clear(); drag = null; pinch = null; }
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-  canvas.setPointerCapture(event.pointerId);
+  try { canvas.setPointerCapture(event.pointerId); } catch {}
   if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false };
   else { motion.cancel(); pinch = { distance: distance(), zoom }; if (drag) drag.moved = true; }
 });
@@ -785,6 +788,11 @@ function endPointer(event, cancelled = false) {
 }
 canvas.addEventListener('pointerup', event => endPointer(event));
 canvas.addEventListener('pointercancel', event => endPointer(event, true));
+// Ends delivered elsewhere, or never delivered after capture is lost, still end.
+canvas.addEventListener('lostpointercapture', event => endPointer(event, true));
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, event => {
+  if (event.target !== canvas) endPointer(event, true);
+}, true);
 canvas.addEventListener('wheel', event => {
   event.preventDefault();
   if (!world) return;
