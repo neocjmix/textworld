@@ -22,7 +22,7 @@ try {
    const { x, y, width, height } = button.getBoundingClientRect();
    return { id: button.id, x, y, width, height, hit: button.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
  }));
- assert.deepEqual(tools.map(tool => tool.id), ['profile-open', 'share', 'gps']);
+ assert.deepEqual(tools.map(tool => tool.id), ['profile-open', 'share', 'overview-toggle', 'gps']);
  assert.ok(tools.every(tool => tool.x === tools[0].x && tool.width === 44 && tool.height === 44 && tool.hit));
  assert.ok(tools[1].y >= tools[0].y + 44 && tools[2].y >= tools[1].y + 44);
  await first.locator('#share').tap();

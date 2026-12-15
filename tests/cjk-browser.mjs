@@ -4,7 +4,9 @@ import { createServerDecoder, clientMessage } from './server-message.js';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { devices, chromium } from 'playwright';
-import { createTextworld } from '../server/index.js';
+// Seam scenarios are written for the compact 128-column world; the policy floor is tested elsewhere.
+process.env.TEXTWORLD_DENSITY_PROFILE ??= 'compact';
+const { createTextworld } = await import('../server/index.js');
 const { userAgent } = devices['Pixel 7'];
 
 await mkdir('artifacts', { recursive: true });

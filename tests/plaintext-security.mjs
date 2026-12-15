@@ -8,7 +8,9 @@ import { join, resolve } from 'node:path';
 import { chromium, devices } from 'playwright';
 import { buildAssets } from '../scripts/build-assets.mjs';
 import { readAssetRelease } from '../server/asset-release.js';
-import { createTextworld } from '../server/index.js';
+// Seam scenarios are written for the compact 128-column world; the policy floor is tested elsewhere.
+process.env.TEXTWORLD_DENSITY_PROFILE ??= 'compact';
+const { createTextworld } = await import('../server/index.js');
 
 const original = '<script>alert("Hello Literally")</script>';
 const name = '<이름>&"사람"';

@@ -2,7 +2,9 @@
 // synthetic boundary cases do not replace real OS keyboard acceptance tests.
 import assert from 'node:assert/strict';
 import { devices, chromium } from 'playwright';
-import { createTextworld } from '../server/index.js';
+// Seam scenarios are written for the compact 128-column world; the policy floor is tested elsewhere.
+process.env.TEXTWORLD_DENSITY_PROFILE ??= 'compact';
+const { createTextworld } = await import('../server/index.js');
 const { userAgent } = devices['Pixel 7'];
 
 const browser = await chromium.launch({

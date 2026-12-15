@@ -2,11 +2,14 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { devices, chromium } from 'playwright';
 import { createTextworld } from '../server/index.js';
+import { gpsToCell } from '../shared/world.js';
 const { userAgent } = devices['Pixel 7'];
 
 // Freeze the adaptation clock; density transitions are covered by engine tests.
 const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000 });
 const address = await app.listen(0, '127.0.0.1');
+// Seams are wherever the policy floor puts them; never assume a size.
+const EX = app.world.width - 1, EY = app.world.height - 1;
 const url = `http://127.0.0.1:${address.port}`;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
@@ -195,9 +198,9 @@ try {
 
   // A participant observes its current neighborhood; follow the writer to the
   // seam instead of relying on the former whole-world broadcast.
-  await goTo(b, 127, 63);
-  await goTo(a, 127, 63); await a.mouse.click(520, 370); await a.keyboard.insertText('끝처');
-  await settle(a); await waitCell(b, 127, 63, '끝'); await waitCell(b, 1, 63, '처');
+  await goTo(b, EX, EY);
+  await goTo(a, EX, EY); await a.mouse.click(520, 370); await a.keyboard.insertText('끝처');
+  await settle(a); await waitCell(b, EX, EY, '끝'); await waitCell(b, 1, EY, '처');
   assert.equal((await state(a)).cursor.x, 3); await centered(a);
   await a.keyboard.press('ArrowDown'); assert.equal((await state(a)).cursor.y, 0); await centered(a);
   check('writing and navigation cross both toroidal seams without losing screen center');
@@ -207,7 +210,7 @@ try {
   await a.waitForFunction(() => !window.textworld.inspect().connected);
   assert.equal(await a.locator('#input').getAttribute('contenteditable'), 'false');
   assert.equal(await a.locator('#input').getAttribute('aria-disabled'), 'true');
-  await ready(a); await ready(b); await waitCell(a, 127, 63, '끝');
+  await ready(a); await ready(b); await waitCell(a, EX, EY, '끝');
   assert.deepEqual((await state(a)).cursor, beforeDisconnect);
   assert.equal((await state(a)).pending, 0); await centered(a);
   check('disconnect disables input and reconnect restores cursor position at center');
@@ -221,12 +224,14 @@ try {
   });
   const mobile = await mobileContext.newPage(); observe(mobile);
   await mobile.goto(url); await ready(mobile);
-  await mobile.waitForFunction(() => window.textworld.inspect().cursor.x === 109);
-  assert.equal((await state(mobile)).cursor.y, 12); await centered(mobile); await fullscreen(mobile);
+  const seoul = gpsToCell(37.5665, 126.978, app.world);
+  await mobile.waitForFunction(x => window.textworld.inspect().cursor.x === x, seoul.x);
+  assert.equal((await state(mobile)).cursor.y, seoul.y); await centered(mobile); await fullscreen(mobile);
   check('GPS placement centers mobile map on projected geographic cell');
   await mobileContext.setGeolocation({ latitude: 0, longitude: 0 });
   await mobile.locator('#gps').click();
-  await mobile.waitForFunction(() => window.textworld.inspect().cursor.x === 64 && window.textworld.inspect().cursor.y === 32);
+  const origin = gpsToCell(0, 0, app.world);
+  await mobile.waitForFunction(({ x, y }) => window.textworld.inspect().cursor.x === x && window.textworld.inspect().cursor.y === y, origin);
   await centered(mobile);
   check('GPS return reads updated position and recenters map');
 
