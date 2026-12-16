@@ -3,12 +3,20 @@ import { readBody } from './agent-http.js';
 import { createGMConfigStore, validateGMConfig } from './gm-config.js';
 import { abortableDelay } from './agent-turns.js';
 import { createSprite, createTrail, frameAt, chargeEffect } from './gm-sprite.js';
-import { occupiedCell, graphemes, writePlan } from '../shared/world.js';
+import { occupiedCell, graphemes, writePlan, gpsToCell, wrap } from '../shared/world.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const problem = (message, status = 400) => Object.assign(new Error(message), { status });
+// 대한민국(제주 포함) 위경도 상자. 세계 크기가 바뀌어도 매번 셀로 다시 계산한다.
+export const KOREA = Object.freeze({ south: 33.0, north: 38.7, west: 124.5, east: 131.0 });
+/** A GPS box as a cell rectangle of the current world. */
+export function territoryCells(box, world) {
+  const nw = gpsToCell(box.north, box.west, world), se = gpsToCell(box.south, box.east, world);
+  return { x0: nw.x, x1: se.x, y0: nw.y, y1: se.y };
+}
+const shortest = (delta, size) => ((delta % size) + size + size / 2) % size - size / 2;
 
-export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random }) {
+export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null }) {
   const store = createGMConfigStore(world.db);
   // Older releases kept the operator's mode in memory. Seed it once on upgrade.
   world.db.prepare("INSERT OR IGNORE INTO meta(key,value) VALUES ('gm_mode',?)")
@@ -27,6 +35,19 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
     eventDue = new Map(current.config.events.map(event => [event.action, Date.now() + between(event.intervalMs)]));
   }
   resetRhythm();
+  const area = () => territory && territoryCells(territory, world);
+  const within = (point, r) => wrap(point.x - r.x0, world.width) <= wrap(r.x1 - r.x0, world.width)
+    && point.y >= r.y0 && point.y <= r.y1;
+  const homePoint = r => ({ x: wrap(r.x0 + between([0, wrap(r.x1 - r.x0, world.width)]), world.width), y: between([r.y0, r.y1]) });
+  // The resident walks back (same movement limits as people) when it strays.
+  async function returnHome() {
+    const r = area();
+    if (!r || within(actor.peer, r)) return false;
+    const target = homePoint(r);
+    last = '동네로 돌아가는 중';
+    await turn([{ type: 'move', dx: shortest(target.x - actor.peer.x, world.width), dy: shortest(target.y - actor.peer.y, world.height) }]);
+    return true;
+  }
   const turn = async actions => {
     const result = await runner.run(actor, { id: randomUUID(), actions });
     if (result.error) throw Object.assign(new Error(result.error.message), result.error);
@@ -34,6 +55,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   };
   const status = () => ({ online: !!actor && !actor.closed, mode, busy: active, activity: last,
     cursor: actor && { x: actor.peer.x, y: actor.peer.y }, world: { width: world.width, height: world.height },
+    territory: territory && { ...territory, cells: area(), inside: !!actor && within(actor.peer, area()) },
     name: current.config.identity.name, identity: current.config.identity.id, revision: current.revision,
     creature:organism && {...organism}, observation: observation && {...observation}, creatures:Object.keys(current.config.creatures),
     events:current.config.events.map(e=>({action:e.action,condition:e.condition,matches:!!actor && conditionMatches(e.condition),dueAt:eventDue.get(e.action)})),
@@ -219,10 +241,11 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
     let delay = between(current.config.rhythm.idlePollMs);
     try {
       if (!actor || actor.closed) {
-        actor = createActor(current.config.identity.name, resumePosition);
+        const r = area();
+        actor = createActor(current.config.identity.name, resumePosition ?? (r ? homePoint(r) : undefined));
         resumePosition = undefined;
       }
-      if (mode === 'auto' && !active && !applying && !observing) {
+      if (mode === 'auto' && !active && !applying && !observing && !(await returnHome())) {
         const config = current.config, now = Date.now();
         const event = config.events.filter(item => now >= eventDue.get(item.action) && conditionMatches(item.condition))
           .sort((a,b)=>eventDue.get(a.action)-eventDue.get(b.action))[0];

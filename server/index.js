@@ -16,7 +16,7 @@ import { REGION, encodeSnapshot, encodeBatch, prefixFrame } from '../shared/regi
 import { createTurnRunner } from './agent-turns.js';
 import { createAgentHTTP } from './agent-http.js';
 import { createLivePlaytest } from './live-playtest.js';
-import { createGMBot } from './gm-bot.js';
+import { createGMBot, KOREA } from './gm-bot.js';
 import { Measurements, route as measurementRoute, metricStatus } from './measurements.js';
 import { dashboardSeries } from './dashboard-metrics.js';
 import { UsageSession, USAGE_SAMPLE } from './usage-patterns.js';
@@ -360,7 +360,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     listeners.set(actor, listener);
     return () => listeners.delete(actor);
   } });
-  const gm = gmToken ? createGMBot({ token: gmToken, world, runner, publish,
+  const gm = gmToken ? createGMBot({ token: gmToken, world, runner, publish, territory: KOREA,
     peers: actor => spatial.peersFor(actor), removeActor, presence,
     createActor: (name, position) => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },
       { name, position, view: { cols: 48, rows: 20 } }, 'gm'); presence(actor); return actor; } }) : null;
