@@ -72,7 +72,26 @@ try {
   assert.ok(summaries.includes(200), 'the overview fetched the world summary');
   const pixels = await page.locator('#overview canvas').first().evaluate(canvas => [canvas.width, canvas.height]);
   assert.ok(pixels[0] > 100 && pixels[1] > 100, 'the overview renders at screen size');
-  // Rotating is a look-around.
+  // Rotating is a look-around. The far sky turns against the surface, as
+  // the backdrop does when the eye orbits an object.
+  const spin = () => page.evaluate(() => window.textworld.inspect().overview);
+  const start = await spin();
+  await page.mouse.move(200, 420); await page.mouse.down();
+  for (let k = 1; k <= 3; k++) { await page.mouse.move(200 - k * 8, 420); await page.waitForTimeout(16); }
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const turned = await spin();
+  const surface = turned.cursor.x - start.cursor.x, sky = -(turned.sky.u - start.sky.u);
+  assert.ok(Math.abs(surface) > 1 && sky !== 0, `the drag turned both (surface ${surface}px, sky ${sky})`);
+  assert.ok(Math.sign(surface) !== Math.sign(sky), `the sky turns against the surface (surface ${surface}px, sky ${sky})`);
+  await page.mouse.move(200, 420); await page.mouse.down();
+  for (let k = 1; k <= 3; k++) { await page.mouse.move(200, 420 - k * 8); await page.waitForTimeout(16); }
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const tilted = await spin();
+  const rise = tilted.cursor.y - turned.cursor.y, skyRise = -(tilted.sky.v - turned.sky.v);
+  assert.ok(Math.abs(rise) > 1 && skyRise !== 0, `the drag tilted both (surface ${rise}px, sky ${skyRise})`);
+  assert.ok(Math.sign(rise) !== Math.sign(skyRise), `the sky tilts against the surface (surface ${rise}px, sky ${skyRise})`);
   await page.mouse.move(200, 420); await page.mouse.down();
   for (let k = 1; k <= 8; k++) { await page.mouse.move(200 - k * 20, 420 + k * 6); await page.waitForTimeout(16); }
   await page.mouse.up();

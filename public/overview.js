@@ -327,6 +327,10 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   }
   // The bodies turn with the view: a full turn around the world is a full turn
   // of the panorama; the nearer, fluorescent layer turns faster.
+  // Panorama shift in turns: positive slides the bodies left/up on screen.
+  // The surface slides against du/dv, so the far sky slides with them: it
+  // turns against the surface, as a backdrop does around an orbited object.
+  const skyShift = k => ({ u: -du * k, v: -dv * k * .5 });
   function drawSky(info) {
     if (!sky) return;
     skyLayers ||= SKY_LAYERS.map(paintSky);
@@ -336,8 +340,8 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     sky.imageSmoothingEnabled = true; sky.imageSmoothingQuality = 'low';
     const w = Math.max(skyCanvas.width, skyCanvas.height * 1.5) * 2.2, h = w * SKY.height / SKY.width;
     skyLayers.forEach((image, index) => {
-      const k = SKY_LAYERS[index].parallax;
-      const x = -wrapUnit(du * k) * w, y = -wrapUnit(dv * k * .5) * h;
+      const shift = skyShift(SKY_LAYERS[index].parallax);
+      const x = -wrapUnit(shift.u) * w, y = -wrapUnit(shift.v) * h;
       for (let ox = x; ox < skyCanvas.width; ox += w) for (let oy = y; oy < skyCanvas.height; oy += h) sky.drawImage(image, ox, oy, w, h);
     });
     sky.globalAlpha = 1;
@@ -500,7 +504,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
       driven = true; p = progress; target = progress; follow(); schedule();
     },
     release() { if (driven) release(); },
-    inspect: () => ({ progress: p, cursor: lastCursor && { x: lastCursor.x, y: lastCursor.y } }),
+    inspect: () => ({ progress: p, cursor: lastCursor && { x: lastCursor.x, y: lastCursor.y }, sky: skyShift(1) }),
   };
   return api;
 }
