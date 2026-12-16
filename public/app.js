@@ -38,7 +38,16 @@ try {
   if (!sessionStorage.getItem('textworld-intro-seen')) {
     sessionStorage.setItem('textworld-intro-seen', '1');
     const intro = $('intro'); intro.hidden = false;
-    intro.addEventListener('animationend', () => { intro.hidden = true; }, { once: true });
+    // Each visit draws two other people's cursors; the period takes your own color.
+    const inks = [1, 2, 5, 6, 7, 9, 10].map(index => PROFILE_COLORS[index].ink);
+    let own = null; try { own = profileColor(JSON.parse(localStorage.getItem('textworld-profile'))?.palette)?.ink; } catch { /* default */ }
+    const others = inks.filter(ink => ink !== own), a = Math.floor(Math.random() * others.length);
+    const b = (a + 1 + Math.floor(Math.random() * (others.length - 1))) % others.length;
+    const wordmark = intro.querySelector('.wordmark');
+    wordmark.style.setProperty('--caret-a', others[a]); wordmark.style.setProperty('--caret-b', others[b]);
+    if (own) wordmark.style.setProperty('--me', own);
+    // The carets blink too; only the intro's own fade ends it.
+    intro.addEventListener('animationend', event => { if (event.target === intro) intro.hidden = true; });
   }
 } catch { /* Storage can be unavailable in private contexts. */ }
 const theme = getComputedStyle(app);

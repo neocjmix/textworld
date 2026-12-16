@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="theme-color" content="#ffffff">
-  <title>Literally — 함께 쓰는 지도</title>
-  <meta name="application-name" content="Literally">
+  <title>Literally. 함께 쓰는 지도</title>
+  <meta name="application-name" content="Literally.">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Literally">
-  <meta property="og:title" content="Literally — 함께 쓰는 지도">
+  <meta property="og:site_name" content="Literally.">
+  <meta property="og:title" content="Literally. 함께 쓰는 지도">
   <meta property="og:description" content="같은 지도 위에서 만나 글자를 남기는 공간입니다.">
   <link rel="stylesheet" href="/style.css">
   <template id="map-assets">
@@ -19,7 +19,7 @@
 </head>
 <body>
   <main id="mobile-only" hidden>
-    <h1>Literally</h1>
+    <h1><span class="sr-only">Literally.</span><span class="wordmark" aria-hidden="true">Litera<i class="caret"></i><i class="caret"></i>y<i class="me"></i></span></h1>
     <p>휴대폰이나 태블릿에서 이 링크를 열어 주세요.</p>
   </main>
   <main id="app" aria-label="Literally 공유 지도" hidden>
@@ -74,7 +74,7 @@
         </svg>
       </button>
 
-      <div id="intro" aria-hidden="true" hidden><span class="intro-mark">L<span>_</span></span><span>Literally</span></div>
+      <div id="intro" aria-hidden="true" hidden><span class="wordmark" aria-hidden="true">Litera<i class="caret"></i><i class="caret"></i>y<i class="me"></i></span></div>
       <div id="notice" role="status" aria-live="polite" hidden></div>
       <div id="update" role="alert" hidden><span id="update-text"></span><button id="update-button" type="button">업데이트</button></div>
     </div>
