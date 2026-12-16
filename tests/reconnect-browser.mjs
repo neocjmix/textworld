@@ -34,6 +34,7 @@ try {
   await page.locator('#input').focus();
   await page.keyboard.insertText('가'); await settled(page);
   const session = (await inspect(page)).selfId;
+  assert.equal(await page.locator('#update').isHidden(), true, 'no update banner on a current page');
   assert.ok(session);
 
   // 1. The link breaks without a close frame right after an input left.
