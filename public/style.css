@@ -234,8 +234,9 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 
 #intro { position: absolute; z-index: 4; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; background: var(--paper); font-size: clamp(44px, 13vw, 96px); animation: intro-fade .6s ease 3s forwards; }
 /* Wordmark "Literally.": the two l's are two people's cursors, the period is
-   your own point as the torus overview draws it. Colors are set per visit. */
-.wordmark { --caret-a: #922d73; --caret-b: #236638; --me: #235a9c; font: 800 1em/1 "Helvetica Neue", Arial, "Apple SD Gothic Neo", sans-serif; letter-spacing: -.045em; white-space: nowrap; color: var(--ink); }
+   your own point as the torus overview draws it. The carets are fixed hot pink
+   and mint; the period takes your own color when it is known. */
+.wordmark { --caret-a: #ff4fa3; --caret-b: #2fd3a7; --me: #5a5cff; font: 800 1em/1 "Helvetica Neue", Arial, "Apple SD Gothic Neo", sans-serif; letter-spacing: -.045em; white-space: nowrap; color: var(--ink); }
 .wordmark .caret { display: inline-block; width: .15em; height: .72em; margin: 0 .03em; vertical-align: baseline; background: var(--caret-a); }
 .wordmark .caret + .caret { background: var(--caret-b); }
 .wordmark .me { display: inline-block; width: .135em; height: .135em; margin-left: .07em; border-radius: 50%; vertical-align: baseline; background: var(--me);
@@ -243,6 +244,8 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 #intro .caret { animation: caret-blink 1.05s steps(1, end) .35s 2; }
 #intro .caret + .caret { animation-delay: .9s; }
 @keyframes caret-blink { 50% { opacity: 0; } }
+#overview-mark { position: absolute; z-index: 3; right: max(var(--edge), env(safe-area-inset-right)); bottom: max(var(--edge), env(safe-area-inset-bottom)); font-size: 24px; pointer-events: none; opacity: 0; transition: opacity .16s ease-in; }
+#overview-mark.shown { opacity: 1; transition: opacity 2s ease-in-out; }
 @keyframes intro-fade { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { #intro { animation-duration: .001s; } #intro .caret { animation: none; } }
 

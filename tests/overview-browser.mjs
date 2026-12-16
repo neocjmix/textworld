@@ -107,11 +107,34 @@ try {
   await page.locator('#overview-toggle').tap();
   await page.waitForFunction(() => !document.getElementById('overview').hidden);
   await page.waitForTimeout(900);
+  const markOpacity = () => page.evaluate(() => { const el = document.getElementById('overview-mark'); return el ? +getComputedStyle(el).opacity : -1; });
+  const midway = await markOpacity();
+  assert.ok(midway > .05 && midway < .85, `the torus-view wordmark fades in slowly (opacity ${midway} after .9s)`);
   await touch('touchStart', 30);
   for (const d of [60, 100, 140, 170]) { await touch('touchMove', d); await page.waitForTimeout(60); }
   await touch('touchEnd', 0);
   await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
   assert.equal(await haptics(), 4, 'button open and pinch close tap once each');
+  assert.equal(await markOpacity(), 0, 'the wordmark is gone by the time the map is back');
+  // Fully open: the wordmark sits in the bottom-right corner, its period in my color.
+  await page.locator('#overview-toggle').tap();
+  await page.waitForTimeout(2300);
+  assert.ok(await markOpacity() > .98, 'about two seconds bring the wordmark fully in');
+  const mark = await page.evaluate(() => {
+    const el = document.getElementById('overview-mark'), r = el.getBoundingClientRect(), v = document.getElementById('viewport').getBoundingClientRect();
+    return { right: v.right - r.right, bottom: v.bottom - r.bottom, left: r.left - v.left, top: r.top - v.top,
+      me: getComputedStyle(el.querySelector('.me')).backgroundColor,
+      self: (() => { const t = window.textworld.inspect(), probe = document.createElement('i'); probe.style.color = t.peers.find(p => p.id === t.selfId)?.color;
+        document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; })(),
+      carets: [...el.querySelectorAll('.caret')].map(c => getComputedStyle(c).backgroundColor) };
+  });
+  assert.ok(mark.right < 40 && mark.bottom < 60 && mark.left > mark.right && mark.top > mark.bottom, `bottom-right: ${JSON.stringify(mark)}`);
+  assert.deepEqual(mark.carets, ['rgb(255, 79, 163)', 'rgb(47, 211, 167)']);
+  assert.equal(mark.me, mark.self, 'the period is my own point, in my color');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  assert.ok(await markOpacity() < .05, 'closing fades the wordmark out quickly');
+  await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
   // Without the Vibration API (iOS Safari) a hidden native switch gives the tick,
   // but Safari plays it only inside a user activation (tap, touchend), never
   // during a finger's movement: a pinch crossing defers the tick to the lift.

@@ -148,7 +148,7 @@ async function checkDocumentScroll(page) {
 }
 
 async function checkFirstVisitLogo(page) {
-  const mark = page.locator('#intro .intro-mark');
+  const mark = page.locator('#intro .wordmark');
   await mark.waitFor();
   const before = await mark.boundingBox();
   await page.touchscreen.tap(165, 180);
