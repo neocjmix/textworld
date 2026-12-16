@@ -261,5 +261,6 @@
    3600
   ],
   "nearbyCells": 12
- }
+ },
+ "note_lifetime": "글자 수명이 15분으로 늘었다(2026-12-16). 이 일정을 되살릴 때 phrases의 '3분'(ponder·lore·chat·reading×2·sketch·after; intro_flower는 생물 이야기라 제외)을 '15분'으로 고쳐 함께 적용할 것."
 }

@@ -4,6 +4,7 @@ import { WebSocket } from 'ws';
 import { createTextworld } from '../server/index.js';
 import { expire } from '../server/expiration.js';
 import { connect, hasCell, hasPeer, observationOf } from './ws-client.js';
+import { EXPIRY_AGE_MS } from '../shared/freshness.js';
 
 async function fixture(t, options = {}) {
   const app = createTextworld({ storagePath: ':memory:', ...options });
@@ -119,7 +120,7 @@ test('expiry removes old wide glyphs, preserves fresh overwrites and reaches liv
   let clock = 10000000;
   const { app, url, base } = await fixture(t, { now: () => clock });
   app.world.applyWrite({ author: 'old', id: 'old', epoch: 1, x: 3, y: 4, text: '오래' });
-  clock += 185001;
+  clock += EXPIRY_AGE_MS + 5001;
   app.world.applyWrite({ author: 'new', id: 'new', epoch: 1, x: 3, y: 4, text: 'N' });
   const observer = await joined(url), after = observer.messages.length;
   assert.equal(expire(app.world, () => observer.send({ type: 'sync' })), 2);

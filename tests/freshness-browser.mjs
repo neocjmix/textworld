@@ -7,7 +7,7 @@ let now=10000000;const app=createTextworld({storagePath:':memory:',now:()=>now})
 // Isolate aging from the separate density-resize timer and its epoch remapping.
 app.world.densityController.decide=()=>({changed:false,reason:'test'});
 app.world.registerAuthor('seed',7);
-let i=0;for(const [age,text] of [[120000,'이전 글'],[70000,'조금 전'],[30000,'최근 글'],[0,'방금 쓴 글']]){now=10000000-age;app.world.applyWrite({author:'seed',id:String(i),epoch:1,x:50,y:27+i++,text});}now=10000000;
+let i=0;for(const [age,text] of [[600000,'이전 글'],[120000,'조금 전'],[30000,'최근 글'],[0,'방금 쓴 글']]){now=10000000-age;app.world.applyWrite({author:'seed',id:String(i),epoch:1,x:50,y:27+i++,text});}now=10000000;
 const {port}=await app.listen(0,'127.0.0.1');const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 try{
  const page=await browser.newPage({ userAgent, viewport:{width:1000,height:800}});await page.goto(`http://127.0.0.1:${port}/#x=64&y=32`);await page.waitForFunction(()=>window.textworld?.inspect().connected&&!window.textworld.inspect().cameraActive);

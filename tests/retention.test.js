@@ -7,6 +7,10 @@ import { World } from '../server/world.js';
 import { expire } from '../server/expiration.js';
 import { LIMITS, ParticipantPolicy } from '../server/participant-policy.js';
 import { pruneRecords, RETENTION_MS } from '../server/retention.js';
+import { EXPIRY_AGE_MS } from '../shared/freshness.js';
+
+// Long enough that receipts are pruned and glyphs have expired.
+const AGE = Math.max(RETENTION_MS, EXPIRY_AGE_MS + 5000);
 
 test('bounded pruning keeps live wide glyphs, source evidence and sparse clocks on restart', t => {
   const directory = mkdtempSync(join(tmpdir(), 'tw-retention-'));
@@ -35,10 +39,12 @@ test('bounded pruning keeps live wide glyphs, source evidence and sparse clocks 
   world = new World({storagePath, now: () => now});
   assert.equal(world.getCell(8, 0).updatedAt, 10_000);
   assert.equal(world.prior('a', 'recent').seq, latest.seq);
+  // Receipts were pruned while the glyphs lived; now the first two writes age out.
+  now = Math.max(now, 11_000 + EXPIRY_AGE_MS + 5001);
   assert.equal(expire(world), 4);
-  now += RETENTION_MS + 1;
+  now += AGE + 1;
   expire(world);
-  now += RETENTION_MS + 1;
+  now += AGE + 1;
   for (let pass = 0; pass < 20; pass++) pruneRecords(world, 2);
   for (const table of ['cells', 'history', 'operations', 'change_times']) assert.equal(count(table), 0, table);
 });
@@ -52,7 +58,7 @@ test('an expired opaque coordinate receipt is rejected instead of resurrecting a
   const write = { type: 'write', id: 'opaque', epoch: 1, layout: 2, x: 0, y: 0, text: 'A' };
   policy.acceptCoordinateEdit(write);
   assert.equal(policy.acceptCoordinateEdit(write).duplicate, true);
-  now += RETENTION_MS + 1;
+  now += AGE + 1;
   expire(world);
   pruneRecords(world);
   const seq = world.seq;
@@ -81,7 +87,7 @@ test('released colors are collected only after their cells and marks are gone', 
   pruneRecords(world);
   assert.equal(world.authorColors.get('gone'), 1);
   assert.equal(world.authorColors.get('active'), 0);
-  now += RETENTION_MS + 1;
+  now += AGE + 1;
   expire(world);
   pruneRecords(world);
   assert.equal(world.authorColors.has('gone'), false);
@@ -102,7 +108,7 @@ test('a WebSocket input ordinal stays consumed after its receipt and glyph are g
   const input = {type:'input', id:'w', sequence:1, epoch:1, action:{kind:'type', text:'한'}};
   client.send(input);
   await client.next(m => m.type === 'ack' && m.id === 'w');
-  now += RETENTION_MS + 1;
+  now += AGE + 1;
   assert.equal(expire(app.world), 2);
   pruneRecords(app.world);
   const seq = app.world.seq, after = client.messages.length;
@@ -130,7 +136,7 @@ test('failed housekeeping leaves memory, receipts and SQLite in the same state f
   t.after(() => world.close());
   world.applyWrite({author:'a', id:'write', epoch:1, x:0, y:0, text:'A'});
   world.erase({author:'a', id:'erase', epoch:1, x:0, y:0});
-  now += RETENTION_MS + 1;
+  now += AGE + 1;
   world.db.exec("CREATE TRIGGER fail_prune BEFORE DELETE ON history BEGIN SELECT RAISE(ABORT,'retry'); END");
   assert.throws(() => pruneRecords(world), /retry/);
   assert.equal(world.getCell(0, 0).text, '');
@@ -148,7 +154,7 @@ test('scavenger evidence identifies a live original group by its immutable commi
   t.after(() => world.close());
   const group = {author:'importer', id:'label', reason:'write', cursor:null};
   world.commit([{x:0, y:0, text:'A'}, {x:1, y:0, text:'B'}], group);
-  now += RETENTION_MS + 1;
+  now += AGE + 1;
   pruneRecords(world);
   // An internal importer can reuse a label for another independent commit.
   world.commit([{x:0, y:0, text:'C'}], group);

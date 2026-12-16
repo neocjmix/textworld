@@ -4,6 +4,7 @@ import { WebSocket } from 'ws';
 import { createTextworld } from '../server/index.js';
 import { RegionStore, chunksIn, REGION, decodeBinary } from '../shared/regions.js';
 import { WIRE_VERSION } from '../shared/wire.js';
+import { EXPIRY_AGE_MS } from '../shared/freshness.js';
 
 function regionClient(url) {
   const socket = new WebSocket(url), messages = [], waiters = [];
@@ -148,7 +149,7 @@ test('expiry, jumps and departures are delivered as region state', async t => {
   await b.until(() => cellAt(b, 64, 32)?.text === '곧');
   a.send({ type: 'jump' });
   await b.until(() => b.state.jumps.includes(a.state.selfId));
-  advance(200_000);
+  advance(EXPIRY_AGE_MS + 20_000);
   await b.until(() => !cellAt(b, 64, 32), 8000);
   assert.equal(app.world.getCell(64, 32)?.text || '', '');
   a.socket.close();

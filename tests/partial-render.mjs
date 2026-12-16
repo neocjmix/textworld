@@ -5,6 +5,7 @@ import { WebSocket } from 'ws';
 import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createTextworld } from '../server/index.js';
+import { EXPIRY_AGE_MS } from '../shared/freshness.js';
 import { createServerDecoder, clientMessage } from './server-message.js';
 const { userAgent } = devices['Pixel 7'];
 
@@ -122,7 +123,7 @@ for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
     await check('tiny torus repeats and topology correction');
     await first({ kind: 'type', text: '界' });
     await check('partial damage on repeated torus');
-    now += 190000;
+    now += EXPIRY_AGE_MS + 10_000;
     await page.waitForFunction(() => window.textworld.inspect().cells.length === 0, null, { timeout: 15000 });
     await check('actual expiry deletes pixels');
     assert.deepEqual(errors, []);
