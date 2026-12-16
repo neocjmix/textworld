@@ -2,12 +2,11 @@
 // changed during a tick produces ONE frame that is shared, byte for byte, by
 // every subscriber. Frames carry current state (not events), so applying a
 // frame twice, or over a snapshot that already contains it, is harmless.
-import { freshness } from './freshness.js';
+import { freshness, markVisibleAt } from './freshness.js';
 
 export const REGION = Object.freeze({ cols: 32, rows: 16, tickMs: 50 });
-// Marks (recently erased cells) stay visible while their age band is one of these.
-const MARK_BANDS = new Set(['now', 'recent', 'minutes']);
-export const markVisible = band => MARK_BANDS.has(band);
+// Marks (recently erased cells) have their own short life (shared/freshness.js).
+export { markVisibleAt };
 
 const wrap = (n, size) => ((n % size) + size) % size;
 export const chunkColumns = (width, cols = REGION.cols) => Math.ceil(width / cols);
@@ -113,7 +112,7 @@ export class RegionStore {
         this.marks.delete(key);
       } else {
         this.cells.delete(key);
-        if (markVisible(freshness(stamp, serverNow))) this.marks.set(key, version); else this.marks.delete(key);
+        if (markVisibleAt(stamp, serverNow)) this.marks.set(key, version); else this.marks.delete(key);
       }
     }
     for (const handle of gone) {
@@ -141,7 +140,7 @@ export class RegionStore {
     for (const cell of this.cells.values()) used.add(cell.version);
     for (const [key, version] of this.marks) {
       const info = this.versions.get(version);
-      if (!info || !markVisible(freshness(info.stamp, now))) this.marks.delete(key); else used.add(version);
+      if (!info || !markVisibleAt(info.stamp, now)) this.marks.delete(key); else used.add(version);
     }
     for (const version of this.versions.keys()) if (!used.has(version)) this.versions.delete(version);
     for (const [version, { stamp, palette }] of this.versions) { bands[version] = freshness(stamp, now); palettes[version] = palette; }

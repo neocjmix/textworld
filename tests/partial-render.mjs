@@ -103,7 +103,9 @@ for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
     await check('erase old wide glyph');
     await first({ kind: 'type', text: 'é' });
     await check('combining glyph and cursor occlusion');
-    now += 16000;
+    now += 460000;
+    // Browsers learn server time from region frames; a peer move carries the jumped clock.
+    await second({ kind: 'goto', x: 65, y: 33, newOrigin: true });
     await page.waitForFunction(() => {
       const s = window.textworld.inspect(), c = s.cells.find(c => c.x === 64 && c.y === 32);
       return c && s.freshness[c.version] === 'recent';

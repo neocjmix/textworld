@@ -2,8 +2,7 @@
 // authority; fan-out cost per tick is O(subscribers x dirty chunks), paid as
 // pointer copies of one shared Buffer, independent of how many actions arrived.
 // No per-recipient observation, freshness or colour state is computed here.
-import { REGION, chunkOf, chunksIn, markVisible, encodeFrame, encodeBatch, prefixFrame } from '../shared/regions.js';
-import { freshness } from '../shared/freshness.js';
+import { REGION, chunkOf, chunksIn, markVisibleAt, encodeFrame, encodeBatch, prefixFrame } from '../shared/regions.js';
 import { occupiedCell } from '../shared/world.js';
 
 export class RegionHub {
@@ -107,7 +106,7 @@ export class RegionHub {
       for (let x = cx * cols; x < Math.min(width, (cx + 1) * cols); x++) {
         const cell = this.world.getCell(x, y);
         if (!cell) continue;
-        if (occupiedCell(cell) || markVisible(freshness(cell.updatedAt, now))) rowsOut.push(this.cellRow(cell, now));
+        if (occupiedCell(cell) || markVisibleAt(cell.updatedAt, now)) rowsOut.push(this.cellRow(cell, now));
       }
     }
     const frame = ['r', this.epoch, index, chunk.seq, 1, this.tickNo, now, rowsOut,

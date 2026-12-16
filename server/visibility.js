@@ -1,4 +1,4 @@
-import { freshness, FRESHNESS } from '../shared/freshness.js';
+import { freshness, FRESHNESS, markVisibleAt, MARK_VISIBLE_MS } from '../shared/freshness.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
 import { cellKey, occupiedCell, wrap } from '../shared/world.js';
 import { inkArea } from './density.js';
@@ -68,7 +68,7 @@ function cellsInRectangle(world, rectangle, marks = []) {
     for (let col = 0; col < rectangle.cols; col++) {
       const x = wrap(rectangle.x + col, world.width), cell = world.getCell(x, y);
       if (!occupiedCell(cell)) {
-        if (cell && markVisible(freshness(cell.updatedAt, now)))
+        if (cell && markVisibleAt(cell.updatedAt, now))
           marks.push({ x, y, version: cell.version });
         continue;
       }
@@ -100,7 +100,6 @@ const sameCell = (a, b) => a && a.x === b.x && a.y === b.y && a.text === b.text
 const sameRectangle = (a, b) => a && a.x === b.x && a.y === b.y && a.cols === b.cols && a.rows === b.rows;
 const samePeer = (a, b) => a && a.id === b.id && a.name === b.name && a.color === b.color
   && a.x === b.x && a.y === b.y;
-const markVisible = band => band === 'now' || band === 'recent' || band === 'minutes';
 const freshnessUntil = Object.fromEntries(FRESHNESS.map(band => [band.name, band.until]));
 const keyOf = cell => cellKey(cell.x, cell.y);
 const byAddress = records => new Map(records.map(record => [keyOf(record), { ...record }]));
@@ -186,6 +185,8 @@ export class Observer {
       ages[cell.version] = band;
       if (Number.isFinite(updatedAt)) nextFreshnessAt = Math.min(nextFreshnessAt, updatedAt + freshnessUntil[band]);
     }
+    // A mark disappears on its own clock, which no ink band boundary tracks.
+    for (const mark of marks) if (Number.isFinite(times.get(mark.version))) nextFreshnessAt = Math.min(nextFreshnessAt, times.get(mark.version) + MARK_VISIBLE_MS);
     const localPeers = peersInRectangle(world, peer, rectangle, peers);
     const cells = [], forget = [];
     for (const [key, cell] of current) if (!sameCell(old?.cells.get(key), cell)) cells.push(cell);

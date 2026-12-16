@@ -36,6 +36,14 @@ try {
   await first.locator('#jump').tap();
   await observer.waitForTimeout(100);
   assert.equal(jumps.filter(id => id === selfId).length, 1, 'landing prevents another jump');
+  // Network jitter can land a jump inside the server's cooldown. That refusal
+  // is silent: no toast, and nothing the person is doing gets reset.
+  await first.evaluate(() => { const real = performance.now.bind(performance); performance.now = () => real() + 600; });
+  await first.locator('#jump').tap();
+  await first.waitForTimeout(400);
+  assert.equal(await first.locator('#notice').isVisible(), false, 'a jump cooldown refusal shows no toast');
+  await first.evaluate(() => { delete performance.now; });
+  await first.waitForTimeout(700); // the skewed jump's landing time passes
   await first.waitForTimeout(550);
   const cdp = await contexts[0].newCDPSession(first);
   const button = await first.locator('#jump').boundingBox();

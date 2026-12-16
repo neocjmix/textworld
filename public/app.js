@@ -1237,6 +1237,8 @@ function connect() {
     }
     else if (message.type === 'error') {
       if (message.code === 'CLIENT_UPDATE_REQUIRED') clientUpdate.required();
+      // A jump is decoration: a refusal (cooldown) needs no toast and no reset.
+      if (message.requestType === 'jump') return;
       if (message.requestType === 'profile') {
         profilePending = null;
         $('profile-form').querySelector('[type="submit"]').disabled = false;

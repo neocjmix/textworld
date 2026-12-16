@@ -43,12 +43,12 @@ try {
   const before = (await inspect(b)).freshness;
   // The test clock is frozen between jumps; any frame carries the server time.
   const nudge = async () => { await a.keyboard.press('ArrowDown'); await a.waitForTimeout(200); await a.keyboard.press('ArrowUp'); await a.waitForTimeout(200); };
-  clock += 70_000; await nudge();
+  clock += 560_000; await nudge();
   await b.waitForFunction(old => JSON.stringify(window.textworld.inspect().freshness) !== old, JSON.stringify(before), { timeout: 5000 });
   assert.ok(Object.values((await inspect(b)).freshness).includes('minutes'));
   check('freshness fades locally from the shared time marker without age packets');
 
-  clock += EXPIRY_AGE_MS + 10_000 - 70_000; await nudge();
+  clock += EXPIRY_AGE_MS + 10_000 - 560_000; await nudge();
   await waitCell(b, 64, 32, null, 15000); await waitCell(a, 66, 32, null, 15000);
   check('text expires after its lifetime in both browsers');
 
