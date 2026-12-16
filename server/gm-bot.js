@@ -14,6 +14,15 @@ export function territoryCells(box, world) {
   const nw = gpsToCell(box.north, box.west, world), se = gpsToCell(box.south, box.east, world);
   return { x0: nw.x, x1: se.x, y0: nw.y, y1: se.y };
 }
+/** The GPS box is the home; its cells grow with the world. Activity grows with
+ *  the box's linear size (not its area), so a larger home keeps a similar gap
+ *  between stickers without turning the resident into a flood. Never slower
+ *  than at the 1024×512 floor. */
+export const PACE_REFERENCE = Object.freeze({ width: 1024, height: 512 });
+export function territoryPace(box, world) {
+  const size = r => (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
+  return Math.max(1, Math.sqrt(size(territoryCells(box, world)) / size(territoryCells(box, PACE_REFERENCE))));
+}
 const shortest = (delta, size) => ((delta % size) + size + size / 2) % size - size / 2;
 
 export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null }) {
@@ -30,22 +39,33 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   const between = ([min, max]) => Math.floor(min + random() * (max - min + 1));
   const choice = list => list[Math.floor(random() * list.length)];
   const schedule = ms => { clearTimeout(timer); if (!closed) timer = setTimeout(tick, ms); };
+  const interval = event => between(event.intervalMs) / (territory ? territoryPace(territory, world) : 1);
   function resetRhythm() {
     state = null; stateUntil = 0;
-    eventDue = new Map(current.config.events.map(event => [event.action, Date.now() + between(event.intervalMs)]));
+    eventDue = new Map(current.config.events.map(event => [event.action, Date.now() + interval(event)]));
   }
   resetRhythm();
   const area = () => territory && territoryCells(territory, world);
   const within = (point, r) => wrap(point.x - r.x0, world.width) <= wrap(r.x1 - r.x0, world.width)
     && point.y >= r.y0 && point.y <= r.y1;
   const homePoint = r => ({ x: wrap(r.x0 + between([0, wrap(r.x1 - r.x0, world.width)]), world.width), y: between([r.y0, r.y1]) });
-  // The resident walks back (same movement limits as people) when it strays.
+  // A stray step is walked back. A far displacement (a world resize moves the
+  // GPS box but not the resident) uses the same absolute relocation as the
+  // browser GPS button, which charges a whole movement burst.
   async function returnHome() {
     const r = area();
     if (!r || within(actor.peer, r)) return false;
     const target = homePoint(r);
+    const dx = shortest(target.x - actor.peer.x, world.width), dy = shortest(target.y - actor.peer.y, world.height);
+    const span = Math.max(wrap(r.x1 - r.x0, world.width), r.y1 - r.y0) + 1;
+    if (Math.hypot(dx, dy) > 2 * span && actor.policy) {
+      last = 'GPS 위치로 이동';
+      actor.policy.acceptMove({ ...target, epoch: world.epoch });
+      presence(actor);
+      return true;
+    }
     last = '동네로 돌아가는 중';
-    await turn([{ type: 'move', dx: shortest(target.x - actor.peer.x, world.width), dy: shortest(target.y - actor.peer.y, world.height) }]);
+    await turn([{ type: 'move', dx, dy }]);
     return true;
   }
   const turn = async actions => {
@@ -55,7 +75,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   };
   const status = () => ({ online: !!actor && !actor.closed, mode, busy: active, activity: last,
     cursor: actor && { x: actor.peer.x, y: actor.peer.y }, world: { width: world.width, height: world.height },
-    territory: territory && { ...territory, cells: area(), inside: !!actor && within(actor.peer, area()) },
+    territory: territory && { ...territory, cells: area(), pace: territoryPace(territory, world), inside: !!actor && within(actor.peer, area()) },
     name: current.config.identity.name, identity: current.config.identity.id, revision: current.revision,
     creature:organism && {...organism}, observation: observation && {...observation}, creatures:Object.keys(current.config.creatures),
     events:current.config.events.map(e=>({action:e.action,condition:e.condition,matches:!!actor && conditionMatches(e.condition),dueAt:eventDue.get(e.action)})),
@@ -250,7 +270,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
         const event = config.events.filter(item => now >= eventDue.get(item.action) && conditionMatches(item.condition))
           .sort((a,b)=>eventDue.get(a.action)-eventDue.get(b.action))[0];
         if (event) {
-          eventDue.set(event.action, now + between(event.intervalMs));
+          eventDue.set(event.action, now + interval(event));
           await execute(event.action, config);
         } else {
           if (!state || now >= stateUntil) {
