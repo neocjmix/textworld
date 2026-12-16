@@ -13,9 +13,45 @@ const wrapUnit = v => v - Math.floor(v);
 const shortestUnit = v => v - Math.round(v);
 export const progressForZoom = value => Math.min(1, Math.max(0, Math.log(.6 / value) / Math.log(.6 / .15)));
 
-const LABELS = [['아시아', 50, 95], ['유럽', 50, 15], ['아프리카', 5, 22], ['북아메리카', 45, -100], ['남아메리카', -12, -58],
-  ['오세아니아', -25, 135], ['태평양', 10, -160], ['대서양', 25, -40], ['인도양', -25, 78]]
-  .map(([name, lat, lon]) => ({ name, u: wrapUnit((lon + 180) / 360), v: (1 - Math.sin(lat * Math.PI / 180)) / 2 }));
+// Background bodies: huge, soft, irregular. Pastels carry the field and a few
+// fluorescent accents sit closer. Each layer is painted once at low
+// resolution (radial gradients only, no filter) and then only translated with
+// the view rotation, so a frame costs a few drawImage calls.
+const PASTEL = ['#cdb8ff', '#ffc9b5', '#b5f0df', '#a9d4ff', '#fff0a6', '#ffbfe3'];
+const NEON = ['#d6ff3d', '#ff4fd8', '#39f3ff', '#ff8a3d', '#7b5cff'];
+const SKY_LAYERS = [
+  { colors: PASTEL, bodies: 6, size: [46, 88], alpha: .9, lobes: [3, 6], parallax: 1, seed: 11 },
+  { colors: NEON, bodies: 5, size: [16, 34], alpha: .85, lobes: [2, 4], parallax: 1.7, seed: 29 },
+];
+export const SKY = Object.freeze({ width: 384, height: 256, layers: SKY_LAYERS.length });
+function paintSky(layer) {
+  const canvas = document.createElement('canvas');
+  canvas.width = SKY.width; canvas.height = SKY.height;
+  const g = canvas.getContext('2d');
+  let seed = layer.seed;
+  const random = () => (seed = Math.imul(seed ^ seed >>> 15, 2246822507) + 0x9e3779b9 | 0, ((seed ^ seed >>> 13) >>> 0) / 4294967296);
+  const between = ([a, b]) => a + (b - a) * random();
+  for (let n = 0; n < layer.bodies; n++) {
+    const cx = random() * SKY.width, cy = random() * SKY.height, size = between(layer.size);
+    const color = layer.colors[Math.floor(random() * layer.colors.length)];
+    const lobes = Math.round(between(layer.lobes));
+    for (let l = 0; l < lobes; l++) {
+      const angle = random() * Math.PI * 2, reach = size * .75 * random(), r = size * between([.4, .8]);
+      const x = cx + Math.cos(angle) * reach, y = cy + Math.sin(angle) * reach * .7;
+      // Draw every wrapped copy so the panorama tiles in both directions.
+      for (const ox of [-SKY.width, 0, SKY.width]) for (const oy of [-SKY.height, 0, SKY.height]) {
+        if (x + ox + r < 0 || x + ox - r > SKY.width || y + oy + r < 0 || y + oy - r > SKY.height) continue;
+        const gradient = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        const [cr, cg, cb] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+        gradient.addColorStop(0, `rgba(${cr},${cg},${cb},${layer.alpha / Math.sqrt(lobes)})`);
+        gradient.addColorStop(.4, `rgba(${cr},${cg},${cb},${layer.alpha * .7 / Math.sqrt(lobes)})`);
+        gradient.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+        g.fillStyle = gradient; g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+      }
+    }
+  }
+  return canvas;
+}
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 const PALETTE_RGB = PROFILE_COLORS.map(color => rgb(color.ink)), NEUTRAL = rgb('#202020');
@@ -118,10 +154,12 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   const root = document.createElement('div');
   root.id = 'overview'; root.hidden = true;
   root.setAttribute('aria-label', '세계 전체 보기. 드래그로 돌려 보고, 확대하거나 Esc를 누르면 내 커서로 돌아갑니다.');
-  const glCanvas = document.createElement('canvas'), overlay = document.createElement('canvas');
-  root.append(glCanvas, overlay); host.append(root);
-  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false, premultipliedAlpha: false });
-  const g2 = overlay.getContext('2d');
+  const skyCanvas = document.createElement('canvas'), glCanvas = document.createElement('canvas'), overlay = document.createElement('canvas');
+  skyCanvas.className = 'overview-sky';
+  root.append(skyCanvas, glCanvas, overlay); host.append(root);
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
+  const g2 = overlay.getContext('2d'), sky = skyCanvas.getContext('2d');
+  let skyLayers = null;
   let p = 0, target = 0, driven = false, du = 0, dv = 0, vu = 0, vv = 0, last = 0, frame = null, summary = null, refresh = null;
   let lastCursor = null, pointCount = 0, buffers = null, programs = null, gridKey = '', mesh = null, cssSize = { width: 1, height: 1 }, dpr = 1;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -207,7 +245,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     dpr = Math.min(2, devicePixelRatio || 1);
     cssSize = { width: Math.max(1, rect.width), height: Math.max(1, rect.height) };
     const width = Math.round(cssSize.width * dpr), height = Math.round(cssSize.height * dpr);
-    for (const c of [glCanvas, overlay]) if (c.width !== width || c.height !== height) { c.width = width; c.height = height; }
+    for (const c of [glCanvas, overlay, skyCanvas]) if (c.width !== width || c.height !== height) { c.width = width; c.height = height; }
   }
   function offsets(t) {
     const { world, cursor } = state();
@@ -241,16 +279,6 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   function drawOverlay(info, ou, ov) {
     g2.setTransform(dpr, 0, 0, dpr, 0, 0); g2.clearRect(0, 0, cssSize.width, cssSize.height);
     const { world, cursor, selfColor } = state();
-    if (info.s2 > .6) {
-      g2.font = '11px "Textworld Sarasa", sans-serif'; g2.textAlign = 'center'; g2.lineWidth = 3; g2.strokeStyle = 'rgba(255,255,255,.9)'; g2.fillStyle = '#5a5a5a';
-      g2.globalAlpha = smooth(.6, .9, info.s2);
-      for (const label of LABELS) {
-        const s = project(info, ...planeOf(label.u, label.v, ou, ov, info));
-        if (!s.visible || s.facing < .3) continue;
-        g2.strokeText(label.name, s.x, s.y); g2.fillText(label.name, s.x, s.y);
-      }
-      g2.globalAlpha = 1;
-    }
     // Cursors arrive per summary bin; nearby bins merge in screen space.
     const points = [];
     const ownX = Math.min(summary?.cols - 1, Math.floor(cursor.x * (summary?.cols || 0) / world.width));
@@ -297,6 +325,23 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
       if (info.s1 > .2) g2.fillText(me.facing > .02 ? '나' : '나 (뒤편)', me.x + 9, me.y - 9);
     }
   }
+  // The bodies turn with the view: a full turn around the world is a full turn
+  // of the panorama; the nearer, fluorescent layer turns faster.
+  function drawSky(info) {
+    if (!sky) return;
+    skyLayers ||= SKY_LAYERS.map(paintSky);
+    sky.setTransform(1, 0, 0, 1, 0, 0); sky.clearRect(0, 0, skyCanvas.width, skyCanvas.height);
+    sky.globalAlpha = smooth(.25, .85, info.t);
+    if (!sky.globalAlpha) return;
+    sky.imageSmoothingEnabled = true; sky.imageSmoothingQuality = 'low';
+    const w = Math.max(skyCanvas.width, skyCanvas.height * 1.5) * 2.2, h = w * SKY.height / SKY.width;
+    skyLayers.forEach((image, index) => {
+      const k = SKY_LAYERS[index].parallax;
+      const x = -wrapUnit(du * k) * w, y = -wrapUnit(dv * k * .5) * h;
+      for (let ox = x; ox < skyCanvas.width; ox += w) for (let oy = y; oy < skyCanvas.height; oy += h) sky.drawImage(image, ox, oy, w, h);
+    });
+    sky.globalAlpha = 1;
+  }
   function render() {
     const { world } = state();
     if (!world || !gl) return;
@@ -308,7 +353,8 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     anchor(info, ou, ov);
     shadePoints(ou, ov, info.planeH / grid.rows);
     gl.viewport(0, 0, glCanvas.width, glCanvas.height);
-    gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    drawSky(info);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     const surface = programs.surface;
     gl.useProgram(surface.program); uniforms(surface, info);
@@ -330,7 +376,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     gl.useProgram(points.program); uniforms(points, info);
     gl.uniform1f(points.uniforms.uPixels, info.pixels * dpr);
     attribute(points, 'aPlane', buffers.plane, 2); attribute(points, 'aSize', buffers.size, 1); attribute(points, 'aColor', buffers.color, 3);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.drawArrays(gl.POINTS, 0, pointCount);
     gl.depthMask(true); gl.disable(gl.BLEND);
     for (const location of [points.attribute('aSize'), points.attribute('aColor')]) if (location >= 0) gl.disableVertexAttribArray(location);
