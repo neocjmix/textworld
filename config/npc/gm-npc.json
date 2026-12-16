@@ -25,7 +25,11 @@
     90000
    ],
    "actions": [
-    "linger"
+    "linger",
+    "linger",
+    "small_jump",
+    "jump_twice",
+    "jump_streak"
    ]
   },
   {
@@ -39,7 +43,25 @@
    "actions": [
     "linger",
     "step",
-    "turn"
+    "turn",
+    "small_jump",
+    "hop_walk"
+   ]
+  },
+  {
+   "id": "playful",
+   "label": "신나서 뛰기",
+   "weight": 1,
+   "durationMs": [
+    6000,
+    14000
+   ],
+   "actions": [
+    "hop_up",
+    "skip",
+    "jump_streak",
+    "hop_down",
+    "jump_twice"
    ]
   }
  ],
