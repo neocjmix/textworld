@@ -8,6 +8,8 @@ import { randomUUID, randomInt } from 'node:crypto';
 import { closeSync, fsyncSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { profileColor } from '../shared/profile-colors.js';
+/** Hard ceiling for any resize; the density policy chooses within it. */
+export const WORLD_EXTENT = Object.freeze({ maxWidth: Number(process.env.TEXTWORLD_MAX_WIDTH) || 8192, maxHeight: Number(process.env.TEXTWORLD_MAX_HEIGHT) || 4096 });
 import { cellKey, cellSpan, occupiedCell, graphemes, wrap, writePlan } from '../shared/world.js';
 
 export class WorldError extends Error {
@@ -370,7 +372,7 @@ export class World {
     return this.commit([...changes.values()], { author, id, reason: 'expire', cursor: null });
   }
   resize(width, height, peers = [], { seed = randomInt(0, 4294967296), seams, prepared } = {}) {
-    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 32 || height < 16 || width > 1024 || height > 512) {
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 32 || height < 16 || width > WORLD_EXTENT.maxWidth || height > WORLD_EXTENT.maxHeight) {
       throw new WorldError('BAD_EXTENT', '세계 크기가 실험 범위를 벗어났습니다.');
     }
     if (width === this.width && height === this.height) return { changed: false, reason: 'unchanged' };
