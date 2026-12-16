@@ -68,7 +68,7 @@ export function networkKey(req, trustProxy = false) {
 export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || resolve(root, 'data/world.sqlite'),
   staticRelease = null, compression = false, compressionThreshold = 1024, resetWorld = false,
   now = Date.now, policyNow = () => performance.now(), maxParticipants = 2000,
-  actionRate = 240, actionBurst = 192,
+  actionRate = 240, actionBurst = 192, resumeGraceMs = 20_000,
   metricsPath, metricsToken = process.env.TEXTWORLD_METRICS_TOKEN || '', metricsEnabled = true,
   trustProxy = process.env.TEXTWORLD_TRUST_PROXY || (process.env.RAILWAY_ENVIRONMENT_ID ? 'railway' : false),
   identifyNetwork = req => networkKey(req, trustProxy),
@@ -154,6 +154,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     measurements.record('overload.admitted_candidates', audience);
   };
   let closing = false, population=0,lastPopulationAt=performance.now();
+  // A browser whose link broke (no close frame) gets its participant back for
+  // a short grace period: same cursor, input stream and duplicate receipts.
+  const resumable = new Map();
+  const clientBuild = { build: staticRelease?.id ?? null, wire: WIRE_VERSION };
   const updatePopulation=()=>{const time=performance.now();measurements.record('activity.peer_ms',(time-lastPopulationAt)*population);population=actors.size;lastPopulationAt=time;};
   const limits = { ...LIMITS, view: VIEW_LIMITS, turn: { maxActions: 16, maxGraphemes: 256, maxUtf16: 4096,
     maxDurationMs: 30000, typingPerSecond: 10, movementPerSecond: 160 }, sessionIdleMs: 120000, maxWaitMs: 25000 };
@@ -211,6 +215,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     const { relocation, ...resize } = extra.resize || {};
     const head = { type: 'snapshot', world: publicWorld(world), selfId: actor.peer.id,
       view: result.rect, viewRevision: hub.tickNo, limits, input: { sequence: actor.inputSequence, state: inputState },
+      ...(actor.resume ? { resume: actor.resume } : {}), client: clientBuild,
       ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.resize ? { resize: { ...resize, relocation } } : {}),
       regions: { cols: REGION.cols, rows: REGION.rows, list: result.list, now: world.now() } };
     writeFrames(socket, encodeSnapshot(head, result.list.map(index => hub.snapshot(index))));
@@ -345,7 +350,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const removeActor = actor => {
     if (actor.closed) return;
     actor.policy.usage?.sample(actor.observer.last, true);
-    actor.closed = true; clearTimeout(actor.retry); runner.cancel(actor);
+    actor.closed = true; clearTimeout(actor.retry); clearTimeout(actor.detachTimer); runner.cancel(actor);
+    if (actor.resume) resumable.delete(actor.resume);
     actors.delete(actor);
     world.releaseAuthor(actor.peer.id);
     updatePopulation();
@@ -445,6 +451,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         return res.end(req.method === 'HEAD' ? undefined : overview.body());
       }
+      if (url.pathname === '/version') return json(res, 200, clientBuild);
       if (url.pathname === '/health') return json(res, 200, { ok: true, world: publicWorld(world), peers: actors.size, capacity: maxParticipants,
         playtest: live?.state ?? 'disabled', revision: process.env.RAILWAY_GIT_COMMIT_SHA || null });
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'Unsupported method' });
@@ -471,11 +478,23 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
         return;
       }
-      actor = createActor(req, undefined, publicListener ? 'public_ws' : 'playtest', true);
+      const token = new URL(req.url, 'http://textworld.local').searchParams.get('resume');
+      const previous = token && resumable.get(token);
+      const resumed = previous && !previous.closed ? previous : null;
+      actor = resumed || createActor(req, undefined, publicListener ? 'public_ws' : 'playtest', true);
+      if (!resumed) { actor.resume = randomUUID(); resumable.set(actor.resume, actor); }
       let transferred = false;
-      socket.once('close', () => { if (!transferred) removeActor(actor); });
+      socket.once('close', () => { if (!transferred && !resumed) removeActor(actor); });
       wss.handleUpgrade(req, socket, head, ws => {
         transferred = true;
+        if (resumed) {
+          if (actor.closed) return ws.terminate();
+          clearTimeout(actor.detachTimer); actor.detached = false; actor.alive = true;
+          const old = actor.socket;
+          if (old) { old.textworldReplaced = true; clients.delete(old); hub.unsubscribe(old); old.terminate(); }
+          ws.textworldResumed = true;
+          measurements.record('activity.session_resumed');
+        }
         // The private runner connects through a different listener, even on localhost.
         ws.textworldPublicListener = publicListener;
         wss.emit('connection', ws, actor);
@@ -490,7 +509,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     wireCounters.set(socket, { stream: socket._socket, written: socket._socket.bytesWritten });
     socket.once('close', () => sampleWire(socket));
     const { peer, policy } = actor;
-    beginUsage(actor, socket.textworldPublicListener ? 'public_ws' : 'playtest');
+    if (!socket.textworldResumed) beginUsage(actor, socket.textworldPublicListener ? 'public_ws' : 'playtest');
     actor.socket = socket;
     clients.set(socket, actor);
     // The first snapshot already contains this participant's own cursor.
@@ -500,6 +519,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     socket.on('pong', () => { actor.alive = true; });
     socket.on('message', raw => {
       let message, newInput = false;
+      // After `closing` the browser replays anything later on the next server.
+      if (actor.draining || socket.textworldReplaced) return;
       measurements.record('ws.rx_bytes',raw.length);
       try {
         try { message = JSON.parse(raw.toString()); }
@@ -580,8 +601,17 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         if (error.code === 'STALE_EPOCH' && actor.lastSnapshotEpoch !== world.epoch) scopedUpdate(socket, actor, { snapshot: true, reason: 'stale-epoch' });
       }
     });
-    socket.once('close', () => hub.unsubscribe(socket));
-    socket.on('close', () => { clients.delete(socket); removeActor(actor); });
+    socket.once('close', () => { if (!socket.textworldReplaced) hub.unsubscribe(socket); });
+    socket.on('close', code => {
+      clients.delete(socket);
+      if (socket.textworldReplaced || actor.closed) return;
+      // 1006: the link broke without a close frame. Keep the seat briefly.
+      if (code !== 1006 || closing || !actor.resume || !resumeGraceMs) return removeActor(actor);
+      actor.detached = true; actor.socket = null;
+      measurements.record('activity.session_detached');
+      actor.detachTimer = setTimeout(() => removeActor(actor), resumeGraceMs);
+      actor.detachTimer.unref?.();
+    });
     socket.on('error', () => {});
   });
   const sampleMeasurements=()=>{
@@ -649,7 +679,18 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     server, world, wss, measurements, playtestResources, hub,
     listen: (port = 3000, host = '0.0.0.0') => new Promise(resolve => server.listen(port, host, () => resolve(server.address()))),
     close: async () => {
-      closing = true; hub.close(); clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
+      // Tell each browser which of its inputs this process handled, then close
+      // as a service restart; it replays the rest on the next process.
+      const restarts = [];
+      for (const [socket, actor] of clients) {
+        actor.draining = true;
+        send(socket, { type: 'closing', inputSequence: actor.inputSequence, cursor: { x: actor.peer.x, y: actor.peer.y } });
+        restarts.push(new Promise(resolve => { socket.once('close', resolve); setTimeout(resolve, 1000).unref?.(); }));
+        socket.close(1012, 'Service restart');
+      }
+      closing = true;
+      await Promise.all(restarts);
+      hub.close(); clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
       await live?.close();
       await gmMCP?.close();
       await gm?.close();

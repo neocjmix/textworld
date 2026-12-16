@@ -38,7 +38,8 @@
     "test:cost-browser": "node tests/cost-browser.mjs",
     "test:grafana": "node tests/grafana-smoke.mjs",
     "test:public": "node tests/public-smoke.mjs",
-    "test:things": "node tests/things-browser.mjs"
+    "test:things": "node tests/things-browser.mjs",
+    "test:reconnect": "node tests/reconnect-browser.mjs"
   },
   "engines": {
     "node": ">=24"

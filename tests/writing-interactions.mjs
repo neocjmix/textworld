@@ -66,8 +66,8 @@ async function beforeInput(page, inputType) {
   ), inputType);
 }
 
-async function scenario(name, run, { x = 10, y = 8, mobile = false, seed = [] } = {}) {
-  const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000 });
+async function scenario(name, run, { x = 10, y = 8, mobile = false, seed = [], server = {} } = {}) {
+  const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000, ...server });
   for (const [index, entry] of seed.entries()) app.world.applyWrite({
     author: 'neighbor', id: `seed-${index}`, epoch: app.world.epoch, ...entry,
   });
@@ -363,6 +363,21 @@ await page.locator('#field').dispatchEvent('wheel', { deltaY: -100, ctrlKey: tru
     assert.equal(cell(app, 9, 9), ''); assert.equal(cell(app, 12, 8), 'C');
   }, { seed: [{ x: 9, y: 9, text: 'N' }] });
 
+  await scenario('A broken link resumes the same participant and its writing context', async ({ app, page, observer }) => {
+    await type(page, 'ABC'); await page.keyboard.press('Enter'); await at(page, 10, 9);
+    await observer.waitForFunction(() => window.textworld.inspect().peers.some(p => p.x === 10 && p.y === 9));
+    const session = await page.evaluate(() => window.textworld.inspect().selfId);
+    for (const socket of app.wss.clients) socket.terminate();
+    await page.waitForFunction(() => !window.textworld.inspect().connected);
+    await page.waitForFunction(() => window.textworld.inspect().connected);
+    assert.equal(await page.evaluate(() => window.textworld.inspect().selfId), session);
+    await at(page, 10, 9);
+    // As without the break, Backspace after Enter retraces to the line above.
+    await page.keyboard.press('Backspace'); await at(page, 13, 8);
+    assert.equal(cell(app, 12, 8), 'C');
+  });
+
+  // Without a resumable session (expired or unknown), a new participant starts.
   await scenario('A new connection restores position but starts a fresh server-owned writing context', async ({ app, page, observer }) => {
     await type(page, 'ABC'); await page.keyboard.press('Enter'); await at(page, 10, 9);
     await observer.waitForFunction(() => window.textworld.inspect().peers.some(p => p.x === 10 && p.y === 9));
@@ -376,7 +391,7 @@ await page.locator('#field').dispatchEvent('wheel', { deltaY: -100, ctrlKey: tru
     assert.equal(app.world.seq, seq + 1);
     assert.equal(cell(app, 12, 8), 'C', 'a new session does not retrace the old writing path');
     await page.keyboard.press('Enter'); await at(page, 9, 10);
-  });
+  }, { server: { resumeGraceMs: 0 } });
 
   await scenario('Undo and range-less word deletion are rejected while a target-range replacement rewrites only its cells', async ({ app, page, observer }) => {
     await type(page, 'ABC');

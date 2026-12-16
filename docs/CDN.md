@@ -10,7 +10,7 @@
 | 빌드된 HTML | `public, max-age=0, s-maxage=30, must-revalidate` | 성공한 배포에서 Railway가 HTML 자동 purge |
 | 공개 API 사용법 JSON 두 경로 | 위와 같은 30초 edge TTL | 최대 30초 뒤 갱신; 실제 요청 제한은 서버가 즉시 적용 |
 | `/app.js`, `/shared/*`, `/fonts/sarasa.css` 등 고정 URL | `no-cache, no-store, max-age=0` | CDN 저장 금지 |
-| 세션·행동·관측·MCP·health·운영 API·오류 | `no-store` | 항상 원본 |
+| 세션·행동·관측·MCP·health·`/version`·운영 API·오류 | `no-store` | 항상 원본 |
 
 브라우저는 HTML을 매번 재검증한다. 오래된 HTML을 허용하는 SWR은 사용하지 않는다. `Authorization` 요청은 Railway에서도 캐시를 우회한다. 공개 글이라는 이유로 세계 관측을 HTTP 캐시에 올리지 않는다.
 

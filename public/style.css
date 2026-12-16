@@ -173,6 +173,39 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   bottom: max(var(--edge), env(safe-area-inset-bottom));
   touch-action: none;
 }
+#update {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: max(10px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 6px 6px 6px 14px;
+  border: var(--hud-border);
+  border-radius: 18px;
+  background: rgb(250 250 250 / 97%);
+  color: #3d3d3d;
+  box-shadow: var(--hud-shadow);
+  font-size: 13px;
+  line-height: 18px;
+  word-break: keep-all;
+}
+#update[hidden] { display: none; }
+#update button {
+  flex: none;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #222;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
 #notice {
   position: absolute;
   z-index: 3;

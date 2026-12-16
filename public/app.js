@@ -21,6 +21,7 @@ import { createOverview, progressForZoom } from './overview.js';
 import { haptic } from './haptic.js';
 import { buildScene } from './things-scene.js';
 import { createThingLayer } from './things.js';
+import { createClientUpdate, UPDATE_CHECK_MS } from './client-update.js';
 // Binary region frames; a server without them falls back to per-observer views.
 
 const $ = id => document.getElementById(id);
@@ -70,6 +71,45 @@ const writing = cursorInput.writing, nativeProjection = cursorInput.native;
 let nativeContext = 0;
 let zoom = 1, size = { width: 1, height: 1 }, connected = false, socket;
 let firstSnapshot = true, frame, reconnectTimer, noticeTimer, reconnectAttempts = 0;
+// A resume token returns this participant after a broken link; `restart`
+// records what a gracefully stopping server handled before a deploy.
+let resumeToken = null, restart = null;
+// A reload for an update lands here again; drop its cache-busting parameter.
+if (new URLSearchParams(location.search).has('b')) {
+  const url = new URL(location.href); url.searchParams.delete('b');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+}
+let lastActivity = performance.now();
+for (const type of ['pointerdown', 'keydown', 'beforeinput', 'wheel', 'touchstart']) {
+  addEventListener(type, () => { lastActivity = performance.now(); }, { capture: true, passive: true });
+}
+const clientUpdate = createClientUpdate({
+  build: document.querySelector('meta[name="textworld-assets"]')?.content || null, wire: WIRE_VERSION,
+  storage: (() => { try { return sessionStorage; } catch { return null; } })(),
+  // Never interrupt composition, unconfirmed input, a gesture or the profile form.
+  isSafe: () => !composing && !pending.size && !actions.size && !drag && !pinch && !profilePending
+    && !profilePanel.contains(document.activeElement),
+  isIdle: () => performance.now() - lastActivity > 60_000,
+  hidden: () => document.hidden,
+  reload: target => {
+    const url = new URL(location.href);
+    if (target) url.searchParams.set('b', target);
+    // The cursor comes back through the address hash.
+    if (world) url.hash = `x=${cursor.x}&y=${cursor.y}`;
+    location.replace(url.href);
+  },
+  onState: state => {
+    const box = $('update');
+    if (state === 'none' || state === 'available') { box.hidden = true; return; }
+    $('update-text').textContent = state === 'stuck'
+      ? '새 버전이 있습니다. 앱을 완전히 닫았다가 다시 열어 주세요.'
+      : '새 버전으로 업데이트해야 계속 쓸 수 있습니다.';
+    $('update-button').textContent = state === 'stuck' ? '다시 시도' : '업데이트';
+    box.hidden = false;
+  },
+});
+const checkForUpdate = () => fetch('/version', { cache: 'no-store' })
+  .then(response => response.ok ? response.json() : null).then(info => info && clientUpdate.observe(info)).catch(() => {});
 let id = 0, pending = new Map(), actions = new Map(), navigationRevision = 0, gpsRequest = 0;
 let moveTimer, queuedMove;
 let composing = false, preedit = '', nativeInput, applyingNativeEdit = false;
@@ -178,6 +218,11 @@ function perform(action, { defer = false } = {}) {
   if (!connected || !world || socket.readyState !== WebSocket.OPEN) return false;
   if (!defer) flushMove();
   cursorInput.cursor = { ...cursor };
+  // After a restart the server's native context is gone; only a plain append
+  // can be replayed there, as typing at the confirmed cursor.
+  const replay = action.kind !== 'native' ? null
+    : action.context === cursorInput.context && action.edit && action.edit.start === action.edit.end
+      && action.edit.start === cursorInput.native.text.length && action.edit.text ? { kind: 'type', text: action.edit.text } : false;
   let plan;
   try { plan = cursorInput.plan(action, world, localCells); } catch { return false; }
   let message;
@@ -194,6 +239,7 @@ function perform(action, { defer = false } = {}) {
   }
   cursorInput.restore(plan.next.snapshot()); cursor = { ...cursorInput.cursor };
   Object.defineProperty(message, 'prediction', { value: { ...cursor }, configurable: true });
+  if (replay !== null) Object.defineProperty(message, 'replay', { value: replay, configurable: true });
   if (plan.operation) {
     pending.set(message.id, { ...plan.operation, id: message.id });
     browserMeasurements.begin(message.id);
@@ -1076,7 +1122,8 @@ setInterval(() => {
 function connect() {
   sentView = '';
   const touchMac = /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`, touchMac ? [ipadProtocol] : []);
+  const resume = resumeToken ? `?resume=${encodeURIComponent(resumeToken)}` : '';
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${resume}`, touchMac ? [ipadProtocol] : []);
   socket.binaryType = 'arraybuffer';
   socket.onmessage = event => {
     let value;
@@ -1092,7 +1139,21 @@ function connect() {
       reconnectAttempts = 0;
       const wasConnected = connected, previousCursor = { ...cursor }, oldEpoch = world?.epoch;
       const sameSession = selfId === message.selfId;
+      const resumed = sameSession && !wasConnected;
       const resized = wasConnected && sameSession && oldEpoch !== message.world.epoch;
+      if (message.resume) resumeToken = message.resume;
+      if (message.client) clientUpdate.observe(message.client);
+      // A new participant after a restart replays what the old server never
+      // handled; after any other loss the unconfirmed input is dropped.
+      let replay = [], lost = 0;
+      if (!sameSession && !firstSnapshot && actions.size) {
+        for (const action of actions.values()) {
+          const form = restart && action.sequence > restart.inputSequence ? (action.action.kind === 'native' ? action.replay : action.action) : null;
+          if (form) replay.push(form); else if (!restart || action.sequence > restart.inputSequence) lost++;
+        }
+      }
+      const landing = !sameSession && restart ? restart.cursor : null;
+      restart = null;
       // Drag/wheel deltas are pixels, independent of topology. Keep their
       // remaining motion and apply it relative to the corrected cursor.
       if (resized) cameraMotion.cancel();
@@ -1108,6 +1169,9 @@ function connect() {
       try { reconcileInput(message.input); }
       catch { actions.clear(); pending.clear(); cursorInput.restore(message.input.state); cursor = { ...cursorInput.cursor }; }
       if (sameSession && nativeInput.text === '' && nativeContext !== cursorInput.context) cursorInput.resetNative(nativeContext);
+      // The resumed server reported the last input it processed; send the rest
+      // again in order with their original ordinals (duplicates are ACKed).
+      if (resumed) for (const action of actions.values()) if (action !== queuedMove) socket.send(JSON.stringify(action));
       // Topology never edits the browser-owned DOM. Rebase the spatial ledger
       // and replay unacknowledged intentions locally, without retransmitting.
       if (!sameSession || nativeInput.text !== nativeProjection.text) resetComposition();
@@ -1122,9 +1186,13 @@ function connect() {
       if (firstSnapshot) {
         firstSnapshot = false;
         if (!goToHash()) locate(true);
+      } else if (resumed) {
+        notice('다시 연결했습니다.');
       } else if (!wasConnected) {
-        move(previousCursor.x, previousCursor.y, { manual: false });
-        notice('다시 연결했습니다. 이전 위치에서 계속하세요.');
+        const at = landing || previousCursor;
+        move(at.x, at.y, { manual: false });
+        for (const action of replay) if (!perform(action)) lost++;
+        notice(lost ? '다시 연결했습니다. 연결이 끊길 때 보내던 글자 일부는 반영되지 않았습니다.' : '다시 연결했습니다. 이전 위치에서 계속하세요.');
       }
       if (resized && cameraAnchor) {
         const shift = { x: cursor.x - cameraAnchor.x, y: cursor.y - cameraAnchor.y };
@@ -1133,6 +1201,10 @@ function connect() {
         cameraMotion.jump({ x: camera.x + shift.x, y: camera.y + shift.y });
       }
       center({ residual: resized && (motion.active || !!drag?.moved), direct: resized && !!drag?.moved });
+    } else if (message.type === 'closing') {
+      // The server is restarting: everything up to inputSequence was handled.
+      restart = { inputSequence: message.inputSequence, cursor: message.cursor };
+      for (const [sequence, action] of actions) if (sequence <= message.inputSequence) actions.delete(sequence);
     } else if (message.type === 'profile-ack') {
       if (profilePending?.id === message.id) {
         profilePreference = { name: message.name, palette: message.palette };
@@ -1153,6 +1225,7 @@ function connect() {
       } else if (pending.delete(message.id)) refreshLocalCells();
     }
     else if (message.type === 'error') {
+      if (message.code === 'CLIENT_UPDATE_REQUIRED') clientUpdate.required();
       if (message.requestType === 'profile') {
         profilePending = null;
         $('profile-form').querySelector('[type="submit"]').disabled = false;
@@ -1190,11 +1263,13 @@ function connect() {
     browserMeasurements.reset();
     clearTimeout(viewTimer); clearTimeout(recoveryTimer);
     cancelMove(); connection(false); resetComposition(); schedule();
-    const retryNotice = reconnectAttempts > 0 ? '입장을 기다리는 중입니다. 잠시 뒤 자동으로 다시 연결합니다.' : '다시 연결하고 있습니다.';
-    notice(pending.size ? '연결이 끊겼습니다. 전송 중이던 글자는 다시 연결한 뒤 확인해 주세요.' : retryNotice);
-    if (pending.size) writing.reset(cursor);
-    pending.clear(); actions.clear(); refreshLocalCells(); clearTimeout(reconnectTimer);
-    const delay = Math.min(12000, 1000 * 2 ** Math.min(reconnectAttempts++, 4));
+    notice(reconnectAttempts > 0 ? '입장을 기다리는 중입니다. 잠시 뒤 자동으로 다시 연결합니다.' : '다시 연결하고 있습니다.');
+    // Unconfirmed input stays (and stays visible) until the next snapshot
+    // says whether it can be resent, replayed or must be dropped.
+    refreshLocalCells(); clearTimeout(reconnectTimer);
+    // First retry at once; a restarting server is retried briskly.
+    const attempt = reconnectAttempts++;
+    const delay = attempt === 0 ? 150 : Math.min(restart ? 2000 : 12000, 1000 * 2 ** Math.min(attempt - 1, 4));
     reconnectTimer = setTimeout(connect, delay * (.75 + Math.random() * .5));
   };
   socket.onerror = () => socket.close();
@@ -1231,8 +1306,16 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   $('connection').textContent = '글꼴 로드 실패';
   notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
 });
+// Leaving the app is the best moment to take a waiting update; coming back
+// (including an iOS home-screen app restored from memory) checks for one.
+document.addEventListener('visibilitychange', () => { if (document.hidden) clientUpdate.attempt(); else checkForUpdate(); });
+addEventListener('pageshow', event => { if (event.persisted) checkForUpdate(); });
+addEventListener('online', checkForUpdate);
+setInterval(() => { if (!document.hidden) clientUpdate.attempt(); }, 15_000);
+setInterval(() => { if (!document.hidden) checkForUpdate(); }, UPDATE_CHECK_MS);
+$('update-button').addEventListener('click', () => clientUpdate.attempt({ force: true }));
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ selfId, update: clientUpdate.state, regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
 if (new URLSearchParams(location.search).get('input-trace') === '1') {
   import('./input-trace.js').then(({ enableInputTrace }) => {
     inputTrace = enableInputTrace({ input, notice, state: () => ({ cursor, composing, pending: pending.size, nativeContext, lead: nativeInput.lead }) });
