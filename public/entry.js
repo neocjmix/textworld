@@ -8,4 +8,6 @@ if (eligible) {
   document.head.append(document.importNode(assets.content, true));
 } else {
   document.getElementById('mobile-only').hidden = false;
+  document.getElementById('gate-preview').src = '/images/gate-map.png';
+  import('./desktop-gate.js').then(({ drawQr }) => drawQr(document.getElementById('gate-qr'), location.href));
 }

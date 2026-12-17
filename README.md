@@ -2,6 +2,10 @@
 
 공개 서비스 이름은 **Literally**이며, 개발 코드네임은 **텍스트월드(Textworld)**입니다.
 
+**함께 쓰는 지도.** 하나의 글자 지도 위에서 다른 사람의 커서를 보며 함께 씁니다. 글은 끼워 넣지 않고 덮어쓰며, 천천히 흐려지다 15분 뒤 사라집니다. 휴대폰이나 태블릿에서 [공개 실험 지도](https://textworld-production-987c.up.railway.app)를 열면 가입 없이 바로 들어갑니다. 의견은 [Discussions](https://github.com/neocjmix/textworld/discussions)에 남겨 주세요.
+
+<img src="public/images/gate-map.png" alt="휴대폰에서 네 사람이 함께 글을 쓴 지도" width="280">
+
 공개 실험: **https://textworld-production-987c.up.railway.app** · [Railway 운영 안내](docs/DEPLOYMENT.md) · [UI 명칭 사전](docs/UI_GLOSSARY.md) · [에이전트 API](docs/AGENT_API.md) · [MCP 연결](docs/MCP.md)
 
 구현 순서: [트래픽 수준별 단계](docs/SCALING_ROADMAP.md) — 지금은 단일 서버를 유지하고, 측정된 병목에 따라 접속 처리·세계 처리를 분리합니다.
@@ -104,3 +108,7 @@ Chromium·Firefox·WebKit에서 기본 입력과 전체/부분 그리기를 검�
 운영 규모·비용 측정은 기본 활성화되어 별도 `.metrics.sqlite`에 분·시간 집계와 주요 지표의 일 집계를 누적합니다. 운영자는 `npm run metrics:usage`로 종료 세션의 첫 글 작성률, 이동·편집 비중, 시야 혼잡도와 같은 시간대의 지연·원가 지표를 조회합니다. [운영 Grafana](https://grafana-production-7d77bc6c.up.railway.app/d/textworld-usage) · [공개 이용 패턴 분석과 로그인 안내](docs/USAGE_PATTERNS.md). [수집 항목·보존·내보내기·비용 가정](docs/MEASUREMENTS.md), `npm run bench:scale`, `npm run metrics:export`, `npm run metrics:report`를 제공합니다. 계측은 글 내용·좌표·IP를 기록하지 않으며 관리 토큰으로만 조회합니다.
 
 단일 서버의 공개 접속 상한은 **2,000명**입니다. 기억 우선 월드와 공유 구역 프레임으로 구조를 바꾼 뒤, 로컬 시험에서 3,000명이 한 광장에 모인 고강도 활동(10% 작성·10% 이동)을 거절 0건, ACK p95 144ms로 처리했습니다. 자세한 내용은 [구조 재검토](docs/ARCHITECTURE_REVIEW_2026_12_11.md)에 있습니다. 이전 판정: [1,000명 검증 보고서와 실패 원자료](docs/SINGLE_SERVER_1000.md)에 측정 범위와 판정 근거를 남겼습니다. 공개 계산기는 새 1,000명 실측과 이전 300명 실측, 장기 가설을 구분합니다. [공개 원가 계산기](https://textworld-production-987c.up.railway.app/cost.html) · [계산식과 가정](docs/OPERATING_COST_MODEL.md)
+
+## 라이선스
+
+코드는 [MIT](LICENSE)입니다. 글꼴(`public/fonts/`)은 SIL Open Font License 1.1, Unicode 폭 데이터는 Unicode License를 따릅니다.
