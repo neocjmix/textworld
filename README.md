@@ -2,6 +2,10 @@
 
 공개 서비스 이름은 **Literally**이며, 개발 코드네임은 **텍스트월드(Textworld)**입니다.
 
+**함께 쓰는 지도.** 하나의 글자 지도 위에서 다른 사람의 커서를 보며 함께 씁니다. 글은 끼워 넣지 않고 덮어쓰며, 천천히 흐려지다 15분 뒤 사라집니다. 휴대폰이나 태블릿에서 [공개 실험 지도](https://textworld-production-987c.up.railway.app)를 열면 가입 없이 바로 들어갑니다. 의견은 [Discussions](https://github.com/neocjmix/textworld/discussions)에 남겨 주세요.
+
+<img src="public/images/gate-map.png" alt="휴대폰에서 네 사람이 함께 글을 쓴 지도" width="280">
+
 공개 실험: **https://textworld-production-987c.up.railway.app** · [Railway 운영 안내](docs/DEPLOYMENT.md) · [UI 명칭 사전](docs/UI_GLOSSARY.md) · [에이전트 API](docs/AGENT_API.md) · [MCP 연결](docs/MCP.md)
 
 구현 순서: [트래픽 수준별 단계](docs/SCALING_ROADMAP.md) — 지금은 단일 서버를 유지하고, 측정된 병목에 따라 접속 처리·세계 처리를 분리합니다.
