@@ -37,7 +37,8 @@ test('server automatically expires text and publishes removals to a live client'
   const { createTextworld } = await import('../server/index.js');
   const { connect } = await import('./ws-client.js');
   let time = 10000000;
-  const app = createTextworld({ storagePath: ':memory:', now: () => time });
+  // Wall-clock expiry path (TEXTWORLD_WEATHERING=ttl).
+  const app = createTextworld({ storagePath: ':memory:', now: () => time, weathering: { mode: 'ttl', backstopMs: 86400000, profile: {} } });
   t.after(() => app.close());
   app.world.applyWrite({ author: 'old', id: 'old', epoch: 1, x: 64, y: 32, text: '한' });
   const address = await app.listen(0, '127.0.0.1');

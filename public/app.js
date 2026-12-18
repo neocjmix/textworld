@@ -1,7 +1,7 @@
 import { createBrowserMeasurements } from './measurements.js';
 import { wrap, cellKey, graphemes, graphemeWidth, gpsToCell } from '/shared/world.js';
 import { CursorInput } from '/shared/cursor-input.js';
-import { freshnessStyle } from '/shared/freshness.js';
+import { freshnessStyle, STAGE_OPACITY } from '/shared/freshness.js';
 import { VIEW_LIMITS } from '/shared/participant-rules.js';
 import { createPanMotion } from './inertia.js';
 import { createNativeInput } from './native-input.js';
@@ -192,6 +192,13 @@ setInterval(()=>{if(connected)browserMeasurements.flush();},60000);
 function schedule() {
   if (frame || cameraMotion.active) return;
   frame = requestAnimationFrame(() => { frame = null; draw(); });
+}
+// Own unconfirmed ink is full; event-weathered glyphs use their server stage;
+// others (written before the switch, automatic) fade by their shared clock.
+function inkOpacity(cell) {
+  if (typeof cell.version === 'string') return 1;
+  if (Number.isInteger(cell.stage)) return STAGE_OPACITY[cell.stage] ?? STAGE_OPACITY.at(-1);
+  return freshnessStyle(freshnessBands[cell.version]).opacity;
 }
 function refreshLocalCells() {
   localCells = world && pending.size ? projectLocalCells(cells, pending.values(), world) : cells;
@@ -467,7 +474,7 @@ function drawThings(d, dpr) {
   const now = performance.now();
   if (thingsDirty && now - thingsBuilt >= 120) {
     thingsDirty = false; thingsBuilt = now;
-    const items = buildScene(localCells, world, cell => freshnessStyle(typeof cell.version === 'string' ? 'now' : freshnessBands[cell.version]).opacity);
+    const items = buildScene(localCells, world, inkOpacity);
     thingCount = items.length; things.setItems(items);
   } else if (thingsDirty && !thingsTimer) thingsTimer = setTimeout(() => { thingsTimer = null; schedule(); }, 130);
   const dx = shortest(cursor.x - camera.x, world.width), dy = shortest(cursor.y - camera.y, world.height);
@@ -497,7 +504,7 @@ function draw(cameraFrame = false) {
     for (const cell of localCells.values()) {
       if (!cell.text) continue;
       const local = typeof cell.version === 'string', columns = cell.width || 1;
-      const opacity = freshnessStyle(local ? 'now' : freshnessBands[cell.version]).opacity;
+      const opacity = inkOpacity(cell);
       const color = local ? (peers.get(selfId)?.color || ink) : (colorBands[cell.version] || ink);
       const font = columns === 1 && graphemeWidth(cell.text) > 1 ? fonts.compact : fonts.normal;
       const metricKey = font + ':' + cell.text;
@@ -577,7 +584,7 @@ function draw(cameraFrame = false) {
       const cell = localCells.get(cellKey(wx, wy));
       if (cell?.text) {
         const local = typeof cell.version === 'string';
-        ctx.globalAlpha = freshnessStyle(local ? 'now' : freshnessBands[cell.version]).opacity;
+        ctx.globalAlpha = inkOpacity(cell);
         ctx.fillStyle = local ? (peers.get(selfId)?.color || ink) : (colorBands[cell.version] || ink);
         paintText(cell.text, px, py, d, cell.width || 1, fonts); drawnGlyphs++;
         ctx.globalAlpha = 1;

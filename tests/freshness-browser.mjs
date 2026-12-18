@@ -3,7 +3,7 @@ import { devices, chromium } from 'playwright';
 import {mkdir} from 'node:fs/promises';
 import {createTextworld} from '../server/index.js';
 const { userAgent } = devices['Pixel 7'];
-let now=10000000;const app=createTextworld({storagePath:':memory:',now:()=>now});
+let now=10000000;const app=createTextworld({storagePath:':memory:',now:()=>now,weathering: { mode: 'ttl', backstopMs: 86400000, profile: {} }});
 // Isolate aging from the separate density-resize timer and its epoch remapping.
 app.world.densityController.decide=()=>({changed:false,reason:'test'});
 app.world.registerAuthor('seed',7);

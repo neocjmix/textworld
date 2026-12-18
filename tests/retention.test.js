@@ -100,7 +100,7 @@ test('a WebSocket input ordinal stays consumed after its receipt and glyph are g
   const { createTextworld } = await import('../server/index.js');
   const { connect } = await import('./ws-client.js');
   let now = 1000;
-  const app = createTextworld({ storagePath: ':memory:', now: () => now });
+  const app = createTextworld({ storagePath: ':memory:', now: () => now, weathering: { mode: 'ttl', backstopMs: 86400000, profile: {} } });
   t.after(() => app.close());
   const {port} = await app.listen(0, '127.0.0.1');
   const client = connect(`ws://127.0.0.1:${port}/ws`);

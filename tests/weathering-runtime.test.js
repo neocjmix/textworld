@@ -1,0 +1,154 @@
+// World laws 3.1 in the live engine: retirements are version-conditional
+// deletions, time alone never ages event-weathered text, the wall-clock
+// backstop and the legacy fifteen-minute life still apply, automatic
+// participants yield to public text, and policy state survives restarts and
+// resizes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { World } from '../server/world.js';
+import { expire } from '../server/expiration.js';
+import { attachWeathering } from '../server/weathering/runtime.js';
+import { RegionHub } from '../server/regions.js';
+import { EXPIRY_AGE_MS } from '../shared/freshness.js';
+
+const config = (extra = {}) => ({ mode: 'event', backstopMs: 24 * 3600_000, profile: {}, ...extra });
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const text = (world, x, y) => world.getCell(x, y)?.text ?? '';
+let ids = 0;
+const write = (world, author, x, y, value) => world.applyWrite({ author, id: 'w' + ids++, epoch: world.epoch, x, y, text: value });
+const line = '가나다라마바사아'; // eight wide glyphs: one 16-column phrase
+
+function fill(world, authors, rows, x0 = 0) {
+  for (let i = 0; i < rows; i++) write(world, authors[i % authors.length], x0, i % 16, line);
+}
+
+test('later public ink in the same windows retires the oldest text with a conditional delete', async t => {
+  const world = new World({ width: 1024, height: 512 }); t.after(() => world.close());
+  const published = [];
+  const runtime = attachWeathering(world, { config: config(), publishCells: cells => published.push(...cells) });
+  write(world, 'first', 0, 0, line);
+  // Twelve other sessions fill the square round-robin; the first phrase fades then leaves.
+  const authors = Array.from({ length: 12 }, (_, i) => 'p' + i);
+  let faded = false;
+  for (let i = 0; i < 40 && text(world, 0, 0); i++) {
+    write(world, authors[i % 12], 16 * ((i >> 4) % 2), 1 + (i % 15), line);
+    await settle();
+    if (runtime.stage(world.getCell(0, 0)) > 0) faded = true;
+  }
+  assert.ok(faded, 'the first phrase shows a fading stage before it goes');
+  assert.equal(text(world, 0, 0), '', 'the first phrase was retired');
+  assert.ok(published.some(cell => cell.x === 0 && cell.y === 0 && cell.text === '가'), 'stage changes were republished');
+  const history = world.db.prepare("SELECT count(*) AS n FROM history WHERE reason='weather'").get().n;
+  assert.ok(history > 0, 'retirements are recorded as weathering');
+  assert.equal(runtime.policy.ink, [...world.cells.values()].filter(c => c.text.trim() && c.width).reduce((n, c) => n + c.width, 0));
+});
+
+test('quiet text does not age by the clock; the backstop and legacy lifetimes still end it', async t => {
+  let now = 10_000_000;
+  const world = new World({ width: 1024, height: 512, now: () => now }); t.after(() => world.close());
+  write(world, 'before', 100, 100, '옛글'); // written before the switch: keeps fifteen minutes
+  attachWeathering(world, { config: config() });
+  write(world, 'quiet', 0, 0, '조용한곳');
+  now += EXPIRY_AGE_MS + 6000;
+  expire(world);
+  assert.equal(text(world, 100, 100), '', 'legacy text still leaves after fifteen minutes');
+  assert.equal(text(world, 0, 0), '조', 'event-weathered text stays without later ink');
+  now += 23 * 3600_000;
+  expire(world);
+  assert.equal(text(world, 0, 0), '조');
+  now += 3600_000 + 6000;
+  while (expire(world)) { /* drain */ }
+  assert.equal(text(world, 0, 0), '', 'the wall-clock backstop ends it');
+});
+
+test('an automatic participant yields to public text and keeps the clock lifetime', async t => {
+  let now = 10_000_000;
+  const world = new World({ width: 1024, height: 512, now: () => now }); t.after(() => world.close());
+  const runtime = attachWeathering(world, { config: config() });
+  runtime.automaticAuthors.add('gm');
+  write(world, 'person', 10, 10, '사람');
+  assert.throws(() => write(world, 'gm', 10, 10, ' '), { code: 'AUTOMATIC_YIELD' });
+  assert.throws(() => world.erase({ author: 'gm', id: 'e', epoch: world.epoch, x: 11, y: 10 }), { code: 'AUTOMATIC_YIELD' });
+  assert.equal(text(world, 10, 10), '사');
+  write(world, 'gm', 40, 10, '꽃');
+  assert.equal(runtime.stage(world.getCell(40, 10)), null, 'automatic glyphs fade by the clock');
+  // A person may write over automatic text.
+  write(world, 'person', 40, 10, '나');
+  write(world, 'gm', 60, 10, '별');
+  now += EXPIRY_AGE_MS + 6000;
+  expire(world);
+  assert.equal(text(world, 60, 10), '', 'automatic glyphs keep the fifteen-minute life');
+  assert.equal(text(world, 10, 10), '사');
+  assert.equal(runtime.policy.automatic, 0);
+});
+
+test('a heart counts once per version and lowers the visible stage', async t => {
+  const world = new World({ width: 1024, height: 512 }); t.after(() => world.close());
+  const runtime = attachWeathering(world, { config: config() });
+  const result = write(world, 'a', 0, 0, '집');
+  const authors = Array.from({ length: 12 }, (_, i) => 'p' + i);
+  let i = 0;
+  while (runtime.stage(world.getCell(0, 0)) < 2) { write(world, authors[i % 12], 16 * ((i >> 4) % 2), 1 + (i % 15), line); i++; await settle(); }
+  const before = runtime.stage(world.getCell(0, 0));
+  assert.deepEqual(runtime.care({ actor: 'b', x: 0, y: 0, versions: [result.seq], epoch: world.epoch }), { accepted: true, hearted: 2 });
+  assert.equal(runtime.stage(world.getCell(0, 0)), Math.max(0, before - 2));
+  assert.deepEqual(runtime.care({ actor: 'c', x: 0, y: 0, versions: [result.seq], epoch: world.epoch }), { accepted: true, hearted: 0 });
+  assert.deepEqual(runtime.care({ actor: 'c', x: 0, y: 0, versions: [result.seq + 999], epoch: world.epoch }), { accepted: false, hearted: 0 });
+});
+
+test('policy state survives a restart and a resize', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'weathering-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const storagePath = join(dir, 'world.sqlite');
+  let world = new World({ width: 1024, height: 512, storagePath });
+  let runtime = attachWeathering(world, { config: config() });
+  const authors = Array.from({ length: 8 }, (_, i) => 'p' + i);
+  fill(world, authors, 20);
+  await settle();
+  const state = () => [...runtime.policy.glyphs].map(g => [g.x, g.y, g.version, g.source, g.r, g.h, g.d]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  const live = state();
+  assert.ok(live.some(([, , , , r]) => r > 0), 'some glyphs have aged');
+  world.close();
+  world = new World({ width: 1024, height: 512, storagePath });
+  runtime = attachWeathering(world, { config: config() });
+  assert.deepEqual(state(), live, 'restart restores rank, hearts and sources');
+  // Continue identically to a world that never restarted.
+  const control = new World({ width: 1024, height: 512 });
+  const controlRuntime = attachWeathering(control, { config: config() });
+  ids = 0; fill(control, authors, 20); await settle();
+  write(world, 'z', 0, 3, line); write(control, 'z', 0, 3, line); await settle();
+  const controlState = [...controlRuntime.policy.glyphs].map(g => [g.x, g.y, g.version, g.source, g.r, g.h, g.d]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  assert.deepEqual(state(), controlState);
+  control.close();
+  // Resize: kept glyphs carry their state to the new address.
+  const resized = world.resize(1100, 560, [], { seed: 7 });
+  assert.equal(resized.changed, true);
+  for (const glyph of runtime.policy.glyphs) {
+    const cell = world.getCell(glyph.x, glyph.y);
+    assert.equal(cell.version, glyph.version);
+    assert.equal(cell.text, glyph.text);
+  }
+  assert.ok([...runtime.policy.glyphs].some(g => g.r > 0), 'ranks survive the resize');
+  world.close();
+  world = new World({ storagePath });
+  runtime = attachWeathering(world, { config: config() });
+  assert.ok([...runtime.policy.glyphs].some(g => g.r > 0 && g.source === 'public'), 'remapped state was persisted');
+  world.close();
+});
+
+test('region frames carry the display stage for event-weathered glyphs only', async t => {
+  const world = new World({ width: 1024, height: 512 }); t.after(() => world.close());
+  attachWeathering(world, { config: config() });
+  write(world, 'before-switch-not-applicable', 2, 2, 'A');
+  const hub = new RegionHub({ world, rectangleOf: () => ({ x: 0, y: 0, cols: 32, rows: 16 }), write: () => {}, timers: false });
+  const row = hub.cellRow(world.getCell(2, 2), world.now());
+  assert.equal(row[8], 0);
+  const { encodeFrame, decodeFrame } = await import('../shared/regions.js');
+  const frame = ['r', world.epoch, 0, 1, 0, 1, world.now(), [row, [5, 5, '', 1, null, 9, null, 3, null]], [], [], []];
+  const decoded = decodeFrame(encodeFrame(frame, world.width), world.width);
+  assert.equal(decoded[7][0][8], 0);
+  assert.equal(decoded[7][1][8], null);
+});

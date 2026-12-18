@@ -143,7 +143,7 @@ test('moving the view subscribes new chunks with cached snapshots and drops old 
 });
 
 test('expiry, jumps and departures are delivered as region state', async t => {
-  const { app, join, advance } = await fixture(t);
+  const { app, join, advance } = await fixture(t, { weathering: { mode: 'ttl', backstopMs: 86400000, profile: {} } });
   const a = await join(64, 32), b = await join(64, 33);
   await a.input({ kind: 'type', text: '곧' });
   await b.until(() => cellAt(b, 64, 32)?.text === '곧');

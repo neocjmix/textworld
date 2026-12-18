@@ -23,6 +23,7 @@ import { UsageSession, USAGE_SAMPLE } from './usage-patterns.js';
 import { createGMMCP } from './gm-mcp.js';
 import { createMCPAgent } from './mcp-agent.js';
 import { expire, EXPIRY_BATCH } from './expiration.js';
+import { attachWeathering, weatheringConfig } from './weathering/runtime.js';
 import { pruneRecords } from './retention.js';
 import { DENSITY } from './density.js';
 import { createOverview } from './overview.js';
@@ -75,7 +76,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   agentTestToken = process.env.TEXTWORLD_AGENT_TEST_TOKEN || '',
   playtestToken = process.env.TEXTWORLD_PLAYTEST_TOKEN || '', playtestDirectory = resolve(dirname(storagePath), 'playtests'),
   gmIssuer = 'https://' + (process.env.RAILWAY_PUBLIC_DOMAIN || 'textworld-production-987c.up.railway.app'),
-  gmToken = process.env.TEXTWORLD_GM_TOKEN || '' } = {}) {
+  gmToken = process.env.TEXTWORLD_GM_TOKEN || '', weathering: weathering_config } = {}) {
   if (!Number.isSafeInteger(maxParticipants) || maxParticipants < 1) throw new RangeError('Invalid participant capacity');
   if (!Number.isSafeInteger(compressionThreshold) || compressionThreshold < 1024) throw new RangeError('Invalid compression threshold');
   if (!Number.isSafeInteger(actionRate) || actionRate < 1 || !Number.isSafeInteger(actionBurst) || actionBurst < 1) throw new RangeError('Invalid world action budget');
@@ -92,6 +93,9 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     sampleWorld: () => ({ ...publicWorld(world), occupiedCells: world.ink, connections: wss.clients.size }),
   }) : null;
   const measurements = new Measurements({path:metricsPath || (storagePath === ':memory:' ? ':memory:' : storagePath + '.metrics.sqlite'),enabled:metricsEnabled});
+  // World laws 3.1: event weathering, observed from outside the engine.
+  const weathering = attachWeathering(world, { config: weathering_config ?? weatheringConfig(),
+    publishCells: cells => hub.cells(cells), record: (name, value) => measurements.record(name, value) });
   const commit = world.commit.bind(world);
   // Every committed change reaches the region hub, whatever path produced it.
   world.commit = (...args) => {const started=performance.now();try {const result=commit(...args);hub.cells(result.cells);measurements.record('commit.count');measurements.record('commit.cells',result.cells.length);return result;}finally {measurements.record('commit.ms',performance.now()-started);}};
@@ -369,7 +373,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const gm = gmToken ? createGMBot({ token: gmToken, world, runner, publish, territory: KOREA,
     peers: actor => spatial.peersFor(actor), removeActor, presence,
     createActor: (name, position) => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },
-      { name, position, view: { cols: 48, rows: 20 } }, 'gm'); presence(actor); return actor; } }) : null;
+      { name, position, view: { cols: 48, rows: 20 } }, 'gm'); weathering.automaticAuthors.add(actor.peer.id); presence(actor); return actor; } }) : null;
   const gmMCP = gm && createGMMCP({gm,token:gmToken,db:world.db,issuer:gmIssuer,
     charge:req=>networks.get(identifyNetwork(req)).request.spend()});
   const mcp = createMCPAgent({ agentHTTP,
@@ -579,6 +583,16 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           dispatch(actor, result.cells || [], () => send(socket, { type: 'ack', id: message.id, inputSequence: message.sequence, seq: result.seq,
             viewRevision: hub.nextTick(), epoch: world.epoch, cursor: { x: peer.x, y: peer.y } }), true);
         } else if (message.type === 'jump') { jump(actor); }
+        else if (message.type === 'care') {
+          policy.acceptCare();
+          if (!Number.isSafeInteger(message.x) || !Number.isSafeInteger(message.y) || !Array.isArray(message.versions)
+            || message.versions.length < 1 || message.versions.length > 8 || !message.versions.every(Number.isSafeInteger)) {
+            throw new WorldError('BAD_CARE', '하트를 줄 글자를 확인할 수 없습니다.');
+          }
+          const outcome = weathering.care({ actor: peer.id, x: message.x, y: message.y, versions: message.versions, epoch: message.epoch });
+          measurements.record('activity.care');
+          send(socket, { type: 'care', id: message.id, ...outcome });
+        }
         else if (message.type === 'move') { policy.acceptMove(message); movement(actor); }
         else if (message.type === 'view') {
           actor.observer.setView({ cols: message.cols, rows: message.rows });

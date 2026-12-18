@@ -7,7 +7,8 @@ import { EXPIRY_AGE_MS } from '../shared/freshness.js';
 const { userAgent } = devices['Pixel 7'];
 
 let clock = 1_000_000;
-const app = createTextworld({ storagePath: ':memory:', metricsEnabled: false, now: () => clock });
+// Wall-clock fading path (legacy and automatic glyphs; TEXTWORLD_WEATHERING=ttl).
+const app = createTextworld({ storagePath: ':memory:', metricsEnabled: false, now: () => clock, weathering: { mode: 'ttl', backstopMs: 86400000, profile: {} } });
 const { port } = await app.listen(0, '127.0.0.1');
 const url = `http://127.0.0.1:${port}`;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });

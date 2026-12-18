@@ -10,6 +10,9 @@ export const FRESHNESS = Object.freeze([
   { name: 'late', until: 810000, opacity: .44 },
   { name: 'old', until: Infinity, opacity: .3 },
 ]);
+// World laws 3.1: event-weathered glyphs arrive with a display stage (0 full
+// ink, then the same five fading steps) and never fade by age on the client.
+export const STAGE_OPACITY = Object.freeze([1, .86, .72, .58, .44, .3]);
 // Erased cells show a faint mark for three minutes, whatever the ink bands are.
 export const MARK_VISIBLE_MS = 180000;
 export const markVisibleAt = (updatedAt, now) => Number.isFinite(updatedAt) && now - updatedAt < MARK_VISIBLE_MS;

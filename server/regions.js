@@ -86,7 +86,9 @@ export class RegionHub {
     const palette = source.version ? this.world.authorColorAt(source.author, source.version) : null;
     // Age in whole seconds relative to the frame's clock; the shared marker is 5 s coarse anyway.
     const age = Number.isFinite(source.updatedAt) ? Math.max(0, Math.round((now - source.updatedAt) / 1000)) : null;
-    return [source.x, source.y, source.text, source.width ?? 1, source.leadX ?? null, source.version, palette ?? null, age];
+    // World laws 3.1: event-weathered glyphs carry a display stage instead of fading by age.
+    const stage = this.world.weathering?.stage(source) ?? null;
+    return [source.x, source.y, source.text, source.width ?? 1, source.leadX ?? null, source.version, palette ?? null, age, stage];
   }
   // Moves carry only [handle, x, y]; identity and label travel when a cursor
   // enters a chunk, changes its label, or appears in a snapshot.

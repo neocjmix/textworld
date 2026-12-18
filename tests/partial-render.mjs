@@ -12,7 +12,7 @@ const { userAgent } = devices['Pixel 7'];
 const results = [];
 for (const engine of (process.env.BROWSERS || 'chromium').split(',')) {
   let now = 10_000_000;
-  const app = createTextworld({ storagePath: ':memory:', now: () => now });
+  const app = createTextworld({ storagePath: ':memory:', now: () => now, weathering: { mode: 'ttl', backstopMs: 86400000, profile: {} } });
   app.world.densityController.decide = () => ({ changed: false, reason: 'pixel-fixture' });
   now -= 80000;
   app.world.registerAuthor('seed', 7);

@@ -34,7 +34,8 @@ export function chunksIn(rect, width, height, geometry = REGION) {
 }
 
 // Frame: ["r", epoch, chunk, seq, full, tick, now, cells, peers, gone, jumps]
-// cell row: [x, y, text, width, leadX, version, palette, ageSeconds]
+// cell row: [x, y, text, width, leadX, version, palette, ageSeconds, stage]
+// stage (wire 4): 0-5 display step of an event-weathered glyph, null when it fades by age.
 // peer row: [handle, x, y] or, when announced, [handle, x, y, id, name, color]
 // gone / jumps: handles
 export const FRAME = Object.freeze({ epoch: 1, chunk: 2, seq: 3, full: 4, tick: 5, now: 6, cells: 7, peers: 8, gone: 9, jumps: 10 });
@@ -102,13 +103,13 @@ export class RegionStore {
     if (!this.offsetSet || estimate > this.offset) { this.offset = estimate; this.offsetSet = true; }
     const serverNow = this.serverNow();
     const last = this.last = { changed: [], gone: [], jumps: [] };
-    for (const [x, y, text, width, leadX, version, palette, age] of cells) {
+    for (const [x, y, text, width, leadX, version, palette, age, stage = null] of cells) {
       const stamp = age === null ? null : now - age * 1000;
       const key = this.key(x, y);
       chunk.cells.add(key);
       this.versions.set(version, { stamp, palette });
       if (text || width === 0) {
-        this.cells.set(key, { x, y, text, width, leadX, version });
+        this.cells.set(key, { x, y, text, width, leadX, version, stage });
         this.marks.delete(key);
       } else {
         this.cells.delete(key);
@@ -148,7 +149,7 @@ export class RegionStore {
   }
 }
 
-// ---- Binary representation (region wire version 2) -------------------------
+// ---- Binary representation (region wire version 2; stage flag since wire 4) --
 // Same information as the JSON frame; positions are chunk-local, consistent
 // two-cell tails are implied by their head, ages and versions are varints.
 const FRAME_KIND = 0x52, SNAPSHOT_KIND = 0x53, BATCH_KIND = 0x42;
@@ -190,16 +191,17 @@ export function encodeFrame(frame, width, geometry = REGION) {
   });
   w.varint(kept.length);
   for (const row of kept) {
-    const [x, y, text, cw, leadX, version, palette, age] = row;
+    const [x, y, text, cw, leadX, version, palette, age, stage = null] = row;
     w.varint((y - oy) * geometry.cols + (x - ox));
-    // flags: width(2) | leadX present | palette present | age present | tail implied
+    // flags: width(2) | leadX present | palette present | age present | tail implied | stage present
     const tail = implied.has(row);
-    w.u8(cw | (leadX === null ? 0 : 4) | (palette === null ? 0 : 8) | (age === null ? 0 : 16) | (tail ? 32 : 0));
+    w.u8(cw | (leadX === null ? 0 : 4) | (palette === null ? 0 : 8) | (age === null ? 0 : 16) | (tail ? 32 : 0) | (stage === null ? 0 : 64));
     w.str(text);
     if (leadX !== null) w.varint(leadX);
     w.varint(version);
     if (palette !== null) w.u8(palette);
     if (age !== null) w.varint(age);
+    if (stage !== null) w.u8(stage);
   }
   w.varint(peers.length);
   for (const [handle, x, y, ...label] of peers) {
@@ -221,10 +223,10 @@ export function decodeFrame(bytes, width, geometry = REGION, reader = new Reader
     const local = r.varint(), x = ox + local % geometry.cols, y = oy + Math.floor(local / geometry.cols);
     const flags = r.u8(), text = r.str();
     const leadX = flags & 4 ? r.varint() : null, version = r.varint();
-    const palette = flags & 8 ? r.u8() : null, age = flags & 16 ? r.varint() : null;
+    const palette = flags & 8 ? r.u8() : null, age = flags & 16 ? r.varint() : null, stage = flags & 64 ? r.u8() : null;
     const cw = flags & 3;
-    cells.push([x, y, text, cw, leadX, version, palette, age]);
-    if (flags & 32) cells.push([(x + 1) % width, y, '', 0, x, version, palette, age]);
+    cells.push([x, y, text, cw, leadX, version, palette, age, stage]);
+    if (flags & 32) cells.push([(x + 1) % width, y, '', 0, x, version, palette, age, stage]);
   }
   const peers = [];
   for (let n = r.varint(); n > 0; n--) {

@@ -249,6 +249,8 @@ export class World {
     return this.commit(changes, { author, id, cursor: { x, y }, reason: 'erase' });
   }
   commit(changes, { author, id, cursor, reason }) {
+    // Optional policy hook (server/weathering): may refuse before anything changes.
+    this.guard?.(changes, { author, reason });
     const seq = this.seq + 1;
     const time = this.now();
     const previousTime = this.lastTime;
@@ -352,7 +354,7 @@ export class World {
       (SELECT count(*) FROM cells g WHERE g.version=c.version AND (g.text!='' OR g.width=0)) AS survivingGroupCells
       FROM cells c JOIN change_times t ON t.version=(SELECT MAX(version) FROM change_times WHERE version<=c.version) WHERE c.text!='' AND t.updatedAt<=? ORDER BY t.updatedAt LIMIT ?`).all(before, Math.min(500, Math.max(1, limit)));
   }
-  conditionalDelete({ id, epoch, candidates }) {
+  conditionalDelete({ id, epoch, candidates, reason = 'expire' }) {
     const author = 'expiry';
     const previous = this.prior(author, id);
     if (previous) return previous;
@@ -369,7 +371,7 @@ export class World {
         for (const cell of span) changes.set(cellKey(cell.x, cell.y), { x: cell.x, y: cell.y, text: '' });
       }
     }
-    return this.commit([...changes.values()], { author, id, reason: 'expire', cursor: null });
+    return this.commit([...changes.values()], { author, id, reason, cursor: null });
   }
   resize(width, height, peers = [], { seed = randomInt(0, 4294967296), seams, prepared } = {}) {
     if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 32 || height < 16 || width > WORLD_EXTENT.maxWidth || height > WORLD_EXTENT.maxHeight) {

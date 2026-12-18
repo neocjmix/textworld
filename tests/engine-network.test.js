@@ -118,7 +118,7 @@ test('a burst of stale frames sends only one fresh epoch snapshot and explicit s
 
 test('expiry removes old wide glyphs, preserves fresh overwrites and reaches live observers', async t => {
   let clock = 10000000;
-  const { app, url, base } = await fixture(t, { now: () => clock });
+  const { app, url, base } = await fixture(t, { now: () => clock, weathering: { mode: 'ttl', backstopMs: 86400000, profile: {} } });
   app.world.applyWrite({ author: 'old', id: 'old', epoch: 1, x: 3, y: 4, text: '오래' });
   clock += EXPIRY_AGE_MS + 5001;
   app.world.applyWrite({ author: 'new', id: 'new', epoch: 1, x: 3, y: 4, text: 'N' });
