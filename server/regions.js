@@ -36,7 +36,7 @@ export class RegionHub {
   chunk(index) {
     let chunk = this.chunks.get(index);
     if (!chunk) this.chunks.set(index, chunk = { index, seq: 0, cells: new Map(), members: new Map(),
-      dirtyPeers: new Set(), announce: new Set(), gone: new Set(), jumps: new Set(), subs: new Set(), snapshot: null });
+      dirtyPeers: new Set(), announce: new Set(), gone: new Set(), jumps: new Set(), hearts: new Set(), subs: new Set(), snapshot: null });
     return chunk;
   }
   indexOf(x, y) { return chunkOf(x, y, this.world.width, this.geometry); }
@@ -75,6 +75,12 @@ export class RegionHub {
     chunk.snapshot = null; this.dirty.add(chunk);
   }
 
+  heart(peer) {
+    const index = this.peerChunk.get(peer.id);
+    if (index === undefined) return;
+    const chunk = this.chunk(index);
+    chunk.hearts.add(this.handle(peer.id)); this.dirty.add(chunk);
+  }
   jump(peer) {
     const index = this.peerChunk.get(peer.id);
     if (index === undefined) return;
@@ -167,8 +173,8 @@ export class RegionHub {
       chunk.seq++; chunk.snapshot = null;
       const cells = [...chunk.cells.values()].map(cell => this.cellRow(cell, now));
       const peers = [...chunk.dirtyPeers].map(id => chunk.members.get(id)).filter(Boolean).map(peer => this.peerRow(peer, chunk.announce.has(peer.id)));
-      const frame = ['r', this.epoch, chunk.index, chunk.seq, 0, this.tickNo, now, cells, peers, [...chunk.gone], [...chunk.jumps]];
-      chunk.cells.clear(); chunk.dirtyPeers.clear(); chunk.announce.clear(); chunk.gone.clear(); chunk.jumps.clear();
+      const frame = ['r', this.epoch, chunk.index, chunk.seq, 0, this.tickNo, now, cells, peers, [...chunk.gone], [...chunk.jumps], [...chunk.hearts]];
+      chunk.cells.clear(); chunk.dirtyPeers.clear(); chunk.announce.clear(); chunk.gone.clear(); chunk.jumps.clear(); chunk.hearts.clear();
       if (!chunk.subs.size) continue;
       // Encoded once; every subscriber receives the same bytes.
       const prefixed = prefixFrame(encodeFrame(frame, width, this.geometry));

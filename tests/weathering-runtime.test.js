@@ -85,18 +85,23 @@ test('an automatic participant yields to public text and keeps the clock lifetim
   assert.equal(runtime.policy.automatic, 0);
 });
 
-test('a heart counts once per version and lowers the visible stage', async t => {
+test('a heart spreads around the cursor, counts once per glyph and lowers the visible stage', async t => {
   const world = new World({ width: 1024, height: 512 }); t.after(() => world.close());
   const runtime = attachWeathering(world, { config: config() });
-  const result = write(world, 'a', 0, 0, '집');
+  write(world, 'a', 0, 0, '집');           // inside: three columns right of the cursor below
+  write(world, 'a', 1020, 1, '물');        // inside across the torus seam (dx = -7 + 4 = -3)
+  write(world, 'a', 1021, 10, '멀');       // outside the reach (seven rows below)
   const authors = Array.from({ length: 12 }, (_, i) => 'p' + i);
   let i = 0;
-  while (runtime.stage(world.getCell(0, 0)) < 2) { write(world, authors[i % 12], 16 * ((i >> 4) % 2), 1 + (i % 15), line); i++; await settle(); }
+  while (runtime.stage(world.getCell(0, 0)) < 2) { write(world, authors[i % 12], 32 + 16 * ((i >> 4) % 2), 1 + (i % 15), line); i++; await settle(); }
   const before = runtime.stage(world.getCell(0, 0));
-  assert.deepEqual(runtime.care({ actor: 'b', x: 0, y: 0, versions: [result.seq], epoch: world.epoch }), { accepted: true, hearted: 2 });
+  const spread = runtime.spread({ actor: 'b', x: 1021, y: 0, epoch: world.epoch }); // ellipse 6x3 around (1021,0)
+  assert.equal(spread.glyphs, 2, 'two glyphs within reach, the far one untouched');
+  assert.equal(spread.hearted, 4, 'both get their first heart (2 columns each)');
   assert.equal(runtime.stage(world.getCell(0, 0)), Math.max(0, before - 2));
-  assert.deepEqual(runtime.care({ actor: 'c', x: 0, y: 0, versions: [result.seq], epoch: world.epoch }), { accepted: true, hearted: 0 });
-  assert.deepEqual(runtime.care({ actor: 'c', x: 0, y: 0, versions: [result.seq + 999], epoch: world.epoch }), { accepted: false, hearted: 0 });
+  assert.equal(runtime.policy.at(1021, 10).h, 0);
+  assert.deepEqual(runtime.spread({ actor: 'c', x: 1021, y: 0, epoch: world.epoch }), { hearted: 0, glyphs: 2 }, 'a second heart adds nothing');
+  assert.deepEqual(runtime.spread({ actor: 'c', x: 500, y: 300, epoch: world.epoch }), { hearted: 0, glyphs: 0 }, 'empty space: gesture only');
 });
 
 test('policy state survives a restart and a resize', async t => {

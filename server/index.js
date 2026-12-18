@@ -583,15 +583,13 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           dispatch(actor, result.cells || [], () => send(socket, { type: 'ack', id: message.id, inputSequence: message.sequence, seq: result.seq,
             viewRevision: hub.nextTick(), epoch: world.epoch, cursor: { x: peer.x, y: peer.y } }), true);
         } else if (message.type === 'jump') { jump(actor); }
-        else if (message.type === 'care') {
+        else if (message.type === 'heart') {
+          // Spreads from this participant's own cursor; nothing is aimed.
           policy.acceptCare();
-          if (!Number.isSafeInteger(message.x) || !Number.isSafeInteger(message.y) || !Array.isArray(message.versions)
-            || message.versions.length < 1 || message.versions.length > 8 || !message.versions.every(Number.isSafeInteger)) {
-            throw new WorldError('BAD_CARE', '하트를 줄 글자를 확인할 수 없습니다.');
-          }
-          const outcome = weathering.care({ actor: peer.id, x: message.x, y: message.y, versions: message.versions, epoch: message.epoch });
-          measurements.record('activity.care');
-          send(socket, { type: 'care', id: message.id, ...outcome });
+          const outcome = weathering.spread({ actor: peer.id, x: peer.x, y: peer.y, epoch: world.epoch });
+          hub.heart(peer);
+          measurements.record('activity.heart');
+          send(socket, { type: 'heart', id: message.id, ...outcome });
         }
         else if (message.type === 'move') { policy.acceptMove(message); movement(actor); }
         else if (message.type === 'view') {

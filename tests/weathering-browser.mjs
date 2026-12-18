@@ -1,6 +1,7 @@
 // World laws 3.1 in a real map: an event-weathered glyph arrives with its
 // display stage, fades only when later public ink is written nearby (not with
-// time), and a long press then confirm gives it a heart that lowers the stage.
+// time), and a heart from the action button radiates around the cursor and
+// lowers the stage of the glyphs it reaches; another participant sees it.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { devices, chromium } from 'playwright';
@@ -38,26 +39,58 @@ try {
   const faded = app.world.weathering.stage(app.world.getCell(x0, y0));
   assert.ok(faded >= 3, 'later public ink faded it: stage ' + faded);
   await page.waitForFunction(([x, y, s]) => window.textworld.inspect().cells.find(c => c.x === x && c.y === y)?.stage === s, [x0, y0, faded]);
-  // Long press on the glyph, then confirm the heart.
-  const box = await page.evaluate(([x, y]) => {
-    const { camera } = window.textworld.inspect(), canvas = document.querySelector('canvas'), rect = canvas.getBoundingClientRect();
-    const d = { w: rect.width / window.textworld.inspect().viewport.cols, h: rect.height / window.textworld.inspect().viewport.rows };
-    return { x: rect.left + (x - camera.x + .5) * d.w, y: rect.top + (y - camera.y + .5) * d.h };
-  }, [x0, y0]);
+  const observer = await browser.newPage({ ...devices['iPhone 13'] });
+  observer.on('pageerror', e => errors.push(e.message));
+  await observer.addInitScript(() => sessionStorage.setItem('textworld-intro-seen', '1'));
+  await observer.goto(`${url}/#x=${x0 + 4}&y=${y0 + 1}`);
+  await observer.waitForFunction(() => window.textworld?.inspect().connected);
+  // A plain tap runs the pinned action (jump by default) and opens nothing.
+  assert.equal(await page.getAttribute('#action', 'data-action'), 'jump');
+  await page.tap('#action');
+  assert.equal(await page.isVisible('#action-menu'), false, 'a tap does not open the menu');
+  await page.waitForTimeout(700);
+  // Long press, slide onto 하트 without lifting, lift: chooses, pins and fires.
+  const button = await page.locator('#action').boundingBox();
   const client = await page.context().newCDPSession(page);
-  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x, y: box.y }] });
-  await page.waitForTimeout(800);
-  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await page.waitForSelector('#care:not([hidden])', { timeout: 3000 });
-  const preview = await page.textContent('#care-text');
-  assert.ok(preview.includes('우리집'), 'the preview shows the run: ' + preview);
+  const at = (x, y) => [{ x, y, id: 7, radiusX: 3, radiusY: 3, force: 1 }];
+  const cx = button.x + button.width / 2, cy = button.y + button.height / 2;
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(cx, cy) });
+  await page.waitForSelector('#action-menu:not([hidden])', { timeout: 2000 });
+  const item = await page.locator('#action-menu [data-action="heart"]').boundingBox();
+  const ix = item.x + item.width / 2, iy = item.y + item.height / 2;
+  for (let step = 1; step <= 4; step++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(cx + (ix - cx) * step / 4, cy + (iy - cy) * step / 4) });
+  // Touch moves are delivered with the next frame.
+  await page.waitForFunction(() => document.querySelector('#action-menu [data-action="heart"]').classList.contains('highlighted'), null, { timeout: 1000 });
   await mkdir('test-results', { recursive: true });
+  await page.screenshot({ path: 'test-results/action-menu-iphone.png' });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  assert.equal(await page.isVisible('#action-menu'), false, 'lifting on an item closes the menu');
+  assert.equal(await page.getAttribute('#action', 'data-action'), 'heart', 'the chosen action is pinned to the button');
+  assert.equal(await page.evaluate(() => localStorage.getItem('textworld-action')), 'heart');
+  await page.waitForSelector('.heart-burst', { state: 'attached', timeout: 1000 });
   await page.screenshot({ path: 'test-results/weathering-heart-iphone.png' });
-  await page.tap('#care-give');
   await page.waitForFunction(([x, y, s]) => window.textworld.inspect().cells.find(c => c.x === x && c.y === y)?.stage === s, [x0, y0, Math.max(0, faded - 2)], { timeout: 5000 });
-  assert.match(await page.textContent('#notice'), /하트/);
+  await observer.waitForSelector('.heart-burst', { state: 'attached', timeout: 2000 });
+  // The pinned heart fires again on a plain tap after its cooldown.
+  await page.waitForSelector('.heart-burst', { state: 'detached', timeout: 3000 });
+  const before = app.world.weathering.stage(app.world.getCell(x0, y0));
+  await page.tap('#action');
+  await page.waitForSelector('.heart-burst', { state: 'attached', timeout: 1000 });
+  await page.waitForTimeout(300);
+  // A heart counts once per glyph version: the stage does not drop again.
+  assert.equal(app.world.weathering.stage(app.world.getCell(x0, y0)), before, 'a second heart on the same version adds nothing');
+  // Long press then lift on the button keeps the menu open; a tap elsewhere closes it.
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(cx, cy) });
+  await page.waitForSelector('#action-menu:not([hidden])', { timeout: 2000 });
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  assert.equal(await page.isVisible('#action-menu'), true, 'lifting on the button keeps the menu open');
+  await page.tap('#action-menu [data-action="jump"]');
+  assert.equal(await page.getAttribute('#action', 'data-action'), 'jump', 'tapping an item in the open menu pins it');
+  await page.reload();
+  await page.waitForFunction(() => window.textworld?.inspect().connected);
+  assert.equal(await page.getAttribute('#action', 'data-action'), 'jump', 'the pinned action survives a reload');
   assert.equal(errors.length, 0, errors.join('\n'));
-  console.log(`PASS stage arrives, time does not fade, ink fades to ${faded}, long-press heart lowers it to ${Math.max(0, faded - 2)}`);
+  console.log(`PASS stage arrives, time does not fade, ink fades to ${faded}; action button long-press slide picks heart, which radiates, lowers it to ${Math.max(0, faded - 2)}, shows to a peer, and persists`);
 } finally {
   await browser.close();
   await app.close();

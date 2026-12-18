@@ -10,6 +10,9 @@ import { createNativeSurface } from './native-surface.js';
 import { createCameraMotion } from './camera-motion.js';
 import { cursorFill, createPeerCursorLayer } from './cursor-colors.js';
 import { jumpPose, JUMP_DURATION } from './jump-motion.js';
+import { createActionButton } from './action-button.js';
+import { createHeartBursts } from './heart-burst.js';
+import { HEART_COOLDOWN_MS } from '../shared/heart.js';
 import { createKeyboardViewport } from './keyboard-viewport.js';
 import { WIRE_VERSION } from '/shared/wire.js';
 import { createFetchHalo } from './fetch-halo.js';
@@ -165,6 +168,15 @@ const cursorMotion = createCameraMotion({ reducedMotion, onUpdate(position) {
 } });
 
 const dimensions = () => ({ width: baseCell.width * zoom, height: baseCell.height * zoom });
+// The nearest torus instance of a world cell, in viewport pixels (cell centre).
+function cellScreen(x, y) {
+  if (!world) return null;
+  const d = dimensions(), v = visible(), wrap = (value, span) => ((value % span) + span * 1.5) % span - span / 2;
+  const dx = wrap(x + .5 - camera.x - v.cols / 2, world.width) + v.cols / 2;
+  const dy = wrap(y + .5 - camera.y - v.rows / 2, world.height) + v.rows / 2;
+  return { x: dx * d.width, y: dy * d.height };
+}
+const hearts = createHeartBursts($('heart-layer'), { project: cellScreen, cell: () => dimensions(), reducedMotion: () => reducedMotion() });
 const visible = () => {
   const d = dimensions();
   return { cols: size.width / d.width, rows: size.height / d.height };
@@ -851,17 +863,27 @@ function jump() {
   };
   animateJump(now);
 }
-$('jump').addEventListener('pointerdown', event => {
-  event.preventDefault();
-  event.stopPropagation();
-  jump();
-});
-$('jump').addEventListener('click', event => {
-  if (event.detail === 0) jump();
+// Heart: radiates around the cursor; the server touches glyphs within HEART_REACH.
+let lastHeart = -Infinity, heartRequest = 0;
+function heart() {
+  const now = performance.now();
+  if (!connected || now - lastHeart < HEART_COOLDOWN_MS) return;
+  if (!send({ type: 'heart', id: `heart-${++heartRequest}`, epoch: world?.epoch })) return;
+  lastHeart = now;
+  hearts.burst(cursor.x, cursor.y, peers.get(selfId)?.color || ink);
+}
+const ACTIONS = { jump: { label: '점프', run: jump }, heart: { label: '하트', run: heart } };
+let savedAction = null;
+try { savedAction = localStorage.getItem('textworld-action'); } catch { /* Storage may be unavailable. */ }
+const actionButton = createActionButton({
+  button: $('action'), menu: $('action-menu'), actions: ACTIONS, initial: savedAction,
+  onOpen: () => haptic(),
+  onChoose(action) { try { localStorage.setItem('textworld-action', action); } catch { /* Storage may be unavailable. */ } },
+  onRun: action => ACTIONS[action].run(),
 });
 document.addEventListener('keydown', event => {
   if (event.key === ' ' && !event.repeat && (event.target === document.body || event.target === canvas) && !event.metaKey && !event.ctrlKey && !event.altKey) {
-    event.preventDefault(); jump(); return;
+    event.preventDefault(); actionButton.run(); return;
   }
   if ((event.target === document.body || event.target === canvas) && !event.metaKey && !event.ctrlKey && !event.altKey && (event.key.length === 1 || event.key === 'Process')) focusInput();
 });
@@ -881,11 +903,8 @@ canvas.addEventListener('pointerdown', event => {
   if (event.isPrimary && pointers.size) { pointers.clear(); drag = null; pinch = null; }
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   try { canvas.setPointerCapture(event.pointerId); } catch {}
-  if (pointers.size === 1) {
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false };
-    armCare(event);
-  } else {
-    disarmCare();
+  if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false };
+  else {
     // Resistance: only a pinch that begins at the minimum zoom may continue into
     // the overview; one long pinch from the normal view stops at the minimum.
     motion.cancel(); pinch = { distance: distance(), zoom, atMin: atMinimum() }; if (drag) drag.moved = true;
@@ -901,73 +920,12 @@ canvas.addEventListener('pointermove', event => {
   if (!drag || drag.id !== event.pointerId) return;
   const totalX = event.clientX - drag.startX, totalY = event.clientY - drag.startY;
   if (!drag.moved && Math.hypot(totalX, totalY) > 6) {
-    disarmCare();
     drag.moved = true; motion.drag(-totalX, -totalY);
   } else if (drag.moved) motion.drag(drag.x - event.clientX, drag.y - event.clientY);
   drag.x = event.clientX; drag.y = event.clientY;
 });
-// ---- Hearts (world laws 3.1) -------------------------------------------------
-// A long press on a confirmed glyph previews up to eight columns of one row;
-// the server checks every version and gives each glyph's first heart once.
-let careTimer = null, careOffer = null, careSeq = 0;
-function cellAtPoint(clientX, clientY) {
-  const rect = canvas.getBoundingClientRect(), d = dimensions();
-  return { x: wrap(Math.floor(camera.x + (clientX - rect.left) / d.width), world.width),
-    y: wrap(Math.floor(camera.y + (clientY - rect.top) / d.height), world.height) };
-}
-function careRun(x, y) {
-  let cell = cells.get(cellKey(x, y));
-  if (cell?.width === 0) cell = cells.get(cellKey(cell.leadX, y));
-  if (!cell?.text?.trim() || typeof cell.version !== 'number' || !Number.isInteger(cell.stage)) return null;
-  const run = [];
-  let span = 0, at = cell.x;
-  while (true) {
-    const next = cells.get(cellKey(wrap(at, world.width), y));
-    if (!next?.text?.trim() || typeof next.version !== 'number' || !Number.isInteger(next.stage) || next.x !== wrap(at, world.width)) break;
-    const width = next.width || 1;
-    if (span + width > 8) break;
-    run.push(next); span += width; at += width;
-  }
-  return run.length ? { x: cell.x, y, run, span } : null;
-}
-function armCare(event) {
-  disarmCare();
-  if (!regions || overview.active) return;
-  const point = { clientX: event.clientX, clientY: event.clientY };
-  careTimer = setTimeout(() => {
-    careTimer = null;
-    if (!drag || drag.moved || pointers.size !== 1) return;
-    const { x, y } = cellAtPoint(point.clientX, point.clientY);
-    const offer = careRun(x, y);
-    if (!offer) return;
-    drag.moved = true; // the press is consumed: no input focus on release
-    showCare(offer);
-  }, 520);
-}
-function disarmCare() { clearTimeout(careTimer); careTimer = null; }
-function showCare(offer) {
-  careOffer = offer;
-  haptic();
-  $('care-text').textContent = `“${offer.run.map(cell => cell.text).join('')}”`;
-  const rect = canvas.getBoundingClientRect(), d = dimensions();
-  const outline = $('care-outline');
-  outline.style.left = `${rect.left + (shortest(offer.x - camera.x, world.width)) * d.width}px`;
-  outline.style.top = `${rect.top + (shortest(offer.y - camera.y, world.height)) * d.height}px`;
-  outline.style.width = `${offer.span * d.width}px`;
-  outline.style.height = `${d.height}px`;
-  outline.hidden = false;
-  $('care').hidden = false;
-}
-function hideCare() { careOffer = null; $('care').hidden = true; $('care-outline').hidden = true; }
-$('care-cancel').addEventListener('click', hideCare);
-$('care-give').addEventListener('click', () => {
-  if (!careOffer) return;
-  send({ type: 'care', id: 'care-' + (++careSeq), epoch: world.epoch, x: careOffer.x, y: careOffer.y, versions: careOffer.run.map(cell => cell.version) });
-  hideCare();
-});
 function endPointer(event, cancelled = false) {
   if (!pointers.has(event.pointerId)) return;
-  disarmCare();
   if (cancelled || pinch) motion.cancel();
   else if (drag?.id === event.pointerId && drag.moved) motion.end();
   pointers.delete(event.pointerId);
@@ -1176,6 +1134,10 @@ function receiveRegionFrame(frame) {
     showPopulation();
   }
   for (const id of jumps) if (id !== selfId) peerCursors.jump(id);
+  for (const id of regions.last.hearts || []) {
+    const peer = id === selfId ? null : peers.get(id);
+    if (peer) hearts.burst(peer.x, peer.y, peer.color);
+  }
   return true;
 }
 // The server observes the view centred on this participant's cursor (shared
@@ -1295,8 +1257,6 @@ function connect() {
         $('profile-form').querySelector('[type="submit"]').disabled = false;
         closeProfile(profilePanel.contains(document.activeElement));
       }
-    } else if (message.type === 'care') {
-      notice(!message.accepted ? '그 사이 글이 바뀌었어요.' : message.hearted ? '하트를 남겼어요. 조금 더 오래 남아요.' : '이미 하트를 받은 글이에요.');
     } else if (message.type === 'ack') {
       browserMeasurements.ack(message.id);
       const predicted = actions.get(message.inputSequence)?.prediction;
@@ -1312,7 +1272,8 @@ function connect() {
       if (message.code === 'CLIENT_UPDATE_REQUIRED') clientUpdate.required();
       // A jump is decoration: a refusal (cooldown) needs no toast and no reset.
       if (message.requestType === 'jump') return;
-      if (message.requestType === 'care') { notice(message.message); return; }
+      // A heart is a gesture too: a cooldown refusal stays silent.
+      if (message.requestType === 'heart') return;
       if (message.requestType === 'profile') {
         profilePending = null;
         $('profile-form').querySelector('[type="submit"]').disabled = false;

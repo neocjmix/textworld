@@ -27,26 +27,26 @@ try {
   const before = await first.evaluate(() => window.textworld.inspect().cursor);
   const baseCursorTop = await first.locator('#cursor').evaluate(element => element.getBoundingClientRect().top);
   const baseCanvasWidth = await observer.locator('#peer-cursors').evaluate(element => element.width);
-  await first.locator('#jump').tap();
+  await first.locator('#action').tap();
   await observer.waitForTimeout(150);
   assert.equal(jumps.filter(id => id === selfId).length, 1, 'observer receives the jump once');
   assert.ok(await first.locator('#cursor').evaluate(element => element.getBoundingClientRect().top) < baseCursorTop - 3, 'local cursor rises');
   assert.equal(await observer.locator('#peer-cursors').evaluate(element => element.width), baseCanvasWidth * 8, 'remote canvas animates at subcell resolution');
   assert.deepEqual(await first.evaluate(() => window.textworld.inspect().cursor), before, 'jump leaves the cursor coordinate unchanged');
-  await first.locator('#jump').tap();
+  await first.locator('#action').tap();
   await observer.waitForTimeout(100);
   assert.equal(jumps.filter(id => id === selfId).length, 1, 'landing prevents another jump');
   // Network jitter can land a jump inside the server's cooldown. That refusal
   // is silent: no toast, and nothing the person is doing gets reset.
   await first.evaluate(() => { const real = performance.now.bind(performance); performance.now = () => real() + 600; });
-  await first.locator('#jump').tap();
+  await first.locator('#action').tap();
   await first.waitForTimeout(400);
   assert.equal(await first.locator('#notice').isVisible(), false, 'a jump cooldown refusal shows no toast');
   await first.evaluate(() => { delete performance.now; });
   await first.waitForTimeout(700); // the skewed jump's landing time passes
   await first.waitForTimeout(550);
   const cdp = await contexts[0].newCDPSession(first);
-  const button = await first.locator('#jump').boundingBox();
+  const button = await first.locator('#action').boundingBox();
   const point = (id, x, y) => ({ id, x, y, radiusX: 3, radiusY: 3, force: 1 });
   const finger = point(1, 220, 300), fingerMoved = point(1, 190, 300);
   const jumpFinger = point(2, button.x + button.width / 2, button.y + button.height / 2);
@@ -66,10 +66,10 @@ try {
   await first.waitForFunction(() => window.textworld.inspect().cells.some(cell => cell.text === '한'));
   await first.setViewportSize({ width: 390, height: 400 });
   await first.waitForTimeout(500);
-  const box = await first.locator('#jump').boundingBox();
+  const box = await first.locator('#action').boundingBox();
   assert.ok(box.y >= 0 && box.y + box.height <= 400, 'jump button stays visible in the reduced viewport');
   await first.waitForTimeout(500);
-  await first.locator('#jump').tap();
+  await first.locator('#action').tap();
   assert.equal(await first.evaluate(() => document.activeElement.id), 'input', 'jump preserves input focus');
   await first.keyboard.insertText('글');
   await first.waitForFunction(() => window.textworld.inspect().cells.some(cell => cell.text === '글'));

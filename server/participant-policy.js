@@ -133,12 +133,12 @@ export class ParticipantPolicy {
       throw error;
     }
   }
-  // A heart is a small public gesture: charged like a cursor move, at most four per second.
+  // A heart is a small public gesture: charged like a cursor move, at most one per 800 ms.
   acceptCare() {
     const time = this.now();
     if (time < (this.careUntil || 0)) throw new PolicyError('CARE_COOLDOWN', '잠시 뒤 다시 눌러 주세요.', { status: 429, retryAfterMs: Math.ceil(this.careUntil - time) });
     this.charge('other', [this.move, this.network?.move], 1, () => this.admitAction?.(1, this.peer, this.peer));
-    this.careUntil = time + 250;
+    this.careUntil = time + 800;
   }
   acceptJump() {
     const time = this.now();

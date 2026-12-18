@@ -13,6 +13,9 @@ export const WEATHERING_MODES = Object.freeze(['event', 'ttl']);
 // Safety net, not a tuning knob: event weathering never ages quiet places, so
 // an old glyph nobody writes near still leaves after this wall-clock age.
 export const BACKSTOP_HOURS = 24;
+// Reach of a heart around the cursor: an ellipse of 6 columns by 3 rows.
+export { HEART_REACH } from '../../shared/heart.js';
+import { HEART_REACH } from '../../shared/heart.js';
 
 const glyphKey = (x, y) => x + ',' + y;
 
@@ -189,23 +192,37 @@ export class WeatheringRuntime {
   }
 
   // ---- hearts ----------------------------------------------------------------
-  /** Hearts for a confirmed preview (up to eight columns of one row). */
-  care({ actor, x, y, versions, epoch }) {
-    if (!this.active || !this.policy.profile.careSteps) return { accepted: false, hearted: 0 };
-    const cared = this.policy.stats.care;
-    const targets = this.policy.careRun(x, y, actor, versions, epoch);
-    if (!targets) return { accepted: false, hearted: 0 };
-    this.policy.mutated.clear();
-    const hearted = this.policy.stats.care - cared;
-    for (const glyph of targets) {
+  /**
+   * A heart spreads from a cursor: every event-weathered public glyph whose head
+   * lies inside the ellipse (cells are about twice as tall as wide, so it looks
+   * round) gets its first heart. Nothing is aimed; empty space only shows the gesture.
+   */
+  spread({ actor, x, y, epoch }) {
+    const { cols, rows } = HEART_REACH, policy = this.policy;
+    if (!this.active || !policy.profile.careSteps || epoch !== policy.epoch) return { hearted: 0, glyphs: 0 };
+    const cared = policy.stats.care, seen = new Set();
+    let glyphs = 0;
+    const inside = (dx, dy) => (dx / cols) ** 2 + (dy / rows) ** 2 <= 1 + 1e-9;
+    for (let dy = -rows; dy <= rows; dy++) for (let dx = -cols; dx <= cols; dx++) {
+      if (!inside(dx, dy)) continue;
+      const glyph = policy.at(x + dx, y + dy);
+      if (!glyph || seen.has(glyph) || glyph.source !== 'public') continue;
+      // A glyph counts when its head is inside (a tail inside alone does not).
+      const hx = ((glyph.x - x + policy.width / 2) % policy.width + policy.width) % policy.width - policy.width / 2;
+      const hy = ((glyph.y - y + policy.height / 2) % policy.height + policy.height) % policy.height - policy.height / 2;
+      if (!inside(hx, hy)) continue;
+      seen.add(glyph); glyphs++;
+      if (!policy.heart(glyph.x, glyph.y, actor, glyph.version, epoch)) continue;
       this.touch(glyph);
       const stage = stageOf(glyph);
       if (stage !== glyph.shown) { glyph.shown = stage; this.republish(glyph); }
     }
-    this.record('weathering.care_runs');
-    return { accepted: true, hearted };
+    policy.mutated.clear();
+    const hearted = policy.stats.care - cared;
+    this.record('weathering.heart_spreads');
+    if (hearted) this.record('weathering.hearted_cells', hearted);
+    return { hearted, glyphs };
   }
-
   // ---- reading ---------------------------------------------------------------
   /** Display stage for a cell row, or null when the glyph follows wall-clock fading. */
   stage(cell) {

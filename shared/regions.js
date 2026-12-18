@@ -33,12 +33,12 @@ export function chunksIn(rect, width, height, geometry = REGION) {
   return result;
 }
 
-// Frame: ["r", epoch, chunk, seq, full, tick, now, cells, peers, gone, jumps]
+// Frame: ["r", epoch, chunk, seq, full, tick, now, cells, peers, gone, jumps, hearts]
 // cell row: [x, y, text, width, leadX, version, palette, ageSeconds, stage]
 // stage (wire 4): 0-5 display step of an event-weathered glyph, null when it fades by age.
 // peer row: [handle, x, y] or, when announced, [handle, x, y, id, name, color]
-// gone / jumps: handles
-export const FRAME = Object.freeze({ epoch: 1, chunk: 2, seq: 3, full: 4, tick: 5, now: 6, cells: 7, peers: 8, gone: 9, jumps: 10 });
+// gone / jumps / hearts: handles (hearts: a heart spread from that cursor this tick)
+export const FRAME = Object.freeze({ epoch: 1, chunk: 2, seq: 3, full: 4, tick: 5, now: 6, cells: 7, peers: 8, gone: 9, jumps: 10, hearts: 11 });
 
 /**
  * Client-side composition. Holds the subscribed chunks and derives the maps a
@@ -58,7 +58,7 @@ export class RegionStore {
     this.peers = new Map();       // id -> raw peer row object
     this.peerChunk = new Map();   // id -> chunk
     this.labels = new Map();      // handle -> { id, name, color }
-    this.last = { changed: [], gone: [], jumps: [] };
+    this.last = { changed: [], gone: [], jumps: [], hearts: [] };
     this.offset = 0;              // server clock - local clock
     this.tick = 0;
     this.gaps = 0;
@@ -102,7 +102,7 @@ export class RegionStore {
     const estimate = now - this.clock();
     if (!this.offsetSet || estimate > this.offset) { this.offset = estimate; this.offsetSet = true; }
     const serverNow = this.serverNow();
-    const last = this.last = { changed: [], gone: [], jumps: [] };
+    const last = this.last = { changed: [], gone: [], jumps: [], hearts: [] };
     for (const [x, y, text, width, leadX, version, palette, age, stage = null] of cells) {
       const stamp = age === null ? null : now - age * 1000;
       const key = this.key(x, y);
@@ -131,6 +131,7 @@ export class RegionStore {
       chunk.peers.add(id);
     }
     for (const handle of frame[10] || []) { const id = this.labels.get(handle)?.id; if (id !== undefined) last.jumps.push(id); }
+    for (const handle of frame[11] || []) { const id = this.labels.get(handle)?.id; if (id !== undefined) last.hearts.push(id); }
     return 'ok';
   }
   band(stamp) { return freshness(stamp, this.serverNow()); }
@@ -175,7 +176,7 @@ class Reader {
 }
 /** frame: the JSON frame array; width: world width (to locate the chunk origin). */
 export function encodeFrame(frame, width, geometry = REGION) {
-  const [, epoch, index, seq, full, tick, now, cells, peers, gone, jumps = []] = frame;
+  const [, epoch, index, seq, full, tick, now, cells, peers, gone, jumps = [], hearts = []] = frame;
   const columns = chunkColumns(width, geometry.cols);
   const ox = (index % columns) * geometry.cols, oy = Math.floor(index / columns) * geometry.rows;
   const w = new Writer();
@@ -210,6 +211,7 @@ export function encodeFrame(frame, width, geometry = REGION) {
   }
   w.varint(gone.length); for (const h of gone) w.varint(h);
   w.varint(jumps.length); for (const h of jumps) w.varint(h);
+  w.varint(hearts.length); for (const h of hearts) w.varint(h);
   return w.done();
 }
 export function decodeFrame(bytes, width, geometry = REGION, reader = new Reader(bytes)) {
@@ -235,7 +237,8 @@ export function decodeFrame(bytes, width, geometry = REGION, reader = new Reader
   }
   const gone = []; for (let n = r.varint(); n > 0; n--) gone.push(r.varint());
   const jumps = []; for (let n = r.varint(); n > 0; n--) jumps.push(r.varint());
-  return ['r', epoch, index, seq, full, tick, now, cells, peers, gone, jumps];
+  const hearts = []; if (r.offset < bytes.length) for (let n = r.varint(); n > 0; n--) hearts.push(r.varint());
+  return ['r', epoch, index, seq, full, tick, now, cells, peers, gone, jumps, hearts];
 }
 /** A snapshot: JSON head plus the full frames of every subscribed chunk, atomically. */
 export function encodeSnapshot(head, frames) {
