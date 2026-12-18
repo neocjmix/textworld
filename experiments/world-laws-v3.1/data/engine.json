@@ -1,0 +1,40 @@
+{
+  "commit": "74c464a211b0e2eaa2045e1821c1897073d2244b",
+  "pinnedFiles": 14,
+  "mismatch": [],
+  "checks": [
+    "집 → 집값 → 집, intersecting roads and streams, bridge removed via tail, duplicate ID",
+    "wrapped Hangul, emoji ZWJ, NFC, stale delete, tail heart and trusted bot preflight",
+    "real remesh 256x128 → 270x131, stale epoch, carry H and recompute windows",
+    "every normalized edit checked against World, expiry via conditionalDelete, 1500 mixed edits + IME",
+    "legacy TTL clears only remaining wide letter after 905001ms",
+    "legacy retention/prune/reopen illustrates need for explicit versioned expiry and policy persistence",
+    "production density defaults, local crowd alone, net growth forecast and 30 second shrink delay"
+  ],
+  "mirror": {
+    "events": 1500,
+    "liveInk": 225,
+    "stats": {
+      "written": 4194,
+      "overwrite": 2173,
+      "weather": 1796,
+      "limit": 0,
+      "bite": 0,
+      "ttl": 0,
+      "care": 493,
+      "autoBlocked": 0
+    },
+    "bites": 0
+  },
+  "restart": {
+    "retainedText": "꽃",
+    "version": 1,
+    "engineHasHeartField": false,
+    "wouldExpireUnderLegacy": true
+  },
+  "density": {
+    "koreaPct": 0.0797271728515625,
+    "projectedPct": 8.439135371282363,
+    "shrinkAtMs": 31000
+  }
+}

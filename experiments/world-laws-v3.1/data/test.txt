@@ -1,0 +1,25 @@
+✔ idle world and remote activity do not fade local letters (96.310324ms)
+✔ same footprint rewritten 500 times has only one live weight (9.374841ms)
+✔ one touch on tail, repeated hearts and direct replacement (0.686203ms)
+✔ eight-column preview is atomic across versions and seams (0.508768ms)
+✔ age and opacity follow one common scale (0.452764ms)
+✔ regular public writing ages oldest; heart buys two further 16-column events (11.163ms)
+✔ automatic source cannot erase a human via whitespace or tail, never fuels weather (1.207368ms)
+✔ resident gives way, no backlog and no recursive signal (3.66572ms)
+✔ two layouts with equal ink have different room (6.190652ms)
+✔ full-budget writer signal catches interleaved batches missed by half budget (21.573417ms)
+✔ hard cap evicts a whole version and no adjacent glyph (1.445834ms)
+✔ trace contains no text, fades by public ink, not wall time (3.943805ms)
+✔ spent warning cannot follow a new glyph at the same address (1.636358ms)
+✔ natural warnings and bites stay within the earned budget (972.060197ms)
+✔ parameter bounds and density hysteresis (0.583218ms)
+✔ hearts never stall at rank 11 after natural turnover (55.546786ms)
+✔ reusing one address during grace never spends a second step (34.892438ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1440.022091

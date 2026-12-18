@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Literally · 동네의 기억</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5f0;color:#1c2c32;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Noto Sans KR",sans-serif;margin:0;word-break:keep-all;overflow-wrap:anywhere}main{width:min(100% - 36px,780px);margin:auto;padding:28px 0 70px}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px}header{border-bottom:1px solid #c3cbc8;padding-bottom:14px}header b{font:700 20px Georgia,serif}h1{font-size:clamp(28px,5vw,42px);line-height:1.24;letter-spacing:-.055em;margin:30px 0 14px}h2{font-size:22px;letter-spacing:-.04em;line-height:1.4;margin:0 0 16px}p{margin:6px 0 14px}.intro{max-width:625px;color:#465860}article{margin-top:26px;padding:clamp(16px,4vw,30px);border:1px solid #d9dfd9;border-radius:14px;background:white}nav{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 22px}button,select{padding:8px 12px;color:#293e44;background:#eff2f0;border:none;border-radius:8px;cursor:pointer;font:inherit;font-size:14px;min-height:42px}button[aria-pressed=true],#copy{color:white;background:#135948}button:hover,button:focus-visible,select:focus-visible{outline:2px solid #559383;outline-offset:2px}select{width:100%;min-width:0;color:#183f37;font-weight:600}label{display:block;font-size:13px;color:#456059}label select{margin-top:6px}.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:10px}small,.hint,footer{font-size:13px;color:#55686d}.code{letter-spacing:.1em;font:600 11px/2 monospace;color:#176d58}.seg{display:grid;grid-template-columns:100px 1fr 72px;gap:10px;align-items:center;margin-bottom:8px;font-size:14px}.seg i{height:14px;border-radius:3px;background:#f0f2f0}.seg i b{display:block;height:100%;border-radius:3px}.seg strong{text-align:right;font-variant-numeric:tabular-nums;font-size:15px}.emph{font-weight:650;color:#114e40;background:#ebf5ef;padding:14px 16px;border-radius:8px;margin:18px 0}.chartTitle{margin:18px 0 9px;font-weight:600;font-size:15px}.legend{display:flex;gap:10px;font-size:12px;flex-wrap:wrap}.legend span:before{content:"";display:inline-block;width:8px;height:8px;background:var(--bar);margin-right:4px}.stack{height:22px;background:#eee;display:flex;margin:8px 0 6px;border-radius:4px;overflow:hidden}.stack div{height:22px}details{border-top:1px solid #dae0da;margin:20px 0 0;padding:12px 0 0}summary{cursor:pointer;font-weight:650}textarea{display:block;width:100%;height:245px;background:#f5f6f4;border:1px solid #d1ded5;border-radius:6px;font:14px/1.65 system-ui;padding:12px;margin:12px 0}footer{margin-top:22px}.top{color:#55736a}.result{margin-top:16px}.smallnum{font-variant-numeric:tabular-nums}.selLabel{font-weight:600;margin:18px 0 0}#state{font-size:13px;margin-left:10px}#note{margin-top:12px}@media(max-width:440px){.seg{grid-template-columns:80px 1fr 65px;gap:6px;font-size:13px}.seg strong{font-size:14px}header b{font-size:18px}header{font-size:11px}button{padding:8px 10px}article{padding:16px}main{width:calc(100% - 26px)}.options{grid-template-columns:1fr 1fr}.options label:nth-child(3){grid-column:span 2}}[hidden]{display:none!important}
+</style>
+<main>
+<header><b>Literally</b><span>세계법칙 실험　/　3.1　/　2026.12.18</span></header>
+<h1>지난 이야기가 남고,<br>나도 끼어들 자리가 있을까?</h1>
+<p class="intro">다음 줄을 완성할 때까지 자기 앞줄의 모든 글자가 그대로 남는지 비교했다. 같은 12명이라도 어디에 어떻게 쓰느냐에 따라 결과가 달라진다.</p>
+<small>저장된 합성 실험 결과를 탐색한다. 실제 사용자 통계나 재방문율은 포함하지 않는다.</small>
+<article>
+<div class="code">01　/　WRITING</div><h2>같은 광장, 다른 쓰기 방식</h2>
+<nav><button id="loose" aria-pressed="true">자유롭게 쓰기</button><button id="order" aria-pressed="false">정해진 자리 순환</button></nav>
+<div class="options">
+<label>동시 작성자<select id="people"></select></label>
+<label id="fmtWrap">입력 방식<select id="format"><option value="typed">한 글자씩</option><option value="mixed">혼합</option><option value="batch">한 줄씩</option></select></label>
+<label id="moveWrap">옆 광장 제안 수용<select id="move"><option value="0">안 움직임</option><option value="0.6">기회마다 60%</option></select></label>
+</div>
+<div id="plot" class="result" aria-live="polite"></div>
+<p class="hint" id="note"></p>
+</article>
+<article>
+<div class="code">02　/　ROOM</div><h2>두 사람이 쓸 수 있는 빈 구간</h2>
+<p>같은 크기의 광장에서 두 구절을 쓸 곳이 남은 비율이다. 짧은 기호가 흩어진 곳에서는 짧게 답할 자리를 따로 알려주는 편이 유용하다.</p>
+<label>글 배치<select id="layout"><option value="dust">한 칸짜리 기호</option><option value="scatter">한글 1~3자 낙서</option><option value="aligned">한글 8자 정렬</option></select></label>
+<div id="space" class="result"></div>
+<p class="hint">3.1 기준이다. 광장 하나에 640회씩 8개 시드로 입력했다. 정렬 외 조건에서 하트 확률은 15%다.</p>
+</article>
+<article>
+<div class="code">03　/　CARE</div><h2>하트와 스캐빈저가 함께 있을 때</h2>
+<div class="options">
+<label>하트를 보내는 비율<select id="care"><option value="0">0%</option><option value=".15" selected>15%</option><option value="1">100%</option></select></label>
+<label>한 번 예고하는 데 필요한 노화량<select id="feed"><option value="0">입질 끔</option><option>32</option><option selected>64</option><option>128</option></select></label>
+</div><div id="bite" class="result"></div><p class="hint">짧은 한글 낙서 5,120회 조건이다. 하트는 버전마다 첫 한 번만 두 단계 회복한다. 입질은 한 단계만 앞당기며, 하트를 받은 글은 즉시 사라지지 않을 수 있다.</p>
+</article>
+<article>
+<div class="code">04　/　HANDOFF</div><h2>저장소에서 이어서 할 일</h2>
+<p>기존 만료 작업과 새 규칙을 분리한 뒤 실제 엔진·동기화·모바일 화면·봇·지도 순으로 붙인다. 아래 지시를 복사하면 Codex가 Git에서 같은 실험 자료를 가져올 수 있다.</p>
+<button id="copy">Codex 지시 전체 복사</button><span id="state" role="status"></span>
+<details id="instructions"><summary>실행 지시 읽기</summary><textarea id="prompt" readonly aria-label="Codex 실행 지시"></textarea></details>
+</article>
+<footer><b>Literally　·　TextWorld</b><span>기준 74c464a　/　제품 반영 전</span></footer>
+</main>
+<script id="payload" type="application/json">__BUNDLE__</script>
+<script>
+const $=id=>document.getElementById(id),data=JSON.parse($('payload').textContent),old='#899b9c',mid='#5289ab',green='#11765c';
+const pct=v=>Number(v).toFixed(2)+'%';
+const bar=(label,v,color)=>'<div class="seg"><span>'+label+'</span><i><b style="background:'+color+';width:'+v+'%"></b></i><strong>'+pct(v)+'</strong></div>';
+let free=true;
+function changeMode(next){
+ free=next;
+ $('loose').setAttribute('aria-pressed',free);$('order').setAttribute('aria-pressed',!free);
+ $('moveWrap').hidden=$('fmtWrap').hidden=free;
+ const last=+$('people').value||12,items=free?[2,6,12,16]:[6,8,12,16,20];
+ $('people').innerHTML=items.map(n=>'<option value="'+n+'">'+n+'명</option>').join('');
+ $('people').value=items.includes(last)?last:12;
+ draw();
+}
+function draw(){
+ const people=+$('people').value;
+ let html='<div class="chartTitle">앞줄이 온전하게 남은 비율</div>';
+ if(free){
+   const find=mode=>data.courtesy.find(r=>r.mode===mode && r.people===people);
+   const a=find('unaided'),b=find('cursor60'),c=find('gap60'),v2=data.irregular.find(r=>r.policy==='v2'&&r.people===people);
+   html+=bar('2안',v2.priorPct,old)+bar('3.1 무안내',a.priorPct,mid)+bar('빈칸 추천',c.priorPct,'#a88140')+bar('커서도 고려',b.priorPct,green);
+   html+='<div class="emph">다른 커서 앞을 피하도록 제안했을 때 직접 덮어쓰기가 포함된 손실은 '+pct(a.withDirectLossPct)+'에서 '+pct(b.withDirectLossPct)+'로 바뀌었다.</div>';
+   html+='<div class="chartTitle">커서 고려 조건의 앞줄 결과</div><div class="stack">';
+   const parts=[['생존',b.priorPct,green],['덮기 포함',b.withDirectLossPct,'#c26843'],['나머지 손실',b.pressureOnlyPct,'#8d967f']];
+   for(const [label,p,color] of parts)html+='<div style="background:'+color+';width:'+p+'%"></div>';
+   html+='</div><div class="legend">'+parts.map(([label,p,color])=>'<span style="--bar:'+color+'">'+label+' '+pct(p)+'</span>').join('')+'</div>';
+   $('note').textContent='2~12음절, 광장 한 곳, 조건별 '+a.n+'줄. 제안이 있을 때 60% 확률로 따른다. 수용 여부는 가정이며 직접 덮기에는 의도적 수정도 포함된다.';
+ }else{
+   const disabled=people<12;$('move').options[0].disabled=disabled;if(disabled)$('move').value='0.6';
+   const r=data.grid.find(t=>t.people===people && t.format===$('format').value && t.accept===+$('move').value);
+   html+=bar('2안',r.priorV2,old)+bar('3.0',r.priorV30,mid)+bar('3.1',r.priorV31,green);
+   html+='<div class="emph">3.1에서 '+r.total+'줄 중 '+r.count+'줄이 남았다. 한 명당 광장을 옮긴 횟수는 평균 '+r.movesV31+'회다.</div><div class="chartTitle">긴 빈 구간 두 개가 남은 비율</div>'+bar('2안',r.roomV2,old)+bar('3.0',r.roomV30,mid)+bar('3.1',r.roomV31,green);
+   $('note').textContent='8음절씩 정해진 칸을 순환했다. 광장 두 곳, 이동시간 0, 동일한 난수 8개로 비교했다. '+(disabled?'6·8명은 수용 60% 조건만 실험했다.':'');
+ }
+ $('plot').innerHTML=html;
+}
+function space(){const f=data.space.find(x=>x.style===$('layout').value);$('space').innerHTML=bar('16칸씩 두 곳',f.roomPct,old)+bar('8칸씩 두 곳',f.room8Pct,mid)+bar('4칸씩 두 곳',f.room4Pct,green);}
+function care(){const f=data.bites.find(x=>x.care===+$('care').value && x.F===+$('feed').value && x.H===2);
+ $('bite').innerHTML=bar('여백 유지',f.roomPct,green)+'<div class="emph">예고 '+f.warnings+'회　·　입질 '+f.bites+'회　·　대상 전체 즉시 소멸 '+f.opened+'회</div>';}
+$('loose').onclick=()=>changeMode(true);$('order').onclick=()=>changeMode(false);
+for(const id of ['people','format','move'])$(id).onchange=draw;
+$('layout').onchange=space;$('care').onchange=$('feed').onchange=care;
+$('prompt').value=data.prompt;
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(data.prompt);$('state').textContent='복사했어.'}
+ catch{ $('instructions').open=true;$('prompt').focus();$('prompt').select();$('state').textContent='아래 선택한 내용을 복사해 줘.'}
+};
+changeMode(true);space();care();
+</script></html>

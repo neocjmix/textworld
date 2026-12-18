@@ -1,0 +1,118 @@
+{
+  "seeds": [
+    34711,
+    121043,
+    210619,
+    394811,
+    610193,
+    726521,
+    840807,
+    971771
+  ],
+  "out": [
+    {
+      "policy": "v2",
+      "people": 2,
+      "n": 112,
+      "whole": 110,
+      "prior": 106,
+      "direct": 6,
+      "pressure": 0,
+      "completePct": 98.21,
+      "priorPct": 94.64,
+      "withDirectLossPct": 5.36,
+      "pressureOnlyPct": 0
+    },
+    {
+      "policy": "v2",
+      "people": 6,
+      "n": 336,
+      "whole": 296,
+      "prior": 251,
+      "direct": 62,
+      "pressure": 23,
+      "completePct": 88.1,
+      "priorPct": 74.7,
+      "withDirectLossPct": 18.45,
+      "pressureOnlyPct": 6.85
+    },
+    {
+      "policy": "v2",
+      "people": 12,
+      "n": 672,
+      "whole": 557,
+      "prior": 303,
+      "direct": 284,
+      "pressure": 85,
+      "completePct": 82.89,
+      "priorPct": 45.09,
+      "withDirectLossPct": 42.26,
+      "pressureOnlyPct": 12.65
+    },
+    {
+      "policy": "v2",
+      "people": 16,
+      "n": 896,
+      "whole": 692,
+      "prior": 306,
+      "direct": 444,
+      "pressure": 146,
+      "completePct": 77.23,
+      "priorPct": 34.15,
+      "withDirectLossPct": 49.55,
+      "pressureOnlyPct": 16.29
+    },
+    {
+      "policy": "v31",
+      "people": 2,
+      "n": 112,
+      "whole": 110,
+      "prior": 106,
+      "direct": 6,
+      "pressure": 0,
+      "completePct": 98.21,
+      "priorPct": 94.64,
+      "withDirectLossPct": 5.36,
+      "pressureOnlyPct": 0
+    },
+    {
+      "policy": "v31",
+      "people": 6,
+      "n": 336,
+      "whole": 307,
+      "prior": 269,
+      "direct": 66,
+      "pressure": 1,
+      "completePct": 91.37,
+      "priorPct": 80.06,
+      "withDirectLossPct": 19.64,
+      "pressureOnlyPct": 0.3
+    },
+    {
+      "policy": "v31",
+      "people": 12,
+      "n": 672,
+      "whole": 557,
+      "prior": 340,
+      "direct": 290,
+      "pressure": 42,
+      "completePct": 82.89,
+      "priorPct": 50.6,
+      "withDirectLossPct": 43.15,
+      "pressureOnlyPct": 6.25
+    },
+    {
+      "policy": "v31",
+      "people": 16,
+      "n": 896,
+      "whole": 688,
+      "prior": 350,
+      "direct": 476,
+      "pressure": 70,
+      "completePct": 76.79,
+      "priorPct": 39.06,
+      "withDirectLossPct": 53.13,
+      "pressureOnlyPct": 7.81
+    }
+  ]
+}

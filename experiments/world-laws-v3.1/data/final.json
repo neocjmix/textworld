@@ -1,0 +1,3829 @@
+{
+  "seeds": [
+    323029,
+    551113,
+    620911,
+    715021,
+    889411,
+    910643,
+    1937917,
+    8721949
+  ],
+  "arms": {
+    "v2": {
+      "memoryLines": 10,
+      "writerHeadroom": 0.8,
+      "freePhrases": 2,
+      "signalHops": 2,
+      "botFootprint": 1,
+      "careSteps": 2,
+      "forageEvery": 64,
+      "targetDensity": 0.04,
+      "countSpan": 0.5,
+      "contextSpan": 0.5,
+      "relief": 2,
+      "elastic": 0,
+      "openFloor": 0,
+      "rowGuard": false,
+      "renewedGrace": false,
+      "limit": 335544,
+      "mode": "event"
+    },
+    "v3": {
+      "memoryLines": 10,
+      "writerHeadroom": 0.8,
+      "freePhrases": 2,
+      "signalHops": 2,
+      "botFootprint": 1,
+      "careSteps": 2,
+      "forageEvery": 64,
+      "targetDensity": 0.04,
+      "countSpan": 1,
+      "contextSpan": 0.75,
+      "relief": 2.5,
+      "elastic": 0.5,
+      "openFloor": 0,
+      "rowGuard": false,
+      "renewedGrace": false,
+      "limit": 335544,
+      "mode": "event"
+    }
+  },
+  "gates": {
+    "primaryComplete": true,
+    "primaryPrior": true,
+    "scatterRoom": true,
+    "soloSiteSix": true,
+    "voluntaryShift": true,
+    "crowdedPrior": true,
+    "crowdedRoom": false
+  },
+  "summary": [
+    {
+      "people": 6,
+      "format": "typed",
+      "accept": 0.6,
+      "priorV2": 100,
+      "priorV3": 100,
+      "delta": 0,
+      "wins": 0,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0,
+      "count": 288,
+      "total": 288
+    },
+    {
+      "people": 6,
+      "format": "mixed",
+      "accept": 0.6,
+      "priorV2": 100,
+      "priorV3": 100,
+      "delta": 0,
+      "wins": 0,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0,
+      "count": 288,
+      "total": 288
+    },
+    {
+      "people": 6,
+      "format": "batch",
+      "accept": 0.6,
+      "priorV2": 100,
+      "priorV3": 100,
+      "delta": 0,
+      "wins": 0,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0,
+      "count": 288,
+      "total": 288
+    },
+    {
+      "people": 8,
+      "format": "typed",
+      "accept": 0.6,
+      "priorV2": 100,
+      "priorV3": 100,
+      "delta": 0,
+      "wins": 0,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.13,
+      "count": 384,
+      "total": 384
+    },
+    {
+      "people": 8,
+      "format": "mixed",
+      "accept": 0.6,
+      "priorV2": 99.74,
+      "priorV3": 100,
+      "delta": 0.26,
+      "wins": 1,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.13,
+      "count": 384,
+      "total": 384
+    },
+    {
+      "people": 8,
+      "format": "batch",
+      "accept": 0.6,
+      "priorV2": 92.71,
+      "priorV3": 100,
+      "delta": 7.29,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.13,
+      "count": 384,
+      "total": 384
+    },
+    {
+      "people": 12,
+      "format": "typed",
+      "accept": 0,
+      "priorV2": 31.08,
+      "priorV3": 100,
+      "delta": 68.92,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 74.83,
+      "roomV3": 34.72,
+      "movesV3": 0,
+      "count": 576,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "typed",
+      "accept": 0.3,
+      "priorV2": 84.2,
+      "priorV3": 99.83,
+      "delta": 15.63,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.42,
+      "count": 575,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "typed",
+      "accept": 0.6,
+      "priorV2": 83.33,
+      "priorV3": 100,
+      "delta": 16.67,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.42,
+      "count": 576,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "typed",
+      "accept": 1,
+      "priorV2": 82.99,
+      "priorV3": 100,
+      "delta": 17.01,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.42,
+      "count": 576,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "mixed",
+      "accept": 0,
+      "priorV2": 66.49,
+      "priorV3": 92.19,
+      "delta": 25.7,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0,
+      "count": 531,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "mixed",
+      "accept": 0.3,
+      "priorV2": 92.36,
+      "priorV3": 99.83,
+      "delta": 7.47,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.42,
+      "count": 575,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "mixed",
+      "accept": 0.6,
+      "priorV2": 92.01,
+      "priorV3": 99.83,
+      "delta": 7.82,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.42,
+      "count": 575,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "mixed",
+      "accept": 1,
+      "priorV2": 93.58,
+      "priorV3": 99.83,
+      "delta": 6.25,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.42,
+      "count": 575,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "batch",
+      "accept": 0,
+      "priorV2": 30.56,
+      "priorV3": 90.28,
+      "delta": 59.72,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0,
+      "count": 520,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "batch",
+      "accept": 0.3,
+      "priorV2": 30.56,
+      "priorV3": 100,
+      "delta": 69.44,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.42,
+      "count": 576,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "batch",
+      "accept": 0.6,
+      "priorV2": 30.56,
+      "priorV3": 100,
+      "delta": 69.44,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.42,
+      "count": 576,
+      "total": 576
+    },
+    {
+      "people": 12,
+      "format": "batch",
+      "accept": 1,
+      "priorV2": 30.56,
+      "priorV3": 100,
+      "delta": 69.44,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.42,
+      "count": 576,
+      "total": 576
+    },
+    {
+      "people": 16,
+      "format": "typed",
+      "accept": 0,
+      "priorV2": 4.95,
+      "priorV3": 19.27,
+      "delta": 14.32,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 20.96,
+      "roomV3": 1.82,
+      "movesV3": 0,
+      "count": 148,
+      "total": 768
+    },
+    {
+      "people": 16,
+      "format": "typed",
+      "accept": 0.6,
+      "priorV2": 76.56,
+      "priorV3": 100,
+      "delta": 23.44,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.5,
+      "count": 768,
+      "total": 768
+    },
+    {
+      "people": 16,
+      "format": "mixed",
+      "accept": 0,
+      "priorV2": 44.4,
+      "priorV3": 62.37,
+      "delta": 17.97,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0,
+      "count": 479,
+      "total": 768
+    },
+    {
+      "people": 16,
+      "format": "mixed",
+      "accept": 0.6,
+      "priorV2": 83.59,
+      "priorV3": 95.96,
+      "delta": 12.37,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.72,
+      "count": 737,
+      "total": 768
+    },
+    {
+      "people": 16,
+      "format": "batch",
+      "accept": 0,
+      "priorV2": 6.25,
+      "priorV3": 48.05,
+      "delta": 41.8,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0,
+      "count": 369,
+      "total": 768
+    },
+    {
+      "people": 16,
+      "format": "batch",
+      "accept": 0.6,
+      "priorV2": 6.25,
+      "priorV3": 90.49,
+      "delta": 84.24,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.98,
+      "count": 695,
+      "total": 768
+    },
+    {
+      "people": 20,
+      "format": "typed",
+      "accept": 0,
+      "priorV2": 2.6,
+      "priorV3": 6.15,
+      "delta": 3.55,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 5.52,
+      "roomV3": 2.4,
+      "movesV3": 0,
+      "count": 59,
+      "total": 960
+    },
+    {
+      "people": 20,
+      "format": "typed",
+      "accept": 0.6,
+      "priorV2": 57.19,
+      "priorV3": 89.58,
+      "delta": 32.39,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 98.23,
+      "roomV3": 79.79,
+      "movesV3": 0.41,
+      "count": 860,
+      "total": 960
+    },
+    {
+      "people": 20,
+      "format": "mixed",
+      "accept": 0,
+      "priorV2": 28.44,
+      "priorV3": 37.19,
+      "delta": 8.75,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0,
+      "count": 357,
+      "total": 960
+    },
+    {
+      "people": 20,
+      "format": "mixed",
+      "accept": 0.6,
+      "priorV2": 65.94,
+      "priorV3": 79.58,
+      "delta": 13.64,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.51,
+      "count": 764,
+      "total": 960
+    },
+    {
+      "people": 20,
+      "format": "batch",
+      "accept": 0,
+      "priorV2": 1.25,
+      "priorV3": 16.25,
+      "delta": 15,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0,
+      "count": 156,
+      "total": 960
+    },
+    {
+      "people": 20,
+      "format": "batch",
+      "accept": 0.6,
+      "priorV2": 1.25,
+      "priorV3": 58.23,
+      "delta": 56.98,
+      "wins": 8,
+      "losses": 0,
+      "completeV3": 100,
+      "roomV2": 100,
+      "roomV3": 100,
+      "movesV3": 0.58,
+      "count": 559,
+      "total": 960
+    }
+  ],
+  "fragments": [
+    {
+      "arm": "v2",
+      "M": 10,
+      "H": 2,
+      "F": 64,
+      "G": 2,
+      "style": "aligned",
+      "care": 0,
+      "steps": 5120,
+      "roomPct": 100,
+      "room8Pct": 100,
+      "room4Pct": 100,
+      "meanSlots": 21.73,
+      "fillPct": 32.11,
+      "written": 81920,
+      "overwritten": 26640,
+      "weather": 53984,
+      "charged": 57216,
+      "warnings": 0,
+      "bites": 0,
+      "bitten": 0,
+      "opened": 0,
+      "saved": 0,
+      "biteLossPct": 0,
+      "extraEarly": 0,
+      "exposurePct": 0
+    },
+    {
+      "arm": "v2",
+      "M": 10,
+      "H": 2,
+      "F": 64,
+      "G": 2,
+      "style": "scatter",
+      "care": 0.15,
+      "steps": 5120,
+      "roomPct": 93.51,
+      "room8Pct": 100,
+      "room4Pct": 100,
+      "meanSlots": 3.55,
+      "fillPct": 38.04,
+      "written": 20530,
+      "overwritten": 9394,
+      "weather": 9586,
+      "charged": 5698,
+      "warnings": 9,
+      "bites": 0,
+      "bitten": 0,
+      "opened": 0,
+      "saved": 0,
+      "biteLossPct": 0,
+      "extraEarly": 0,
+      "exposurePct": 0
+    },
+    {
+      "arm": "v2",
+      "M": 10,
+      "H": 2,
+      "F": 64,
+      "G": 2,
+      "style": "dust",
+      "care": 0.15,
+      "steps": 5120,
+      "roomPct": 0,
+      "room8Pct": 88.56,
+      "room4Pct": 100,
+      "meanSlots": 0.03,
+      "fillPct": 37.65,
+      "written": 5120,
+      "overwritten": 1544,
+      "weather": 2026,
+      "charged": 521,
+      "warnings": 0,
+      "bites": 0,
+      "bitten": 0,
+      "opened": 0,
+      "saved": 0,
+      "biteLossPct": 0,
+      "extraEarly": 0,
+      "exposurePct": 0
+    },
+    {
+      "arm": "v3",
+      "M": 10,
+      "H": 2,
+      "F": 64,
+      "G": 2,
+      "style": "aligned",
+      "care": 0,
+      "steps": 5120,
+      "roomPct": 100,
+      "room8Pct": 100,
+      "room4Pct": 100,
+      "meanSlots": 20.92,
+      "fillPct": 34.62,
+      "written": 81920,
+      "overwritten": 28096,
+      "weather": 52448,
+      "charged": 44016,
+      "warnings": 0,
+      "bites": 0,
+      "bitten": 0,
+      "opened": 0,
+      "saved": 0,
+      "biteLossPct": 0,
+      "extraEarly": 0,
+      "exposurePct": 0
+    },
+    {
+      "arm": "v3",
+      "M": 10,
+      "H": 2,
+      "F": 64,
+      "G": 2,
+      "style": "scatter",
+      "care": 0.15,
+      "steps": 5120,
+      "roomPct": 92.22,
+      "room8Pct": 100,
+      "room4Pct": 100,
+      "meanSlots": 3.15,
+      "fillPct": 39.77,
+      "written": 20530,
+      "overwritten": 9832,
+      "weather": 9066,
+      "charged": 5920,
+      "warnings": 10,
+      "bites": 2,
+      "bitten": 8,
+      "opened": 2,
+      "saved": 0,
+      "biteLossPct": 0.04,
+      "extraEarly": 8,
+      "exposurePct": 0.14
+    },
+    {
+      "arm": "v3",
+      "M": 10,
+      "H": 2,
+      "F": 64,
+      "G": 2,
+      "style": "dust",
+      "care": 0.15,
+      "steps": 5120,
+      "roomPct": 0,
+      "room8Pct": 88.56,
+      "room4Pct": 100,
+      "meanSlots": 0.03,
+      "fillPct": 37.65,
+      "written": 5120,
+      "overwritten": 1544,
+      "weather": 2026,
+      "charged": 521,
+      "warnings": 0,
+      "bites": 0,
+      "bitten": 0,
+      "opened": 0,
+      "saved": 0,
+      "biteLossPct": 0,
+      "extraEarly": 0,
+      "exposurePct": 0
+    }
+  ],
+  "results": [
+    {
+      "arm": "v2",
+      "people": 6,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 288,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 184.25,
+      "counts": [
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 6,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 288,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 184.25,
+      "counts": [
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 6,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 288,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 172,
+      "counts": [
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 8,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 384,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 87.5,
+      "localPeers": 5.25,
+      "movesPerActor": 0.13,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 297.5,
+      "counts": [
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 8,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 384,
+      "completePct": 100,
+      "priorPct": 99.74,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 87.5,
+      "localPeers": 5.26,
+      "movesPerActor": 0.13,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 66.67,
+      "overwritePct": 0,
+      "meanInk": 275.5,
+      "counts": [
+        [
+          48,
+          48
+        ],
+        [
+          47,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 8,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 384,
+      "completePct": 100,
+      "priorPct": 92.71,
+      "startPct": 92.71,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 7,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 100,
+      "overwritePct": 0,
+      "meanInk": 190,
+      "counts": [
+        [
+          44,
+          48
+        ],
+        [
+          46,
+          48
+        ],
+        [
+          45,
+          48
+        ],
+        [
+          46,
+          48
+        ],
+        [
+          44,
+          48
+        ],
+        [
+          46,
+          48
+        ],
+        [
+          42,
+          48
+        ],
+        [
+          43,
+          48
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "typed",
+      "accept": 0,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 31.08,
+      "startPct": 100,
+      "roomPct": 74.83,
+      "peerPct": 100,
+      "localPeers": 11,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 0.01,
+      "meanInk": 265.75,
+      "counts": [
+        [
+          20,
+          72
+        ],
+        [
+          19,
+          72
+        ],
+        [
+          21,
+          72
+        ],
+        [
+          26,
+          72
+        ],
+        [
+          25,
+          72
+        ],
+        [
+          23,
+          72
+        ],
+        [
+          22,
+          72
+        ],
+        [
+          23,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "typed",
+      "accept": 0.3,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 84.2,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.2,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 0.01,
+      "meanInk": 348,
+      "counts": [
+        [
+          61,
+          72
+        ],
+        [
+          62,
+          72
+        ],
+        [
+          56,
+          72
+        ],
+        [
+          61,
+          72
+        ],
+        [
+          62,
+          72
+        ],
+        [
+          61,
+          72
+        ],
+        [
+          61,
+          72
+        ],
+        [
+          61,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 83.33,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 347,
+      "counts": [
+        [
+          60,
+          72
+        ],
+        [
+          60,
+          72
+        ],
+        [
+          59,
+          72
+        ],
+        [
+          61,
+          72
+        ],
+        [
+          60,
+          72
+        ],
+        [
+          60,
+          72
+        ],
+        [
+          61,
+          72
+        ],
+        [
+          59,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "typed",
+      "accept": 1,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 82.99,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 341.25,
+      "counts": [
+        [
+          57,
+          72
+        ],
+        [
+          60,
+          72
+        ],
+        [
+          59,
+          72
+        ],
+        [
+          62,
+          72
+        ],
+        [
+          60,
+          72
+        ],
+        [
+          57,
+          72
+        ],
+        [
+          61,
+          72
+        ],
+        [
+          62,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "mixed",
+      "accept": 0,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 66.49,
+      "startPct": 69.97,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 11,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 13.37,
+      "overwritePct": 3.08,
+      "meanInk": 236.75,
+      "counts": [
+        [
+          51,
+          72
+        ],
+        [
+          47,
+          72
+        ],
+        [
+          49,
+          72
+        ],
+        [
+          44,
+          72
+        ],
+        [
+          45,
+          72
+        ],
+        [
+          43,
+          72
+        ],
+        [
+          53,
+          72
+        ],
+        [
+          51,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "mixed",
+      "accept": 0.3,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 92.36,
+      "startPct": 99.31,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.34,
+      "movesPerActor": 0.4,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 90.15,
+      "overwritePct": 0,
+      "meanInk": 343.25,
+      "counts": [
+        [
+          69,
+          72
+        ],
+        [
+          64,
+          72
+        ],
+        [
+          65,
+          72
+        ],
+        [
+          70,
+          72
+        ],
+        [
+          67,
+          72
+        ],
+        [
+          65,
+          72
+        ],
+        [
+          67,
+          72
+        ],
+        [
+          65,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 92.01,
+      "startPct": 99.83,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.22,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 95.45,
+      "overwritePct": 0,
+      "meanInk": 342,
+      "counts": [
+        [
+          65,
+          72
+        ],
+        [
+          64,
+          72
+        ],
+        [
+          67,
+          72
+        ],
+        [
+          68,
+          72
+        ],
+        [
+          66,
+          72
+        ],
+        [
+          67,
+          72
+        ],
+        [
+          68,
+          72
+        ],
+        [
+          65,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "mixed",
+      "accept": 1,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 93.58,
+      "startPct": 99.83,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 349.75,
+      "counts": [
+        [
+          70,
+          72
+        ],
+        [
+          66,
+          72
+        ],
+        [
+          67,
+          72
+        ],
+        [
+          69,
+          72
+        ],
+        [
+          68,
+          72
+        ],
+        [
+          69,
+          72
+        ],
+        [
+          66,
+          72
+        ],
+        [
+          64,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "batch",
+      "accept": 0,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 30.56,
+      "startPct": 30.56,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 11,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 100,
+      "overwritePct": 0,
+      "meanInk": 192,
+      "counts": [
+        [
+          16,
+          72
+        ],
+        [
+          20,
+          72
+        ],
+        [
+          21,
+          72
+        ],
+        [
+          26,
+          72
+        ],
+        [
+          26,
+          72
+        ],
+        [
+          20,
+          72
+        ],
+        [
+          25,
+          72
+        ],
+        [
+          22,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "batch",
+      "accept": 0.3,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 30.56,
+      "startPct": 30.56,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 11,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 100,
+      "overwritePct": 0,
+      "meanInk": 192,
+      "counts": [
+        [
+          16,
+          72
+        ],
+        [
+          20,
+          72
+        ],
+        [
+          21,
+          72
+        ],
+        [
+          26,
+          72
+        ],
+        [
+          26,
+          72
+        ],
+        [
+          20,
+          72
+        ],
+        [
+          25,
+          72
+        ],
+        [
+          22,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 30.56,
+      "startPct": 30.56,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 11,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 100,
+      "overwritePct": 0,
+      "meanInk": 192,
+      "counts": [
+        [
+          16,
+          72
+        ],
+        [
+          20,
+          72
+        ],
+        [
+          21,
+          72
+        ],
+        [
+          26,
+          72
+        ],
+        [
+          26,
+          72
+        ],
+        [
+          20,
+          72
+        ],
+        [
+          25,
+          72
+        ],
+        [
+          22,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 12,
+      "format": "batch",
+      "accept": 1,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 30.56,
+      "startPct": 30.56,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 11,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 100,
+      "overwritePct": 0,
+      "meanInk": 192,
+      "counts": [
+        [
+          16,
+          72
+        ],
+        [
+          20,
+          72
+        ],
+        [
+          21,
+          72
+        ],
+        [
+          26,
+          72
+        ],
+        [
+          26,
+          72
+        ],
+        [
+          20,
+          72
+        ],
+        [
+          25,
+          72
+        ],
+        [
+          22,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 16,
+      "format": "typed",
+      "accept": 0,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 4.95,
+      "startPct": 100,
+      "roomPct": 20.96,
+      "peerPct": 100,
+      "localPeers": 15,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 0.16,
+      "meanInk": 283,
+      "counts": [
+        [
+          2,
+          96
+        ],
+        [
+          5,
+          96
+        ],
+        [
+          6,
+          96
+        ],
+        [
+          5,
+          96
+        ],
+        [
+          6,
+          96
+        ],
+        [
+          3,
+          96
+        ],
+        [
+          7,
+          96
+        ],
+        [
+          4,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 16,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 76.56,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 7.01,
+      "movesPerActor": 0.53,
+      "repeatsPerActor": 0.01,
+      "missedCrowdPct": 0.91,
+      "overwritePct": 0.05,
+      "meanInk": 406.25,
+      "counts": [
+        [
+          74,
+          96
+        ],
+        [
+          72,
+          96
+        ],
+        [
+          71,
+          96
+        ],
+        [
+          73,
+          96
+        ],
+        [
+          73,
+          96
+        ],
+        [
+          73,
+          96
+        ],
+        [
+          74,
+          96
+        ],
+        [
+          78,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 16,
+      "format": "mixed",
+      "accept": 0,
+      "samples": 768,
+      "completePct": 98.44,
+      "priorPct": 44.4,
+      "startPct": 55.86,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 15,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0.39,
+      "overwritePct": 10.48,
+      "meanInk": 240.75,
+      "counts": [
+        [
+          49,
+          96
+        ],
+        [
+          44,
+          96
+        ],
+        [
+          45,
+          96
+        ],
+        [
+          39,
+          96
+        ],
+        [
+          39,
+          96
+        ],
+        [
+          40,
+          96
+        ],
+        [
+          46,
+          96
+        ],
+        [
+          39,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 16,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 83.59,
+      "startPct": 95.7,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 7.08,
+      "movesPerActor": 1.1,
+      "repeatsPerActor": 0.38,
+      "missedCrowdPct": 79.97,
+      "overwritePct": 0.12,
+      "meanInk": 378,
+      "counts": [
+        [
+          78,
+          96
+        ],
+        [
+          77,
+          96
+        ],
+        [
+          80,
+          96
+        ],
+        [
+          86,
+          96
+        ],
+        [
+          80,
+          96
+        ],
+        [
+          86,
+          96
+        ],
+        [
+          78,
+          96
+        ],
+        [
+          77,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 16,
+      "format": "batch",
+      "accept": 0,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 6.25,
+      "startPct": 6.25,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 15,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 100,
+      "overwritePct": 0,
+      "meanInk": 168,
+      "counts": [
+        [
+          8,
+          96
+        ],
+        [
+          6,
+          96
+        ],
+        [
+          3,
+          96
+        ],
+        [
+          4,
+          96
+        ],
+        [
+          7,
+          96
+        ],
+        [
+          4,
+          96
+        ],
+        [
+          7,
+          96
+        ],
+        [
+          9,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 16,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 6.25,
+      "startPct": 6.25,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 15,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 100,
+      "overwritePct": 0,
+      "meanInk": 168,
+      "counts": [
+        [
+          8,
+          96
+        ],
+        [
+          6,
+          96
+        ],
+        [
+          3,
+          96
+        ],
+        [
+          4,
+          96
+        ],
+        [
+          7,
+          96
+        ],
+        [
+          4,
+          96
+        ],
+        [
+          7,
+          96
+        ],
+        [
+          9,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 20,
+      "format": "typed",
+      "accept": 0,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 2.6,
+      "startPct": 100,
+      "roomPct": 5.52,
+      "peerPct": 100,
+      "localPeers": 19,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 1.33,
+      "meanInk": 286.5,
+      "counts": [
+        [
+          1,
+          120
+        ],
+        [
+          3,
+          120
+        ],
+        [
+          6,
+          120
+        ],
+        [
+          3,
+          120
+        ],
+        [
+          4,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          3,
+          120
+        ],
+        [
+          4,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 20,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 57.19,
+      "startPct": 100,
+      "roomPct": 98.23,
+      "peerPct": 100,
+      "localPeers": 9.39,
+      "movesPerActor": 0.41,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0.42,
+      "overwritePct": 0.51,
+      "meanInk": 445.75,
+      "counts": [
+        [
+          72,
+          120
+        ],
+        [
+          70,
+          120
+        ],
+        [
+          69,
+          120
+        ],
+        [
+          69,
+          120
+        ],
+        [
+          63,
+          120
+        ],
+        [
+          63,
+          120
+        ],
+        [
+          73,
+          120
+        ],
+        [
+          70,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 20,
+      "format": "mixed",
+      "accept": 0,
+      "samples": 960,
+      "completePct": 93.23,
+      "priorPct": 28.44,
+      "startPct": 47.81,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 19,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 13.55,
+      "meanInk": 226,
+      "counts": [
+        [
+          40,
+          120
+        ],
+        [
+          34,
+          120
+        ],
+        [
+          40,
+          120
+        ],
+        [
+          34,
+          120
+        ],
+        [
+          26,
+          120
+        ],
+        [
+          34,
+          120
+        ],
+        [
+          38,
+          120
+        ],
+        [
+          27,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 20,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 65.94,
+      "startPct": 80,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 9.14,
+      "movesPerActor": 1.43,
+      "repeatsPerActor": 0.62,
+      "missedCrowdPct": 34.69,
+      "overwritePct": 0.5,
+      "meanInk": 389.25,
+      "counts": [
+        [
+          78,
+          120
+        ],
+        [
+          71,
+          120
+        ],
+        [
+          80,
+          120
+        ],
+        [
+          78,
+          120
+        ],
+        [
+          85,
+          120
+        ],
+        [
+          76,
+          120
+        ],
+        [
+          82,
+          120
+        ],
+        [
+          83,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 20,
+      "format": "batch",
+      "accept": 0,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 1.25,
+      "startPct": 1.25,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 19,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 100,
+      "overwritePct": 0,
+      "meanInk": 162,
+      "counts": [
+        [
+          4,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          2,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          1,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v2",
+      "people": 20,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 1.25,
+      "startPct": 1.25,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 19,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 100,
+      "overwritePct": 0,
+      "meanInk": 162,
+      "counts": [
+        [
+          4,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          2,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          1,
+          120
+        ],
+        [
+          1,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 6,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 288,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 243.5,
+      "counts": [
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 6,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 288,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 250,
+      "counts": [
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 6,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 288,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 232,
+      "counts": [
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ],
+        [
+          36,
+          36
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 8,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 384,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 87.5,
+      "localPeers": 5.25,
+      "movesPerActor": 0.13,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 318.75,
+      "counts": [
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 8,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 384,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 87.5,
+      "localPeers": 5.25,
+      "movesPerActor": 0.13,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 311,
+      "counts": [
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 8,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 384,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 87.5,
+      "localPeers": 5.25,
+      "movesPerActor": 0.13,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 296,
+      "counts": [
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          48,
+          48
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "typed",
+      "accept": 0,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 34.72,
+      "peerPct": 100,
+      "localPeers": 11,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 2.58,
+      "meanInk": 349,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "typed",
+      "accept": 0.3,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 99.83,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.2,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 0,
+      "meanInk": 396.5,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          71,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 396.5,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "typed",
+      "accept": 1,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 396.5,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "mixed",
+      "accept": 0,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 92.19,
+      "startPct": 92.19,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 11,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 5.67,
+      "meanInk": 326,
+      "counts": [
+        [
+          64,
+          72
+        ],
+        [
+          66,
+          72
+        ],
+        [
+          67,
+          72
+        ],
+        [
+          65,
+          72
+        ],
+        [
+          67,
+          72
+        ],
+        [
+          68,
+          72
+        ],
+        [
+          67,
+          72
+        ],
+        [
+          67,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "mixed",
+      "accept": 0.3,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 99.83,
+      "startPct": 99.83,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 380.5,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          71,
+          72
+        ],
+        [
+          72,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 99.83,
+      "startPct": 99.83,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 380.5,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          71,
+          72
+        ],
+        [
+          72,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "mixed",
+      "accept": 1,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 99.83,
+      "startPct": 99.83,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 380.5,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          71,
+          72
+        ],
+        [
+          72,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "batch",
+      "accept": 0,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 90.28,
+      "startPct": 90.28,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 11,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0.35,
+      "overwritePct": 0,
+      "meanInk": 318,
+      "counts": [
+        [
+          66,
+          72
+        ],
+        [
+          64,
+          72
+        ],
+        [
+          65,
+          72
+        ],
+        [
+          67,
+          72
+        ],
+        [
+          65,
+          72
+        ],
+        [
+          65,
+          72
+        ],
+        [
+          64,
+          72
+        ],
+        [
+          64,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "batch",
+      "accept": 0.3,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.24,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 3.23,
+      "overwritePct": 0,
+      "meanInk": 364,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 364,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 12,
+      "format": "batch",
+      "accept": 1,
+      "samples": 576,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 5.17,
+      "movesPerActor": 0.42,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": null,
+      "overwritePct": 0,
+      "meanInk": 364,
+      "counts": [
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ],
+        [
+          72,
+          72
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 16,
+      "format": "typed",
+      "accept": 0,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 19.27,
+      "startPct": 100,
+      "roomPct": 1.82,
+      "peerPct": 100,
+      "localPeers": 15,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 1.7,
+      "meanInk": 381,
+      "counts": [
+        [
+          21,
+          96
+        ],
+        [
+          14,
+          96
+        ],
+        [
+          19,
+          96
+        ],
+        [
+          21,
+          96
+        ],
+        [
+          20,
+          96
+        ],
+        [
+          15,
+          96
+        ],
+        [
+          20,
+          96
+        ],
+        [
+          18,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 16,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 100,
+      "startPct": 100,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 7,
+      "movesPerActor": 0.5,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 0,
+      "meanInk": 477,
+      "counts": [
+        [
+          96,
+          96
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          96,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 16,
+      "format": "mixed",
+      "accept": 0,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 62.37,
+      "startPct": 69.01,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 15,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 18.64,
+      "meanInk": 339,
+      "counts": [
+        [
+          65,
+          96
+        ],
+        [
+          60,
+          96
+        ],
+        [
+          63,
+          96
+        ],
+        [
+          56,
+          96
+        ],
+        [
+          55,
+          96
+        ],
+        [
+          58,
+          96
+        ],
+        [
+          63,
+          96
+        ],
+        [
+          59,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 16,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 95.96,
+      "startPct": 97.27,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 7.01,
+      "movesPerActor": 0.72,
+      "repeatsPerActor": 0.12,
+      "missedCrowdPct": 3.8,
+      "overwritePct": 0,
+      "meanInk": 443.25,
+      "counts": [
+        [
+          94,
+          96
+        ],
+        [
+          94,
+          96
+        ],
+        [
+          93,
+          96
+        ],
+        [
+          92,
+          96
+        ],
+        [
+          93,
+          96
+        ],
+        [
+          90,
+          96
+        ],
+        [
+          91,
+          96
+        ],
+        [
+          90,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 16,
+      "format": "batch",
+      "accept": 0,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 48.05,
+      "startPct": 48.05,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 15,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 0,
+      "meanInk": 316,
+      "counts": [
+        [
+          40,
+          96
+        ],
+        [
+          45,
+          96
+        ],
+        [
+          48,
+          96
+        ],
+        [
+          47,
+          96
+        ],
+        [
+          49,
+          96
+        ],
+        [
+          45,
+          96
+        ],
+        [
+          50,
+          96
+        ],
+        [
+          45,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 16,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 768,
+      "completePct": 100,
+      "priorPct": 90.49,
+      "startPct": 90.49,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 7.03,
+      "movesPerActor": 0.98,
+      "repeatsPerActor": 0.3,
+      "missedCrowdPct": 16.64,
+      "overwritePct": 0,
+      "meanInk": 424,
+      "counts": [
+        [
+          89,
+          96
+        ],
+        [
+          89,
+          96
+        ],
+        [
+          86,
+          96
+        ],
+        [
+          87,
+          96
+        ],
+        [
+          87,
+          96
+        ],
+        [
+          89,
+          96
+        ],
+        [
+          84,
+          96
+        ],
+        [
+          84,
+          96
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 20,
+      "format": "typed",
+      "accept": 0,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 6.15,
+      "startPct": 100,
+      "roomPct": 2.4,
+      "peerPct": 100,
+      "localPeers": 19,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 7.3,
+      "meanInk": 396.5,
+      "counts": [
+        [
+          6,
+          120
+        ],
+        [
+          9,
+          120
+        ],
+        [
+          8,
+          120
+        ],
+        [
+          9,
+          120
+        ],
+        [
+          8,
+          120
+        ],
+        [
+          3,
+          120
+        ],
+        [
+          9,
+          120
+        ],
+        [
+          7,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 20,
+      "format": "typed",
+      "accept": 0.6,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 89.58,
+      "startPct": 100,
+      "roomPct": 79.79,
+      "peerPct": 100,
+      "localPeers": 9.4,
+      "movesPerActor": 0.41,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0.21,
+      "overwritePct": 2.01,
+      "meanInk": 529.75,
+      "counts": [
+        [
+          108,
+          120
+        ],
+        [
+          110,
+          120
+        ],
+        [
+          107,
+          120
+        ],
+        [
+          109,
+          120
+        ],
+        [
+          109,
+          120
+        ],
+        [
+          105,
+          120
+        ],
+        [
+          110,
+          120
+        ],
+        [
+          102,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 20,
+      "format": "mixed",
+      "accept": 0,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 37.19,
+      "startPct": 59.69,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 19,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 27.44,
+      "meanInk": 323.5,
+      "counts": [
+        [
+          43,
+          120
+        ],
+        [
+          43,
+          120
+        ],
+        [
+          49,
+          120
+        ],
+        [
+          52,
+          120
+        ],
+        [
+          39,
+          120
+        ],
+        [
+          43,
+          120
+        ],
+        [
+          43,
+          120
+        ],
+        [
+          45,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 20,
+      "format": "mixed",
+      "accept": 0.6,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 79.58,
+      "startPct": 82.29,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 9.04,
+      "movesPerActor": 0.51,
+      "repeatsPerActor": 0.01,
+      "missedCrowdPct": 1.25,
+      "overwritePct": 0.56,
+      "meanInk": 462,
+      "counts": [
+        [
+          97,
+          120
+        ],
+        [
+          91,
+          120
+        ],
+        [
+          93,
+          120
+        ],
+        [
+          91,
+          120
+        ],
+        [
+          96,
+          120
+        ],
+        [
+          93,
+          120
+        ],
+        [
+          103,
+          120
+        ],
+        [
+          100,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 20,
+      "format": "batch",
+      "accept": 0,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 16.25,
+      "startPct": 16.25,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 19,
+      "movesPerActor": 0,
+      "repeatsPerActor": 0,
+      "missedCrowdPct": 0,
+      "overwritePct": 0,
+      "meanInk": 282,
+      "counts": [
+        [
+          20,
+          120
+        ],
+        [
+          15,
+          120
+        ],
+        [
+          21,
+          120
+        ],
+        [
+          19,
+          120
+        ],
+        [
+          19,
+          120
+        ],
+        [
+          19,
+          120
+        ],
+        [
+          25,
+          120
+        ],
+        [
+          18,
+          120
+        ]
+      ]
+    },
+    {
+      "arm": "v3",
+      "people": 20,
+      "format": "batch",
+      "accept": 0.6,
+      "samples": 960,
+      "completePct": 100,
+      "priorPct": 58.23,
+      "startPct": 58.23,
+      "roomPct": 100,
+      "peerPct": 100,
+      "localPeers": 9.03,
+      "movesPerActor": 0.58,
+      "repeatsPerActor": 0.04,
+      "missedCrowdPct": 6.25,
+      "overwritePct": 0,
+      "meanInk": 416,
+      "counts": [
+        [
+          67,
+          120
+        ],
+        [
+          71,
+          120
+        ],
+        [
+          68,
+          120
+        ],
+        [
+          67,
+          120
+        ],
+        [
+          71,
+          120
+        ],
+        [
+          66,
+          120
+        ],
+        [
+          74,
+          120
+        ],
+        [
+          75,
+          120
+        ]
+      ]
+    }
+  ]
+}

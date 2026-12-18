@@ -1,0 +1,19 @@
+{
+  "commit": "74c464a211b0e2eaa2045e1821c1897073d2244b",
+  "files": {
+    "public/things-scene.js": "a246a634d9a9922e0b8d2833faadddbeb3734afe",
+    "server/coherent-seams.js": "28c96f9ee1f9a64f2d47e4ba3265957aae8fb040",
+    "server/density.js": "26bf62926948b9af5f89f319110e88c7589763d2",
+    "server/expiration.js": "d5a0c799769aa4efef6be44b13b0a991b5185e77",
+    "server/resize-plan.js": "95de0cb46247fe40b59ca68ae47084effa5a83be",
+    "server/resize-staging.js": "45f0fc8ff1a88159c7046203d2401d8c3376998c",
+    "server/retention.js": "6772928f1c2c1ca85e4a069d7e90c48f3c5f2b04",
+    "server/topology.js": "6a1e400e3e2cbc79dec7278b56212aaed798c95c",
+    "server/world.js": "2f9b1cf370df854d4f5bd604e287e96f3e3fe1f7",
+    "shared/freshness.js": "929121b931802912bab82f75608ed5265f796682",
+    "shared/profile-colors.js": "3c0a26b5bfe342ea06b93b2ed24b88d7beb50f0b",
+    "shared/unicode-width-data.js": "c3670689267464a63db45c535f4464dd7f7d2af0",
+    "shared/width.js": "4c578f780709377d7d0f6fb2afd73656449e6518",
+    "shared/world.js": "3b41cc92ddcae259b0e7039859cae3b639f98c93"
+  }
+}
