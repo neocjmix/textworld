@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>사물 3D 시안 · Literally</title>
+  <link rel="stylesheet" href="/fonts/sarasa.css">
+  <link rel="stylesheet" href="/things-lab.css">
+</head>
+<body>
+  <header>
+    <h1>사물 3D 시안</h1>
+    <p class="lead">지도의 키워드 사물(나무·집·꽃·물·길)을 3D 모델로 다시 만들고, 외곽선 없는 부드러운 카툰 셰이더를 다섯 가지로 맞춰 본 시안입니다. 아래에서 시안을 고르고, 셰이더 값을 직접 바꿔 볼 수 있습니다. 지도에는 아직 적용하지 않았습니다.</p>
+  </header>
+
+  <nav class="chips" id="presets" aria-label="시안"></nav>
+  <p class="note" id="preset-note"></p>
+
+  <section>
+    <h2>가까이 보기 <small>끌어서 돌리기</small></h2>
+    <nav class="chips small" id="kinds" aria-label="사물"></nav>
+    <div class="stage"><canvas id="closeup" aria-label="선택한 사물의 3D 미리보기"></canvas></div>
+  </section>
+
+  <section>
+    <h2>지도 크기 <small>실제 글자 크기 기준</small></h2>
+    <div class="row"><label><input type="checkbox" id="zoom2"> 2배로 보기</label></div>
+    <div class="stage map"><canvas id="map" aria-label="지도 위에 놓인 사물"></canvas></div>
+  </section>
+
+  <section>
+    <h2>모아 보기</h2>
+    <div class="stage"><canvas id="sheet" aria-label="모든 사물"></canvas></div>
+  </section>
+
+  <section>
+    <details id="tuning" open>
+      <summary>셰이더 조절</summary>
+      <div class="controls" id="controls"></div>
+      <div class="row">
+        <button type="button" id="reset">이 시안 값으로 되돌리기</button>
+        <button type="button" id="copy">값 복사</button>
+      </div>
+      <pre id="values" hidden></pre>
+    </details>
+  </section>
+  <script type="module" src="/things-lab.js"></script>
+</body>
+</html>
