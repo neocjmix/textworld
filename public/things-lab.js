@@ -5,10 +5,10 @@ import { THREE, KINDS, PRESETS, PARAMS, COLORS, createToonMaterial, contactShado
 const $ = id => document.getElementById(id);
 const dpr = Math.min(3, devicePixelRatio || 1);
 const params = new URLSearchParams(location.search);
-let presetId = PRESETS[params.get('preset')] ? params.get('preset') : 'pastel';
+let presetId = PRESETS[params.get('preset')] ? params.get('preset') : 'chosen';
 let settings = { ...PRESETS[presetId] };
 let kind = KINDS[params.get('kind')] ? params.get('kind') : 'house';
-let lightYaw = -35;
+let lightYaw = PRESETS[presetId].lightYaw ?? -35;
 
 const material = createToonMaterial();
 const cache = new Map();
@@ -180,11 +180,11 @@ function controls() {
 let pending = null;
 const schedule = () => { clearTimeout(pending); requestClose(); pending = setTimeout(() => { drawSheet(); drawMap(); showValues(); }, 120); };
 function showValues() {
-  const { name, note, ...values } = settings;
+  const { name, note, lightYaw: _, ...values } = settings;
   $('values').textContent = JSON.stringify({ preset: presetId, lightYaw, ...values });
 }
 function choosePreset(id) {
-  presetId = id; settings = { ...PRESETS[id] }; $('preset-note').textContent = PRESETS[id].note;
+  presetId = id; settings = { ...PRESETS[id] }; lightYaw = PRESETS[id].lightYaw ?? -35; $('preset-note').textContent = PRESETS[id].note;
   history.replaceState(null, '', `?preset=${id}&kind=${kind}`);
   controls(); renderAll();
 }

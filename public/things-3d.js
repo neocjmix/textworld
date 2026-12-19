@@ -250,7 +250,12 @@ function house(seed) {
 
 function flower(seed) {
   const m = new Model(seed);
-  moundOf(m, .75, .55, '#86bd5c', .14);
+  // A low rosette of leaves at the root, not a patch of lawn: the map is the ground.
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2 + m.r(-.2, .2), d = m.r(.12, .3);
+    m.add(new THREE.SphereGeometry(1, 12, 8), p => mix3(rgb('#4e8f3e'), rgb('#9acb6c'), smooth(0, .12, p.y)),
+      { matrix: compose(V(Math.cos(a) * d, .04, Math.sin(a) * d), [m.r(.1, .35), -a, 0], [.2, .045, .085]), ao: groundAO(.6, .1), vary: .06 });
+  }
   const heads = [
     { at: [-.28, .95, .05], color: ['#e8708f', '#ffc2d1'], petals: 6, size: .2 },
     { at: [.18, 1.22, -.12], color: ['#f2a93b', '#ffe08a'], petals: 8, size: .19 },
@@ -303,31 +308,43 @@ function water(m, rx, rz, y, { deep = '#3f97bf', shallow = '#8fd3df', edge = '#c
   const g = new THREE.ShapeGeometry(blobShape(rx, rz, m.seed % 97), 24); g.rotateX(-Math.PI / 2); g.translate(0, y, 0);
   m.add(g, p => { const d = Math.hypot(p.x / rx, p.z / rz); return d > .82 ? mix3(rgb(shallow), rgb(edge), smooth(.82, 1, d)) : mix3(rgb(deep), rgb(shallow), smooth(.1, .82, d)); }, { gloss: 1, vary: .04, freq: 3 });
 }
+// A ribbon along x with rounded ends; v runs -1..1 across it.
+function ribbon(L, halfWidth, centre, height, segments = 48, across = 8) {
+  const g = new THREE.PlaneGeometry(L, 2, segments, across); g.rotateX(-Math.PI / 2);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), v = p.getZ(i), t = Math.abs(x) / (L / 2), end = Math.max(0, t - .78) / .22;
+    const w = halfWidth(x) * Math.sqrt(Math.max(0, 1 - end * end));
+    p.setXYZ(i, x, height(x, v), centre(x) + v * w);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 function pond(seed) {
   const m = new Model(seed);
-  moundOf(m, 2.0, 1.4, '#93c766', .14);
-  water(m, 1.45, .95, .13);
-  for (let i = 0; i < 16; i++) {
-    const a = i / 16 * Math.PI * 2 + m.r(-.1, .1), k = m.r(.95, 1.08);
-    pebble(m, V(Math.cos(a) * 1.45 * k, .11, Math.sin(a) * .95 * k), m.r(.11, .2), m.rand() < .3 ? '#a9a497' : '#c3b9a6');
+  // No lawn: a shallow sandy basin sits straight on the paper.
+  m.add(blob(1, 4, .07, 1.3, seed), p => mix3(rgb('#cdbb9c'), rgb('#e8dcc4'), smooth(-.02, .05, p.y)), { matrix: compose(V(0, -.02, 0), [0, 0, 0], [1.62, .08, 1.1]), ao: groundAO(.7, .06), vary: .1, freq: 4 });
+  water(m, 1.42, .93, .07);
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * Math.PI * 2 + m.r(-.1, .1), k = m.r(.97, 1.08);
+    pebble(m, V(Math.cos(a) * 1.45 * k, .05, Math.sin(a) * .95 * k), m.r(.1, .19), m.rand() < .3 ? '#a9a497' : '#c3b9a6');
   }
   for (let i = 0; i < 3; i++) {
     const pad = new THREE.CylinderGeometry(.2, .2, .025, 20, 1, false, .35, Math.PI * 2 - .35);
-    const at = V(m.r(-.8, .6), .15, m.r(-.45, .45));
+    const at = V(m.r(-.8, .5), .09, m.r(-.4, .4));
     m.add(pad, p => mix3(rgb('#4f9a48'), rgb('#86c766'), smooth(-.2, .2, p.x - at.x)), { matrix: compose(at, [0, m.r(0, 6), 0], m.r(.8, 1.2)), gloss: .4 });
     if (i === 0) for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; const petal = new THREE.SphereGeometry(1, 10, 6); petal.scale(.08, .03, .04); petal.translate(.06, 0, 0); petal.rotateZ(.5); petal.rotateY(a);
       m.add(petal, '#f7a9c4', { matrix: compose(at.clone().add(V(0, .06, 0))), gloss: .2 }); }
   }
-  // Reeds and cattails at one end.
-  const reedAt = V(1.25, .08, -.55);
-  grassTuft(m, reedAt, { count: 12, height: .75, spread: .22, color: '#5f9a45', tip: '#a8cc6a' });
+  // Reeds and cattails growing out of the stones at one end.
+  const reedAt = V(1.2, .04, -.5);
+  grassTuft(m, reedAt, { count: 12, height: .75, spread: .2, color: '#5f9a45', tip: '#a8cc6a' });
   for (let i = 0; i < 3; i++) {
     const at = reedAt.clone().add(V(m.r(-.15, .15), 0, m.r(-.1, .15))), h = m.r(.75, 1);
     m.add(new THREE.CylinderGeometry(.012, .018, h, 5).translate(0, h / 2, 0), '#6e9c49', { matrix: compose(at) });
     m.add(new THREE.CapsuleGeometry(.04, .16, 4, 8), '#8a5a36', { matrix: compose(at.clone().add(V(0, h - .05, 0))), vary: .1 });
   }
-  grassTuft(m, V(-1.5, 0, .5), { count: 8 }); grassTuft(m, V(-.6, 0, 1.05), { count: 6, height: .22 });
-  return { geometry: m.build(), shadow: [2.0, 1.4] };
+  return { geometry: m.build(), shadow: [1.75, 1.2] };
 }
 
 function stones(seed) {
@@ -362,32 +379,35 @@ function bridge(seed) {
 }
 
 function stream(seed) {
-  const m = new Model(seed), L = 3.4, Wd = .75;
-  moundOf(m, L / 2 + .3, .9, '#93c766', .1);
-  const g = new THREE.PlaneGeometry(L, Wd, 40, 6); g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + Math.sin(p.getX(i) * 1.6 + seed) * .12);
-  g.translate(0, .1, 0); g.computeVertexNormals();
-  m.add(g, q => { const across = Math.abs(q.z - Math.sin(q.x * 1.6 + seed) * .12) / (Wd / 2); return mix3(rgb('#3f97bf'), rgb('#bfeae6'), smooth(.15, 1, across)); }, { gloss: 1, vary: .05 });
-  for (let i = 0; i < 18; i++) {
-    const x = -L / 2 + m.r(0, L), side = m.rand() < .5 ? -1 : 1, z = Math.sin(x * 1.6 + seed) * .12 + side * (Wd / 2 + m.r(0, .08));
-    pebble(m, V(x, .08, z), m.r(.07, .14), m.rand() < .4 ? '#a9a497' : '#c6bca9');
+  const m = new Model(seed), L = 3.4, Wd = .75, centre = x => Math.sin(x * 1.6 + seed) * .12;
+  // A wet sandy bed a little wider than the water, then the water itself.
+  m.add(ribbon(L + .25, x => Wd / 2 + .13 + Math.sin(x * 3.1 + seed) * .03, centre, () => .015), '#dccdb0', { ao: .85, vary: .1, freq: 4 });
+  m.add(ribbon(L, () => Wd / 2, centre, (x, v) => .05 + .012 * (1 - v * v)), (q) => {
+    const across = Math.abs(q.z - centre(q.x)) / (Wd / 2);
+    return mix3(rgb('#3f97bf'), rgb('#bfeae6'), smooth(.15, 1, across));
+  }, { gloss: 1, vary: .05 });
+  for (let i = 0; i < 20; i++) {
+    const x = -L / 2 + .25 + m.r(0, L - .5), side = m.rand() < .5 ? -1 : 1, z = centre(x) + side * (Wd / 2 + m.r(.02, .12));
+    pebble(m, V(x, .03, z), m.r(.06, .13), m.rand() < .4 ? '#a9a497' : '#c6bca9');
   }
-  for (let i = 0; i < 4; i++) grassTuft(m, V(-L / 2 + .3 + i * .95, 0, (i % 2 ? 1 : -1) * (Wd / 2 + .22)), { count: 7 });
-  return { geometry: m.build(), shadow: [1.9, .95] };
+  grassTuft(m, V(-.7, .02, centre(-.7) + Wd / 2 + .18), { count: 6, height: .3 });
+  grassTuft(m, V(.9, .02, centre(.9) - Wd / 2 - .18), { count: 6, height: .28 });
+  return { geometry: m.build(), shadow: [1.8, .6] };
 }
 
 function road(seed) {
   const m = new Model(seed), L = 3.4, Wd = .6;
-  moundOf(m, L / 2 + .25, .75, '#97c96a', .08);
-  const g = new THREE.PlaneGeometry(L, Wd, 34, 8); g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const z = p.getZ(i) / (Wd / 2); p.setY(i, .085 + .035 * (1 - z * z)); }
-  g.computeVertexNormals();
-  m.add(g, q => { const z = q.z / (Wd / 2), rut = Math.exp(-(((Math.abs(z) - .45) / .12) ** 2)); return mix3(mix3(rgb('#dcc29a'), rgb('#c9a97c'), Math.abs(z)), rgb('#a88660'), rut * .75); }, { vary: .1, freq: 6 });
-  for (let i = 0; i < 14; i++) pebble(m, V(-L / 2 + m.r(0, L), .11, m.r(-Wd / 2, Wd / 2)), m.r(.03, .06), '#b5a68d');
-  for (let i = 0; i < 6; i++) grassTuft(m, V(-L / 2 + .2 + i * .6, 0, (i % 2 ? 1 : -1) * (Wd / 2 + .08)), { count: 6, height: .22 });
-  return { geometry: m.build(), shadow: [1.85, .7] };
+  // Packed earth with soft, uneven edges and two wheel ruts.
+  const half = x => Wd / 2 + (noise3(x * 2.2 + seed, 0, 0) - .5) * .1;
+  m.add(ribbon(L, half, () => 0, (x, v) => .02 + .035 * (1 - v * v)), q => {
+    const z = Math.abs(q.z) / (Wd / 2), rut = Math.exp(-(((z - .45) / .12) ** 2));
+    return mix3(mix3(rgb('#dcc29a'), rgb('#c9a97c'), z), rgb('#a88660'), rut * .75);
+  }, { ao: q => lerp(.8, 1, smooth(.01, .04, q.y)), vary: .1, freq: 6 });
+  for (let i = 0; i < 16; i++) pebble(m, V(-L / 2 + .3 + m.r(0, L - .6), .045, m.r(-Wd / 2, Wd / 2)), m.r(.03, .06), '#b5a68d');
+  for (let i = 0; i < 6; i++) pebble(m, V(-L / 2 + .4 + i * .52, .02, (i % 2 ? 1 : -1) * (Wd / 2 + .05)), m.r(.05, .08), '#c9bda6');
+  grassTuft(m, V(-.9, .01, Wd / 2 + .07), { count: 4, height: .18, spread: .08 });
+  grassTuft(m, V(1.1, .01, -Wd / 2 - .07), { count: 4, height: .16, spread: .08 });
+  return { geometry: m.build(), shadow: [1.75, .45] };
 }
 
 export const KINDS = {
@@ -461,6 +481,9 @@ export const PARAMS = [
 export const COLORS = [['key', '빛 색'], ['shadow', '그늘 색'], ['sky', '하늘 반사'], ['ground', '땅 반사'], ['rimColor', '가장자리 빛 색']];
 
 export const PRESETS = {
+  chosen: { name: 'F 확정안', note: '소유자가 고른 값. 한 단계 경계를 또렷하게 두고, 감싸는 빛과 밝은 그늘(장밋빛), 깊은 AO, 높은 채도·낮은 대비. 가장자리 빛·반짝임·얼룩·종이 결 없음.',
+    bands: 1, soft: 0, wrap: .5, lift: .51, grad: .33, hemi: 0, ao: .8, rim: 0, rimPower: 1, spec: 0, specSize: 0, noise: 0, noiseScale: 1, grain: 0, sat: 1.28, contrast: .79, exposure: 1.21,
+    key: '#fff6ea', shadow: '#c79aa2', sky: '#fff2e6', ground: '#d4dcc0', rimColor: '#ffe3d6', lightYaw: -23 },
   pastel: { name: 'A 말랑 파스텔', note: '두 단계를 아주 부드럽게 잇고 그늘은 라벤더로. 가장 몽글몽글하다.',
     bands: 2, soft: .7, wrap: .35, lift: .2, grad: .55, hemi: .35, ao: .55, rim: .35, rimPower: 2.6, spec: .25, specSize: .35, noise: 0, noiseScale: 4, grain: .015, sat: .92, contrast: .95, exposure: 1.06,
     key: '#fff8ef', shadow: '#b9aedb', sky: '#fff6e8', ground: '#d8e6c8', rimColor: '#fff2d6' },
