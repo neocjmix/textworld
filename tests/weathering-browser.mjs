@@ -68,7 +68,10 @@ try {
   assert.equal(await page.getAttribute('#action', 'data-action'), 'heart', 'the chosen action is pinned to the button');
   assert.equal(await page.evaluate(() => localStorage.getItem('textworld-action')), 'heart');
   await page.waitForSelector('.heart-burst', { state: 'attached', timeout: 1000 });
+  await page.waitForTimeout(350);
   await page.screenshot({ path: 'test-results/weathering-heart-iphone.png' });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/weathering-heart-iphone-2.png' });
   await page.waitForFunction(([x, y, s]) => window.textworld.inspect().cells.find(c => c.x === x && c.y === y)?.stage === s, [x0, y0, Math.max(0, faded - 2)], { timeout: 5000 });
   await observer.waitForSelector('.heart-burst', { state: 'attached', timeout: 2000 });
   // The pinned heart fires again on a plain tap after its cooldown.

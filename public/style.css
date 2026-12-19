@@ -200,75 +200,56 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .action-menu {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 6px);
   translate: -50% 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px;
-  border: var(--hud-border);
-  border-radius: 24px;
-  background: rgb(250 250 250 / 97%);
-  box-shadow: var(--hud-shadow);
-  pointer-events: auto;
+  gap: 6px;
+  pointer-events: none;
   touch-action: none;
-  transform-origin: 50% 100%;
-  animation: action-menu-open 140ms ease-out;
 }
 .action-menu[hidden] { display: none; }
-@keyframes action-menu-open { from { opacity: 0; transform: translateY(6px) scale(.92); } }
 .action-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  width: calc(var(--hud-size) + 6px);
-  height: calc(var(--hud-size) + 10px);
-  border-radius: 20px;
-  color: #484848;
-  font-size: 10px;
-  line-height: 12px;
-  white-space: nowrap;
+  touch-action: none;
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
+  animation: action-item-open 160ms ease-out backwards;
 }
-.action-item svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; }
-.action-item[aria-checked="true"] { color: #111; font-weight: 600; }
-.action-item.highlighted, .action-item:active { background: #e6e6e6; }
-@media (hover: hover) { .action-item:hover { background: #efefef; } }
+.action-item:nth-last-child(2) { animation-delay: 30ms; }
+.action-item:nth-last-child(3) { animation-delay: 60ms; }
+@keyframes action-item-open { from { opacity: 0; transform: translateY(10px) scale(.8); } }
+.action-item svg { fill: none; stroke: currentColor; }
+.action-item[aria-checked="true"] { color: #111; border-color: rgb(0 0 0 / 30%); }
+.action-item.highlighted { filter: brightness(.9); transform: scale(1.08); }
+@media (hover: hover) { .action-item:hover { filter: brightness(.96); } }
 #heart-layer { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
-.heart-burst { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--heart); }
-.heart-ring {
+.heart-ripple { position: absolute; inset: 0; width: 100%; height: 100%; }
+.heart-burst { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.heart-float {
   position: absolute;
-  left: calc(var(--reach-x) * -1);
-  top: calc(var(--reach-y) * -1);
-  width: calc(var(--reach-x) * 2);
-  height: calc(var(--reach-y) * 2);
-  border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--heart) 22%, transparent), transparent);
-  animation: heart-ring 900ms ease-out forwards;
-}
-.heart-spark {
-  position: absolute;
-  left: 0;
-  top: 0;
+  left: var(--x);
+  top: calc(var(--lift) * -1);
+  color: var(--color);
+  font-size: var(--size);
   font-style: normal;
-  font-size: 13px;
   line-height: 1;
-  transform: translate(-50%, -50%);
-  animation: heart-spark 900ms cubic-bezier(.2, .7, .3, 1) forwards;
+  text-shadow: 0 1px 2px rgb(150 0 30 / 25%);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.4);
+  animation: heart-float var(--duration) cubic-bezier(.25, .6, .35, 1) var(--delay) forwards;
 }
-@keyframes heart-ring { from { transform: scale(.15); opacity: .9; } to { transform: scale(1); opacity: 0; } }
-@keyframes heart-spark {
-  from { transform: translate(-50%, -50%) scale(.6); opacity: 1; }
-  70% { opacity: .9; }
-  to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1); opacity: 0; }
+@keyframes heart-float {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
+  15% { opacity: 1; transform: translate(-50%, -70%) scale(1.1); }
+  35% { transform: translate(calc(-50% + var(--drift) * .3), calc(-50% - var(--rise) * .3)) scale(1) rotate(-6deg); }
+  65% { opacity: .9; transform: translate(calc(-50% + var(--drift) * -.1), calc(-50% - var(--rise) * .65)) scale(1) rotate(5deg); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--drift)), calc(-50% - var(--rise))) scale(.85) rotate(-3deg); }
 }
+@keyframes heart-fade { 0%, 100% { opacity: 0; transform: translate(-50%, -100%); } 30%, 70% { opacity: 1; transform: translate(-50%, -100%); } }
 @media (prefers-reduced-motion: reduce) {
-  .action-menu { animation: none; }
-  .heart-ring { animation-duration: 600ms; }
+  .action-item { animation: none; }
+  .heart-float { animation-name: heart-fade; }
 }
 #update {
   position: absolute;

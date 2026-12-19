@@ -176,7 +176,9 @@ function cellScreen(x, y) {
   const dy = wrap(y + .5 - camera.y - v.rows / 2, world.height) + v.rows / 2;
   return { x: dx * d.width, y: dy * d.height };
 }
-const hearts = createHeartBursts($('heart-layer'), { project: cellScreen, cell: () => dimensions(), reducedMotion: () => reducedMotion() });
+const hearts = createHeartBursts($('heart-layer'), { project: cellScreen, cell: () => dimensions(), reducedMotion: () => reducedMotion(),
+  // The same dot grid draw() paints, so the ripple runs through the visible dots.
+  grid: () => { const d = dimensions(); return { spacing: 26 * zoom, size: Math.max(1, 1.3 * zoom), originX: (camera.x - dotOrigin.x) * d.width, originY: (camera.y - dotOrigin.y) * d.height }; } });
 const visible = () => {
   const d = dimensions();
   return { cols: size.width / d.width, rows: size.height / d.height };
@@ -870,7 +872,7 @@ function heart() {
   if (!connected || now - lastHeart < HEART_COOLDOWN_MS) return;
   if (!send({ type: 'heart', id: `heart-${++heartRequest}`, epoch: world?.epoch })) return;
   lastHeart = now;
-  hearts.burst(cursor.x, cursor.y, peers.get(selfId)?.color || ink);
+  hearts.burst(cursor.x, cursor.y);
 }
 const ACTIONS = { jump: { label: '점프', run: jump }, heart: { label: '하트', run: heart } };
 let savedAction = null;
@@ -1136,7 +1138,7 @@ function receiveRegionFrame(frame) {
   for (const id of jumps) if (id !== selfId) peerCursors.jump(id);
   for (const id of regions.last.hearts || []) {
     const peer = id === selfId ? null : peers.get(id);
-    if (peer) hearts.burst(peer.x, peer.y, peer.color);
+    if (peer) hearts.burst(peer.x, peer.y);
   }
   return true;
 }
