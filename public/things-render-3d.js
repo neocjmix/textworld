@@ -6,6 +6,7 @@
 import { THREE, KINDS, PIECES } from './things-3d.js';
 import { DIR as dir, RIGHT as right, UP as up, lineRGB } from './things-style.js';
 import { modelKey } from './things-layer.js';
+import { GROUND_IDS, groundSprite } from './things-ground.js';
 
 const SUPERSAMPLE = 2, MAX_MODELS = 96;
 const DIR = new THREE.Vector3(...dir), RIGHT = new THREE.Vector3(...right), UP = new THREE.Vector3(...up);
@@ -127,11 +128,17 @@ function renderSprite(p, ppu, scale, style, rgb) {
 }
 
 
-/** A renderer for the thing layer with this style; `ink` is the text colour. */
+/**
+ * A renderer for the thing layer with this style. Lines take the colour of the
+ * word that made the thing (`p.ink`), or `ink`, the text colour. Flat ground
+ * (roads, water, pavement) is vector line art, without WebGL.
+ */
 export function createRenderer(style, ink) {
-  const rgb = lineRGB(style, ink);
   return {
     get available() { return !glFailed; },
-    render: (p, ppu, scale) => renderSprite(p, ppu, scale, style, rgb),
+    render: (p, ppu, scale) => {
+      const rgb = lineRGB(style, p.ink || ink);
+      return GROUND_IDS.has(p.id) ? groundSprite(p, ppu, scale, style, rgb) : renderSprite(p, ppu, scale, style, rgb);
+    },
   };
 }

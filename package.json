@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build-assets.mjs",
+    "bake:ground": "node scripts/bake-ground.mjs",
     "prestart": "npm run build",
     "start": "node server/index.js",
     "deploy:production": "node scripts/deploy-production.mjs",

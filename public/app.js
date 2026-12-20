@@ -222,6 +222,11 @@ function inkOpacity(cell) {
   if (Number.isInteger(cell.stage)) return STAGE_OPACITY[cell.stage] ?? STAGE_OPACITY.at(-1);
   return freshnessStyle(freshnessBands[cell.version]).opacity;
 }
+// The colour a glyph is drawn in: your own unconfirmed ink, or its author's.
+// Keyword things draw their lines in the colour of the word that made them.
+function inkColor(cell) {
+  return typeof cell.version === 'string' ? (peers.get(selfId)?.color || ink) : (colorBands[cell.version] || ink);
+}
 function refreshLocalCells() {
   localCells = world && pending.size ? projectLocalCells(cells, pending.values(), world) : cells;
   thingsDirty = true;
@@ -342,7 +347,7 @@ function updateCursorSurface() {
   app.style.setProperty('--cursor-y', `${y}px`);
   const position = cursorMotion.position;
   const far = Math.hypot(x - position.x, y - position.y) > Math.max(size.width, size.height) / 2;
-  cursorMotion.setTarget({ x, y }, { immediate: !cursorPositionReady || far || composing || viewportMotion, timeConstant: 65 });
+  cursorMotion.setTarget({ x, y }, { immediate: !cursorPositionReady || far || composing || viewportMotion, timeConstant: 28 });
   cursorPositionReady = true;
   updateNativeSurface();
 }
@@ -498,7 +503,7 @@ function drawThings(d, dpr) {
   const now = performance.now();
   if (thingsDirty && now - thingsBuilt >= 120) {
     thingsDirty = false; thingsBuilt = now;
-    const items = buildScene(localCells, world, inkOpacity, { grid: thingGrid });
+    const items = buildScene(localCells, world, inkOpacity, { grid: thingGrid, ink: inkColor });
     thingCount = items.length; things.setItems(items);
   } else if (thingsDirty && !thingsTimer) thingsTimer = setTimeout(() => { thingsTimer = null; schedule(); }, 130);
   const dx = shortest(cursor.x - camera.x, world.width), dy = shortest(cursor.y - camera.y, world.height);

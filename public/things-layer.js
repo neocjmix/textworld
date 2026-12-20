@@ -5,7 +5,7 @@
 // things-render-2d.js) turns one placement into a sprite, once.
 import { visibleInstances } from './paint-damage.js';
 import { CELL, hash } from './things-scene.js';
-import { UNIT, RIGHT, UP, groundOf, yawOf } from './things-style.js';
+import { UNIT, RIGHT, UP, groundOf, yawOf, project } from './things-style.js';
 
 export { UNIT };
 // Small things are drawn a little larger than life so they read beside text.
@@ -15,8 +15,10 @@ const FOOT = { tree: 1, house: 5, flower: -1 };
 // Ribbons are wider on the map than in the lab so they read under a line of text.
 const RIBBON = { stream: 1.25, road: 1 };
 const BUILDINGS = ['apartment', 'shops', 'tower', 'hall'], TILE = 12;
-// One lot is one diamond of the ground grid: 6 columns × 1 row of text (54 px across).
-const LOT = 54 / UNIT / Math.SQRT2, MAX_LOTS = 36, LOT_WIDE = { apartment: 2.4, shops: 2.4, tower: 2.6, hall: 1.9 };
+// A building is as wide as its word (front width in model units per text column), within limits.
+const PER_COLUMN = { apartment: 1, shops: 1.05, tower: .85, hall: 1.1 }, FLOORS = { apartment: [3, 2], shops: [2, 1], tower: [4, 3], hall: [2, 1] };
+// The lattice guide: shown within GUIDE_NEAR px of paved cells, GUIDE_R cells around the cursor.
+const GUIDE_NEAR = 80, GUIDE_R = 3.2;
 const VARIANTS = 4, SCALES = [1, 1.5, 2, 3, 4], MAX_SPRITES = 320, BUDGET_MS = 10;
 const quant = (v, step) => Math.round(v / step) * step;
 
@@ -46,70 +48,26 @@ export function placements(item) {
     }
     case 'forest': return item.members.map(t => standing(t, item.x + t.x, item.y + t.y));
     case 'village': {
-      // Houses that gathered become a city block on the isometric ground grid:
-      // each house claims the lot under it, gaps between claimed lots fill in,
-      // and every lot raises its own building (more houses on a lot, more floors).
-      const L = LOT, base = groundOf(item.x / UNIT, item.y / UNIT), lots = new Map(), at = (i, j) => i + ',' + j;
-      for (const [dx, dy, type] of item.members ?? [[0, 0]]) {
-        const g = groundOf(dx / UNIT, dy / UNIT), i = Math.round((base[0] + g[0]) / L), j = Math.round((base[1] + g[1]) / L), was = lots.get(at(i, j));
-        lots.set(at(i, j), { i, j, houses: (was?.houses ?? 0) + 1, type: type ?? was?.type ?? null });
-      }
-      for (let pass = 0; pass < 2 && lots.size < MAX_LOTS; pass++) {
-        const add = [];
-        for (const { i, j } of lots.values()) for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
-          if (lots.has(at(a, b))) continue;
-          const n = [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]].filter(([c, d]) => lots.has(at(c, d))).length;
-          if (n >= 2) add.push({ i: a, j: b, houses: 0 });
-        }
-        for (const lot of add) if (lots.size < MAX_LOTS) lots.set(at(lot.i, lot.j), lot);
-      }
-      const list = [...lots.values()], seed = item.seed ?? 0, out = [];
-      const rel = lot => [quant(lot.i * L - base[0], .01), quant(lot.j * L - base[1], .01)];
-      const screen = ([gx, gz]) => [gx * RIGHT[0] + gz * RIGHT[2], -(gx * UP[0] + gz * UP[2])];
-      // The pavement under the block, one flat model (cut into tiles if large).
-      const centres = list.map(rel), pts = centres.map(screen), pad = L * .75 + .5;
-      const X0 = Math.min(...pts.map(q => q[0])) - pad, X1 = Math.max(...pts.map(q => q[0])) + pad, V0 = Math.min(...pts.map(q => q[1])) - pad, V1 = Math.max(...pts.map(q => q[1])) + pad;
-      const nx = Math.ceil((X1 - X0) / TILE), nu = Math.ceil((V1 - V0) / TILE);
-      for (let i = 0; i < nx; i++) for (let j = 0; j < nu; j++) {
-        const crop = nx * nu === 1 ? null : [X0 + i * TILE, Math.min(X1, X0 + (i + 1) * TILE), -Math.min(V1, V0 + (j + 1) * TILE), -(V0 + j * TILE)];
-        out.push({ id: 'block', variant: 0, x: item.x, y: item.y, z: -.5, size: 1, yaw: 0, shadow: false, opts: { lots: centres, size: L }, crop,
-          reach: Math.hypot(Math.max(-X0, X1), Math.max(-V0, V1)) * UNIT });
-      }
-      for (const lot of list) {
-        const [gx, gz] = rel(lot), [sx, sy] = screen([gx, gz]), x = item.x + sx * UNIT, y = item.y + sy * UNIT, h = k => hash(seed + lot.i * 131 + lot.j * 37, k);
-        if (!lot.houses && h(3) < .4) {
-          // A small park: two round trees on an empty lot.
-          for (const [ox, oy] of [[-9, -2], [8, 3]]) out.push({ id: h(5) < .5 ? 'tree' : 'fruitTree', variant: Math.floor(h(7) * VARIANTS), x: x + ox, y: y + oy, size: .8, yaw: 0, shadow: true, opts: null });
-          continue;
-        }
-        const type = lot.type ?? BUILDINGS[Math.floor(h(11) * BUILDINGS.length)], tone = Math.floor(h(13) * 4);
-        const floors = lot.houses ? Math.min(6, 1 + lot.houses + Math.floor(h(17) * 2) + (list.length >= 8 ? 1 : 0)) : 2;
-        out.push({ id: 'building', variant: 0, x, y, size: 1, yaw: 0, shadow: true, opts: { floors, wide: LOT_WIDE[type], type, tone } });
+      // A city block: the pavement under its words (see buildScene), and one
+      // building standing on each word, as wide as the word.
+      const out = item.cells ? paved(item, 'block', -.5) : [], seed = item.seed ?? 0, many = (item.count ?? 0) >= 6;
+      for (const [dx, dy, type0, span = 2, ink] of item.members ?? [[0, 0]]) {
+        const h = k => hash(seed + Math.round(dx) * 131 + Math.round(dy) * 37, k);
+        const type = type0 ?? BUILDINGS[Math.floor(h(11) * BUILDINGS.length)], [f0, fr] = FLOORS[type];
+        const floors = Math.min(7, f0 + Math.floor(h(17) * (fr + 1)) + (many ? 1 : 0));
+        const wide = quant(Math.min(3.6, Math.max(1.6, span * PER_COLUMN[type])), .1);
+        out.push({ id: 'building', variant: 0, x: item.x + dx, y: item.y + dy + 2, size: 1, yaw: 0, shadow: true, ink: ink || undefined,
+          opts: { floors, wide, type, tone: Math.floor(h(13) * 4) } });
       }
       return out;
     }
     case 'lake': {
-      if (item.cells) return placements({ ...item, kind: 'streamnet', z: -3 });
+      if (item.cells) return paved(item, 'water', -3);
       const points = item.points.map(([dx, dy]) => groundOf(dx / UNIT, dy / UNIT).map(v => quant(v, .1)));
       const reach = Math.max(...item.points.map(([dx, dy]) => Math.hypot(dx, dy))) + 40;
       return [{ id: 'lake', variant, x: item.x, y: item.y + 2, z: -3, size: 1, yaw: 0, shadow: false, opts: { points }, reach }];
     }
-    case 'roadnet': case 'streamnet': if (item.cells) {
-      // Paved ground tiles: one square per lattice cell, cut into screen tiles when large.
-      const id = item.kind === 'roadnet' ? 'road' : 'water', size = item.step, out = [];
-      const screen = ([gx, gz]) => [gx * RIGHT[0] + gz * RIGHT[2], -(gx * UP[0] + gz * UP[2])];
-      const pts = item.cells.map(screen), pad = size * .75 + .5;
-      const X0 = Math.min(...pts.map(q => q[0])) - pad, X1 = Math.max(...pts.map(q => q[0])) + pad, V0 = Math.min(...pts.map(q => q[1])) - pad, V1 = Math.max(...pts.map(q => q[1])) + pad;
-      const nx = Math.ceil((X1 - X0) / TILE), nu = Math.ceil((V1 - V0) / TILE);
-      for (let i = 0; i < nx; i++) for (let j = 0; j < nu; j++) {
-        const crop = nx * nu === 1 ? null : [X0 + i * TILE, Math.min(X1, X0 + (i + 1) * TILE), -Math.min(V1, V0 + (j + 1) * TILE), -(V0 + j * TILE)];
-        const mine = crop ? item.cells.filter((c, k) => pts[k][0] > crop[0] - pad && pts[k][0] < crop[1] + pad && -pts[k][1] > crop[2] - pad && -pts[k][1] < crop[3] + pad) : item.cells;
-        if (!mine.length) continue;
-        out.push({ id: 'tiles', variant: 0, x: item.x, y: item.y, z: item.z, size: 1, yaw: 0, shadow: false, opts: { cells: mine, size, kind: id }, crop,
-          reach: Math.hypot(Math.max(-X0, X1), Math.max(-V0, V1)) * UNIT });
-      }
-      return out;
-    } // falls through to the centre-line surface
+    case 'roadnet': case 'streamnet': if (item.cells) return paved(item, item.kind === 'roadnet' ? 'road' : 'water', item.z);
     {
       // One surface for the whole network, so junctions are filleted rather
       // than ribbons stacked. Dead ends run a little past their word.
@@ -155,6 +113,24 @@ export function placements(item) {
   }
   return [];
 }
+// Paved ground: one square per lattice cell, drawn as one rounded shape
+// (things-ground.js), cut into screen tiles when large.
+function paved(item, kind, z) {
+  const size = item.step, out = [];
+  const screen = ([gx, gz]) => [gx * RIGHT[0] + gz * RIGHT[2], -(gx * UP[0] + gz * UP[2])];
+  const pts = item.cells.map(screen), pad = size * .75 + .5;
+  const X0 = Math.min(...pts.map(q => q[0])) - pad, X1 = Math.max(...pts.map(q => q[0])) + pad, V0 = Math.min(...pts.map(q => q[1])) - pad, V1 = Math.max(...pts.map(q => q[1])) + pad;
+  const nx = Math.ceil((X1 - X0) / TILE), nu = Math.ceil((V1 - V0) / TILE);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nu; j++) {
+    const crop = nx * nu === 1 ? null : [X0 + i * TILE, Math.min(X1, X0 + (i + 1) * TILE), -Math.min(V1, V0 + (j + 1) * TILE), -(V0 + j * TILE)];
+    // A cell a little outside the tile still shapes its rounded corners.
+    const mine = crop ? item.cells.filter((c, k) => pts[k][0] > crop[0] - pad - size && pts[k][0] < crop[1] + pad + size && -pts[k][1] > crop[2] - pad - size && -pts[k][1] < crop[3] + pad + size) : item.cells;
+    if (!mine.length) continue;
+    out.push({ id: 'tiles', variant: 0, x: item.x, y: item.y, z, size: 1, yaw: 0, shadow: false, opts: { cells: mine, size, kind }, crop, ground: true,
+      reach: Math.hypot(Math.max(-X0, X1), Math.max(-V0, V1)) * UNIT });
+  }
+  return out;
+}
 // Whether a segment's projection comes within `pad` of a tile.
 function near([x0, z0, x1, z1], [a, b, c, d], pad, proj) {
   for (let t = 0; t <= 1; t += 1 / 16) {
@@ -164,7 +140,7 @@ function near([x0, z0, x1, z1], [a, b, c, d], pad, proj) {
   return false;
 }
 export const modelKey = p => p.id + '|' + p.variant + '|' + (p.opts ? JSON.stringify(p.opts) : '');
-export const keyOf = p => [modelKey(p), p.size, p.yaw.toFixed(3), p.crop ? p.crop.map(v => v.toFixed(2)).join(',') : ''].join('|');
+export const keyOf = p => [modelKey(p), p.size, p.yaw.toFixed(3), p.crop ? p.crop.map(v => v.toFixed(2)).join(',') : '', p.ink || ''].join('|');
 
 /**
  * Every placement of a scene, back to front. Flat things (lakes, streams,
@@ -175,14 +151,14 @@ export const keyOf = p => [modelKey(p), p.size, p.yaw.toFixed(3), p.crop ? p.cro
  */
 export function orderedPlacements(items) {
   const out = [];
-  for (const item of items) for (const p of placements(item)) { p.alpha = item.alpha; p.z ??= 0; out.push(p); }
+  for (const item of items) for (const p of placements(item)) { p.alpha = item.alpha; p.z ??= 0; p.ink ??= item.ink || undefined; out.push(p); }
   return out.sort((a, b) => a.z - b.z || a.y - b.y || a.x - b.x);
 }
 
 export function createThingLayer(canvas, { renderer, onPending } = {}) {
   const ctx = canvas.getContext('2d');
   const cache = new Map();
-  let signature = '', list = [], version = 0, rendered = 0;
+  let signature = '', list = [], version = 0, rendered = 0, paving = [], step = 0;
   const sprite = (p, scale, budget) => {
     const id = keyOf(p) + '@' + scale; let hit = cache.get(id);
     if (hit) { cache.delete(id); cache.set(id, hit); return hit; }
@@ -198,7 +174,12 @@ export function createThingLayer(canvas, { renderer, onPending } = {}) {
     /** Swap how things are drawn (a new style); every sprite is drawn again. */
     setRenderer(next) { renderer = next; cache.clear(); signature = ''; },
     get rendered() { return rendered; },
-    setItems(next) { list = orderedPlacements(next); version++; signature = ''; },
+    setItems(next) {
+      list = orderedPlacements(next); version++; signature = '';
+      // Where paved cells lie (world px), so the lattice guide shows up near them.
+      paving = []; step = 0;
+      for (const item of next) if (item.cells) { step = item.step; for (const [gx, gz] of item.cells) { const [sx, sy] = project(gx, 0, gz); paving.push(item.x + sx * UNIT, item.y + sy * UNIT); } }
+    },
     clear() { if (signature === 'clear') return; signature = 'clear'; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); },
     /** camera in cells; cursor in viewport CSS px (or null); pixel size of the field canvas. */
     draw({ world, camera, zoom, width, height, pixelWidth, pixelHeight, dpr, cursor }) {
@@ -212,8 +193,7 @@ export function createThingLayer(canvas, { renderer, onPending } = {}) {
       const need = zoom * Math.min(dpr, 3), scale = SCALES.find(s => s >= need - 1e-6) || SCALES[SCALES.length - 1];
       const W = world.width * CELL.width, H = world.height * CELL.height, cx = camera.x * CELL.width, cy = camera.y * CELL.height;
       const viewW = width / zoom, viewH = height / zoom, budget = performance.now() + BUDGET_MS;
-      for (const p of list) {
-        if (!(p.alpha > .02)) continue;
+      const blit = p => {
         ctx.globalAlpha = Math.min(1, p.alpha);
         const mx = Math.max(160, p.reach || 0), my = Math.max(160, p.reach || 0);
         for (const Y of visibleInstances(p.y, H, cy - my, cy + viewH + my)) for (const X of visibleInstances(p.x, W, cx - mx, cx + viewW + mx)) {
@@ -227,15 +207,47 @@ export function createThingLayer(canvas, { renderer, onPending } = {}) {
           if (sx > width || sy > height || sx + w < 0 || sy + h < 0) continue;
           ctx.drawImage(sp.canvas, sx, sy, w, h);
         }
-      }
+      };
+      const shown = list.filter(p => p.alpha > .02), ground = shown.filter(p => p.ground);
+      for (const p of shown) if (!p.ground) blit(p);
       ctx.globalAlpha = 1;
-      // Things step aside around your own cursor so you can always see what you write.
+      // Things step aside around your own cursor so you can always see what you
+      // write. The flat ground stays: it hides no text and is what you aim at.
       if (cursor) {
         const rg = ctx.createRadialGradient(cursor.x, cursor.y, 12 * zoom, cursor.x, cursor.y, 58 * zoom);
         rg.addColorStop(0, 'rgba(0,0,0,.8)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = rg; ctx.fillRect(0, 0, width, height); ctx.globalCompositeOperation = 'source-over';
+        ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = rg; ctx.fillRect(0, 0, width, height);
       }
+      // The ground goes under what is already drawn, front to back.
+      ctx.globalCompositeOperation = 'destination-over';
+      for (let k = ground.length - 1; k >= 0; k--) blit(ground[k]);
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      if (cursor) this.guide(ctx, { W, H, cx, cy, zoom, cursor });
       if (this.pending) onPending?.();
+    },
+    /**
+     * Near paved ground, the half-lot lattice shows faintly around the cursor,
+     * the cell under it a little stronger: words pave the cells their text
+     * covers, so this is where the next word will land.
+     */
+    guide(g, { W, H, cx, cy, zoom, cursor }) {
+      if (!step || !paving.length) return false;
+      const wx = cx + cursor.x / zoom, wy = cy + cursor.y / zoom, wrapD = (d, span) => d - span * Math.round(d / span);
+      let close = false;
+      for (let k = 0; k < paving.length && !close; k += 2) close = Math.hypot(wrapD(paving[k] - wx, W), wrapD(paving[k + 1] - wy, H)) < GUIDE_NEAR;
+      if (!close) return false;
+      const [gx, gz] = groundOf(wx / UNIT, wy / UNIT), ci = Math.round(gx / step), cj = Math.round(gz / step), h = step / 2;
+      const at = (x, z) => { const [sx, sy] = project(x, 0, z); return [(wx + wrapD(sx * UNIT - wx, W) - cx) * zoom, (wy + wrapD(sy * UNIT - wy, H) - cy) * zoom]; };
+      g.save(); g.lineWidth = 1; g.lineJoin = 'round';
+      for (let i = ci - GUIDE_R; i <= ci + GUIDE_R; i++) for (let j = cj - GUIDE_R; j <= cj + GUIDE_R; j++) {
+        const d = Math.hypot(i - gx / step, j - gz / step);
+        if (d > GUIDE_R) continue;
+        const x = i * step, z = j * step, here = i === ci && j === cj;
+        g.strokeStyle = `rgba(40,40,40,${(here ? .5 : .22 * (1 - d / GUIDE_R)).toFixed(3)})`;
+        g.beginPath(); g.moveTo(...at(x - h, z - h)); g.lineTo(...at(x + h, z - h)); g.lineTo(...at(x + h, z + h)); g.lineTo(...at(x - h, z + h)); g.closePath(); g.stroke();
+      }
+      g.restore();
+      return true;
     },
   };
 }

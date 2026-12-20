@@ -121,7 +121,7 @@ test('gathered houses become a city block, more houses more buildings', async ()
   assert.equal(items.filter(i => i.kind === 'house').length, 1);
   const { placements } = await import('../public/things-layer.js');
   const small = placements(villages[0]);
-  assert.ok(small.some(p => p.id === 'block'));
+  assert.ok(small.some(p => p.id === 'tiles' && p.opts.kind === 'block'));
   const lots = small.filter(p => p.id === 'building').length;
   assert.ok(lots >= 1);
   const many = [];
@@ -132,6 +132,50 @@ test('gathered houses become a city block, more houses more buildings', async ()
   assert.ok(bigPlaced.filter(p => p.id === 'building').length > lots + 6);
   const xs = bigPlaced.filter(p => p.id === 'building').map(p => p.x);
   assert.ok(Math.max(...xs) - Math.min(...xs) > 150, 'the block spreads under the words');
+});
+
+test('a block keeps to its words: buildings on the words, pavement under the text', async () => {
+  const { placements } = await import('../public/things-layer.js');
+  const { project } = await import('../public/things-style.js');
+  const words = [['집', 10, 5], ['아파트', 14, 5], ['집', 12, 6], ['빌딩', 18, 6]];
+  const [v] = buildScene(field(words), world).filter(i => i.kind === 'village');
+  assert.equal(v.count, 4);
+  const rects = words.map(([w, c, r]) => { const span = [...w].length * 2; return [c * 9, r * 26, (c + span) * 9, r * 26 + 26]; });
+  const inside = (x, y, m) => rects.some(([x0, y0, x1, y1]) => x > x0 - m && x < x1 + m && y > y0 - m && y < y1 + m);
+  // Every word raises one building, standing on the word itself.
+  const buildings = placements(v).filter(p => p.id === 'building');
+  assert.equal(buildings.length, 4);
+  for (const b of buildings) assert.ok(inside(b.x, b.y, 3), `building at ${b.x},${b.y} sits on a word`);
+  // The longer word raises the wider building.
+  assert.ok(Math.max(...buildings.map(b => b.opts.wide)) > Math.min(...buildings.map(b => b.opts.wide)));
+  // Pavement: the cells under the words and the few that join them, not a filled rectangle.
+  const cells = v.cells.map(([gx, gz]) => { const [sx, sy] = project(gx, 0, gz); return [v.x + sx * 11, v.y + sy * 11]; });
+  const under = cells.filter(([x, y]) => inside(x, y, 0)).length;
+  assert.ok(under / cells.length > .7, `${under} of ${cells.length} cells under the text`);
+  assert.ok(cells.every(([x, y]) => inside(x, y, 30)), 'no cell strays far from the words');
+});
+
+test('words carry their colour to the things they make', async () => {
+  const { orderedPlacements } = await import('../public/things-layer.js');
+  const cells = field([['나무', 10, 5], ['집', 30, 5], ['길', 50, 8], ['길', 54, 8], ['길', 58, 8]]);
+  const colour = cell => (cell.x < 20 ? '#c0392b' : cell.x < 40 ? '#2e86de' : '#27ae60');
+  const items = buildScene(cells, world, () => 1, { ink: colour });
+  assert.equal(items.find(i => i.kind === 'tree').ink, '#c0392b');
+  assert.equal(items.find(i => i.kind === 'house').ink, '#2e86de');
+  assert.equal(items.find(i => i.kind === 'roadnet').ink, '#27ae60');
+  const placed = orderedPlacements(items);
+  assert.ok(placed.filter(p => p.id === 'tiles').every(p => p.ink === '#27ae60'));
+  assert.ok(placed.some(p => p.ink === '#c0392b'));
+});
+
+test('a lake is the cells under its water words, bays filled', async () => {
+  const { project } = await import('../public/things-style.js');
+  const words = [['물', 40, 5], ['물', 44, 5], ['물', 41, 6], ['물', 45, 6]];
+  const [lake] = buildScene(field(words), world).filter(i => i.kind === 'lake');
+  const pts = lake.cells.map(([gx, gz]) => { const [sx, sy] = project(gx, 0, gz); return [lake.x + sx * 11, lake.y + sy * 11]; });
+  const rects = words.map(([, c, r]) => [c * 9, r * 26, (c + 2) * 9, r * 26 + 26]);
+  assert.ok(pts.length >= 10 && pts.length <= 24, `${pts.length} cells`);
+  assert.ok(pts.every(([x, y]) => rects.some(([x0, y0, x1, y1]) => x > x0 - 30 && x < x1 + 30 && y > y0 - 16 && y < y1 + 16)));
 });
 
 test('water gathered over two rows becomes a lake, a line stays a stream', () => {
@@ -225,4 +269,25 @@ test('a river leaving a lake stays a stream; only the body is lake', () => {
   assert.equal(lake.points.length, 7);
   const [river] = items.filter(i => i.kind === 'streamnet');
   assert.ok(river.segs.length >= 6, 'the river runs from the shore to its end in one network');
+});
+
+test('the baked ground data belongs to the current 3D tiles and block models', async () => {
+  const { groundSource } = await import('../scripts/bake-ground.mjs');
+  const { SOURCE, GROUND } = await import('../public/things-ground-baked.js');
+  assert.equal(SOURCE, groundSource(), 'the 3D ground models changed: run `npm run bake:ground`');
+  for (const kind of ['road', 'water', 'block']) assert.ok(GROUND[kind].top > 0);
+});
+
+test('ground shapes round outer corners and fillet inner ones', async () => {
+  const { groundShapes } = await import('../public/things-ground.js');
+  const one = groundShapes([[0, 0]], 2);
+  assert.equal(one.length, 1);
+  assert.ok(one[0].length > 4 * 5, 'a lone cell is rounded on all four corners');
+  // An L of three cells has one inner corner: one fillet.
+  const L = groundShapes([[0, 0], [2, 0], [0, 2]], 2);
+  assert.equal(L.length, 4);
+  // A straight run keeps the shared edges square.
+  const run = groundShapes([[0, 0], [2, 0], [4, 0]], 2);
+  assert.equal(run.length, 3);
+  assert.equal(run[1].length, 4);
 });

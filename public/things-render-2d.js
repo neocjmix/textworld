@@ -3,6 +3,7 @@
 // pen. Drawn with Canvas 2D paths in the same isometric projection as the 3D
 // renderer, so placements, sizes and feet are shared. No WebGL, no three.js.
 import { project, lineRGB } from './things-style.js';
+import { GROUND_IDS, groundSprite } from './things-ground.js';
 
 const TAU = Math.PI * 2;
 const random = seed => { let s = (seed >>> 0) || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; };
@@ -328,12 +329,15 @@ export function drawSprite(p, ppu, scale, style, ink, seedOf = () => 1) {
   return { canvas, ox: -x0, oy: -y0, ppu };
 }
 
-/** A renderer for the thing layer with this style; `ink` is the text colour. */
+/** A renderer for the thing layer with this style; lines take the word's colour (`p.ink`) or `ink`, the text colour. */
 export function createRenderer(style, ink) {
-  const [r, gr, b] = lineRGB(style, ink), color = `rgb(${r},${gr},${b})`;
   return {
     available: true,
-    render: (p, ppu, scale) => drawSprite(p, ppu, scale, style, color, q => 101 + q.variant * 977 + q.id.length * 31),
+    render: (p, ppu, scale) => {
+      const rgb = lineRGB(style, p.ink || ink);
+      if (GROUND_IDS.has(p.id)) return groundSprite(p, ppu, scale, style, rgb);
+      return drawSprite(p, ppu, scale, style, `rgb(${rgb.join(',')})`, q => 101 + q.variant * 977 + q.id.length * 31);
+    },
   };
 }
 export const KINDS_2D = Object.keys(DRAW);

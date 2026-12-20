@@ -74,21 +74,80 @@ export const GRIDS = { none: 0, half: LOT / 2, lot: LOT, tiles: LOT / 2 };
  * two isometric axes. 'tiles' (default) paves half-lot cells (27 x 13 px diamonds);
  * 'half' and 'lot' draw a centre-line ribbon on that lattice; 'none' joins words straight.
  */
-export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {}) {
-  const STEP = GRIDS[grid] ?? 0, TILES = grid === 'tiles';
+export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink = () => '' } = {}) {
+  const STEP = GRIDS[grid] ?? 0, TILES = grid === 'tiles', HALF = LOT / 2;
   const W = world.width * CELL.width, H = world.height * CELL.height;
   const nodes = [];
   for (const word of findWords(cells, world)) {
     const key = keywordOf(word.text);
     if (!key) continue;
     const span = [...key].length * 2;
-    nodes.push({ kind: WORDS[key][0], ...WORDS[key][1], col: word.x, row: word.y, x: (word.x + span / 2) * CELL.width, y: word.y * CELL.height + CELL.height / 2,
-      alpha: alpha(word.cells[0]) });
+    nodes.push({ kind: WORDS[key][0], ...WORDS[key][1], col: word.x, row: word.y, span, x: (word.x + span / 2) * CELL.width, y: word.y * CELL.height + CELL.height / 2,
+      alpha: alpha(word.cells[0]), ink: ink(word.cells[0]) || '' });
     if (nodes.length >= MAX_WORDS) break;
   }
   const delta = (a, b) => [shortest(b.x - a.x, W), shortest(b.y - a.y, H)];
   const near = (a, b, r) => { const [dx, dy] = delta(a, b); return Math.hypot(dx, dy) < r; };
   const items = [];
+  // A thing made of several words draws its lines in the colour most of them have.
+  const inkOf = list => {
+    const count = new Map();
+    for (const n of list) count.set(n.ink, (count.get(n.ink) || 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? '';
+  };
+  const toGround = (px, py) => groundOf(px / UNIT, py / UNIT);
+  const toScreen = (gx, gz) => { const [sx, sy] = project(gx, 0, gz); return [sx * UNIT, sy * UNIT]; };
+  // The half-lot lattice cells a word's text covers: every cell it overlaps by
+  // 40% or more, and at least the one it covers most. A two-column word covers three.
+  const claimed = (n, anchor, base) => {
+    const [dx, dy] = delta(anchor, n), w = n.span * CELL.width, x0 = dx - w / 2, y0 = dy - CELL.height / 2, count = new Map();
+    for (let x = x0 + .75; x < x0 + w; x += 1.5) for (let y = y0 + .75; y < y0 + CELL.height; y += 1.5) {
+      const g = toGround(x, y), i = Math.round((base[0] + g[0]) / HALF), j = Math.round((base[1] + g[1]) / HALF), k = i + ',' + j;
+      count.set(k, (count.get(k) || 0) + 1);
+    }
+    const most = Math.max(...count.values()), enough = 27 * 13 / 2 / 2.25 * .4;
+    return [...count].filter(([, c]) => c >= enough || c === most).map(([k]) => k.split(',').map(Number));
+  };
+  const near4 = (i, j) => [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]];
+  // Joins the pieces of a cell set with as few cells as it takes: the nearest
+  // pieces first, along the lattice axes, only across gaps of at most `gap` cells.
+  const joinCells = (set, gap = Infinity) => {
+    for (let guard = 0; guard < 64; guard++) {
+      const part = new Map(); let parts = 0;
+      for (const [k, [i, j]] of set) {
+        if (part.has(k)) continue;
+        const stack = [[i, j]]; part.set(k, parts);
+        while (stack.length) { const [a, b] = stack.pop(); for (const [c, d] of near4(a, b)) { const q = c + ',' + d; if (set.has(q) && !part.has(q)) { part.set(q, parts); stack.push([c, d]); } } }
+        parts++;
+      }
+      if (parts < 2) return;
+      let best = null;
+      for (const [k, [i, j]] of set) if (part.get(k) === 0) for (const [q, [a, b]] of set) {
+        if (part.get(q) === 0) continue;
+        const d = Math.abs(i - a) + Math.abs(j - b);
+        if (!best || d < best[0]) best = [d, i, j, a, b];
+      }
+      if (!best || best[0] - 1 > gap) {
+        // Too far from the first piece: try joining the others among themselves.
+        const rest = new Map([...set].filter(([k]) => part.get(k) !== 0));
+        if (rest.size < set.size && rest.size > 1) { joinCells(rest, gap); for (const [k, v] of rest) set.set(k, v); }
+        return;
+      }
+      let [, i, j, a, b] = best;
+      const ni = Math.abs(a - i), nj = Math.abs(b - j), si = Math.sign(a - i), sj = Math.sign(b - j);
+      for (let ki = 0, kj = 0; ki < ni || kj < nj;) {
+        if (kj >= nj || (ki < ni && (ki + .5) / ni <= (kj + .5) / nj)) { i += si; ki++; } else { j += sj; kj++; }
+        set.set(i + ',' + j, [i, j]);
+      }
+    }
+  };
+  // Fills cells walled in on `min` or more sides.
+  const fillCells = (set, min, passes = 1) => {
+    for (let pass = 0; pass < passes; pass++) for (const [i, j] of [...set.values()]) for (const [a, b] of near4(i, j)) {
+      if (!set.has(a + ',' + b) && near4(a, b).filter(([c, d]) => set.has(c + ',' + d)).length >= min) set.set(a + ',' + b, [a, b]);
+    }
+  };
+  const groundCells = (set, base) => [...set.values()].map(([i, j]) => [Math.round((i * HALF - base[0]) * 100) / 100, Math.round((j * HALF - base[1]) * 100) / 100]);
   const graph = list => {
     const deg = list.map(() => 0), edges = [];
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
@@ -129,8 +188,8 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {
     if (stacked < 2) continue;
     const anchor = part.map(i => water[i]).reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
     for (const i of part) inLake.add(water[i]);
-    items.push({ kind: 'lake', x: anchor.x, y: anchor.y, points: part.map(i => delta(anchor, water[i])), z: -3,
-      seed: Math.round(anchor.x * 5 + anchor.y * 11), alpha: Math.max(...part.map(i => water[i].alpha)) });
+    items.push({ kind: 'lake', x: anchor.x, y: anchor.y, points: part.map(i => delta(anchor, water[i])), z: -3, words: part.map(i => water[i]),
+      seed: Math.round(anchor.x * 5 + anchor.y * 11), alpha: Math.max(...part.map(i => water[i].alpha)), ink: inkOf(part.map(i => water[i])) });
   }
   // A road network of four or more words gets lamps, and a signpost where
   // roads meet from three or more directions.
@@ -149,13 +208,13 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {
     for (const { n, sectors } of info) {
       if (sectors < 3 || !free(n.x, n.y, 80)) continue;
       placed.push([n.x, n.y]);
-      items.push({ kind: 'signpost', x: n.x + 12, y: n.y - 6, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha });
+      items.push({ kind: 'signpost', x: n.x + 12, y: n.y - 6, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha, ink: n.ink });
     }
     let lamps = 0;
     for (const { n } of info.slice().sort((a, b) => hash(a.n.col, a.n.row) - hash(b.n.col, b.n.row))) {
       if (lamps >= Math.ceil(part.length / 8) || !free(n.x, n.y, 120)) continue;
       placed.push([n.x, n.y]); lamps++;
-      items.push({ kind: 'lamp', x: n.x + (hash(n.row, n.col) < .5 ? -14 : 14), y: n.y - 8, seed: Math.round(n.x * 7 + n.y * 13), alpha: n.alpha });
+      items.push({ kind: 'lamp', x: n.x + (hash(n.row, n.col) < .5 ? -14 : 14), y: n.y - 8, seed: Math.round(n.x * 7 + n.y * 13), alpha: n.alpha, ink: n.ink });
     }
   }
   // Four roads closing a small loop make a roundabout: a fountain in the middle.
@@ -170,12 +229,10 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {
     if (rounds.has(key)) continue;
     rounds.add(key);
     const o = path[a], [sx, sy] = loop.reduce(([X, Y], k) => { const [dx, dy] = delta(o, path[k]); return [X + dx, Y + dy]; }, [0, 0]);
-    items.push({ kind: 'well', x: wrap(o.x + sx / 4, W), y: wrap(o.y + sy / 4 + 4, H), seed: Math.round(o.x * 3 + o.y * 17), alpha: Math.max(...loop.map(k => path[k].alpha)) });
+    items.push({ kind: 'well', x: wrap(o.x + sx / 4, W), y: wrap(o.y + sy / 4 + 4, H), seed: Math.round(o.x * 3 + o.y * 17), alpha: Math.max(...loop.map(k => path[k].alpha)), ink: inkOf(loop.map(k => path[k])) });
   }
   // Ground lattice routing: each link becomes steps along the two isometric
   // axes, interleaved evenly, merged into straight runs between turns and junctions.
-  const toGround = (px, py) => groundOf(px / UNIT, py / UNIT);
-  const toScreen = (gx, gz) => { const [sx, sy] = project(gx, 0, gz); return [sx * UNIT, sy * UNIT]; };
   const lattice = (anchor, edges) => {
     const base = toGround(anchor.x, anchor.y);
     const cellOf = n => { const [dx, dy] = delta(anchor, n), g = toGround(dx, dy); return [Math.round((base[0] + g[0]) / STEP), Math.round((base[1] + g[1]) / STEP)]; };
@@ -212,11 +269,11 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {
       const set = new Set(part.map(i => list[i])), edges = g.edges.filter(e => set.has(e.a));
       if (!edges.length) continue;
       const own = [...new Set(edges.flatMap(e => [e.a, e.b]))];
-      const anchor = own.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a)), alpha = Math.max(...own.map(n => n.alpha));
+      const anchor = own.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a)), alpha = Math.max(...own.map(n => n.alpha)), color = inkOf(own);
       const segs = STEP ? lattice(anchor, edges) : edges.map(e => { const [x0, y0] = delta(anchor, e.a); return [x0, y0, x0 + e.x1 - e.x0, y0 + e.y1 - e.y0]; });
       if (!segs.length) continue;
-      items.push({ kind, x: anchor.x, y: anchor.y, z, seed: Math.round(anchor.x * 5 + anchor.y * 11), segs, alpha, ...(TILES ? { cells: segs.cells, step: STEP } : {}) });
-      for (const [x0, y0, x1, y1] of segs) out.push({ x0: anchor.x + x0, y0: anchor.y + y0, x1: anchor.x + x1, y1: anchor.y + y1, a: { alpha } });
+      items.push({ kind, x: anchor.x, y: anchor.y, z, seed: Math.round(anchor.x * 5 + anchor.y * 11), segs, alpha, ink: color, ...(TILES ? { cells: segs.cells, step: STEP } : {}) });
+      for (const [x0, y0, x1, y1] of segs) out.push({ x0: anchor.x + x0, y0: anchor.y + y0, x1: anchor.x + x1, y1: anchor.y + y1, a: { alpha, ink: color } });
     }
     return out;
   };
@@ -224,8 +281,8 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {
   Wg.edges = Wg.edges.filter(e => !inLake.has(e.a) || !inLake.has(e.b));
   const waterEdges = [...networks(water, Wg, 'streamnet', -2), ...lakeEdges];
   const roadEdges = networks(path, Pg, 'roadnet', -1);
-  water.forEach((n, i) => { if (!Wg.deg[i] && !inLake.has(n)) items.push({ kind: 'pond', x: n.x, y: n.y + 1, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha }); });
-  path.forEach((n, i) => { if (!Pg.deg[i]) items.push({ kind: 'stones', x: n.x, y: n.y, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha }); });
+  water.forEach((n, i) => { if (!Wg.deg[i] && !inLake.has(n)) items.push({ kind: 'pond', x: n.x, y: n.y + 1, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha, ink: n.ink }); });
+  path.forEach((n, i) => { if (!Pg.deg[i]) items.push({ kind: 'stones', x: n.x, y: n.y, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha, ink: n.ink }); });
   const crossed = [];
   for (const p of roadEdges) for (const q of waterEdges) {
     // Put the water edge in the path edge's frame of reference first.
@@ -237,25 +294,25 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {
     const X = wrap(p.x0 + r[0] * t, W), Y = wrap(p.y0 + r[1] * t, H);
     if (crossed.some(c => Math.hypot(shortest(c[0] - X, W), shortest(c[1] - Y, H)) < (STEP ? 40 : 14))) continue;
     crossed.push([X, Y]);
-    items.push({ kind: 'bridge', x: X, y: Y, ang: Math.atan2(r[1], r[0]), seed: Math.round(X * 5 + Y * 11), alpha: Math.min(p.a.alpha, q.a.alpha) });
+    items.push({ kind: 'bridge', x: X, y: Y, ang: Math.atan2(r[1], r[0]), seed: Math.round(X * 5 + Y * 11), alpha: Math.min(p.a.alpha, q.a.alpha), ink: p.a.ink });
   }
   // Standing things sit just above their word so the word stays readable.
   const trees = nodes.filter(n => n.kind === 'tree'), standing = [];
   const forestOf = trees.map(t => trees.filter(o => o !== t && near(t, o, FOREST)).length >= 2);
   trees.forEach((t, i) => standing.push({ kind: 'tree', x: t.x, y: t.row * CELL.height - 3, s: forestOf[i] ? 1.3 : 1,
-    pine: t.pine || (forestOf[i] && hash(t.col, t.row) > .5), forest: forestOf[i], alpha: t.alpha }));
+    pine: t.pine || (forestOf[i] && hash(t.col, t.row) > .5), forest: forestOf[i], alpha: t.alpha, ink: t.ink }));
   // "숲" is a small wood on its own; "꽃밭" a bed of flowers.
   for (const n of nodes.filter(n => n.kind === 'grove')) for (const [k, [dx, dy]] of [[-24, -8], [0, -16], [24, -8], [-12, 8], [13, 8]].entries())
-    standing.push({ kind: 'tree', x: wrap(n.x + dx, W), y: wrap(n.row * CELL.height - 3 + dy, H), s: 1.2 + hash(n.col + k, n.row) * .2, pine: hash(n.col, n.row + k) > .45, forest: true, alpha: n.alpha });
+    standing.push({ kind: 'tree', x: wrap(n.x + dx, W), y: wrap(n.row * CELL.height - 3 + dy, H), s: 1.2 + hash(n.col + k, n.row) * .2, pine: hash(n.col, n.row + k) > .45, forest: true, alpha: n.alpha, ink: n.ink });
   for (const n of nodes.filter(n => n.kind === 'flowerbed')) for (const [dx, dy] of [[-20, -6], [-4, -10], [14, -6], [-12, 6], [6, 6], [22, 4]])
-    standing.push({ kind: 'flower', x: wrap(n.x + dx, W), y: wrap(n.row * CELL.height + dy, H), alpha: n.alpha });
+    standing.push({ kind: 'flower', x: wrap(n.x + dx, W), y: wrap(n.row * CELL.height + dy, H), alpha: n.alpha, ink: n.ink });
   const forest = trees.filter((t, i) => forestOf[i]);
   for (let a = 0; a < forest.length; a++) for (let b = a + 1; b < forest.length; b++) {
     const A = forest[a], B = forest[b];
     if (!near(A, B, FOREST) || hash(A.col * 31 + B.col, A.row * 17 + B.row) <= .35) continue;
     const [dx, dy] = delta(A, B), k = hash(B.col + 7, A.row + 3);
     standing.push({ kind: 'tree', x: wrap(A.x + dx / 2 + (hash(B.row, A.col) - .5) * 10, W), y: wrap(A.row * CELL.height + dy / 2 - 12, H),
-      s: .8 + k * .3, pine: hash(B.col, A.col + 7) > .4, forest: true, alpha: Math.min(A.alpha, B.alpha) });
+      s: .8 + k * .3, pine: hash(B.col, A.col + 7) > .4, forest: true, alpha: Math.min(A.alpha, B.alpha), ink: A.ink });
   }
   // Houses with two or more neighbours form a village, drawn as a city block
   // of buildings on the isometric ground grid (not a row of copies).
@@ -270,14 +327,18 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {
   });
   const inVillage = new Set(villages.flat());
   for (const v of villages) {
-    // The houses' own positions: the renderer lays them out as lots of a city block.
-    const anchor = v.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
-    items.push({ kind: 'village', x: anchor.x, y: wrap(anchor.row * CELL.height - 2, H), count: v.length, members: v.map(h => [...delta(anchor, h), h.type ?? null]),
-      seed: Math.round(anchor.x * 7 + anchor.y * 13), alpha: Math.max(...v.map(h => h.alpha)) });
+    // The pavement is the lattice cells under the words, joined across small
+    // gaps and with walled-in holes filled: the block keeps to where the text is.
+    // Each word raises one building on its own cells.
+    const anchor = v.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a)), base = toGround(anchor.x, anchor.y), set = new Map();
+    for (const h of v) for (const [i, j] of claimed(h, anchor, base)) set.set(i + ',' + j, [i, j]);
+    joinCells(set, 3); fillCells(set, 4);
+    items.push({ kind: 'village', x: anchor.x, y: anchor.y, count: v.length, members: v.map(h => [...delta(anchor, h), h.type ?? null, h.span, h.ink]),
+      cells: groundCells(set, base), step: HALF, seed: Math.round(anchor.x * 7 + anchor.y * 13), alpha: Math.max(...v.map(h => h.alpha)), ink: inkOf(v) });
   }
   for (const n of nodes) {
-    if (n.kind === 'house' && !inVillage.has(n)) standing.push({ kind: 'house', x: n.x, y: n.row * CELL.height - 7, alpha: n.alpha });
-    if (n.kind === 'flower') standing.push({ kind: 'flower', x: n.x, y: n.row * CELL.height - 1, alpha: n.alpha });
+    if (n.kind === 'house' && !inVillage.has(n)) standing.push({ kind: 'house', x: n.x, y: n.row * CELL.height - 7, alpha: n.alpha, ink: n.ink });
+    if (n.kind === 'flower') standing.push({ kind: 'flower', x: n.x, y: n.row * CELL.height - 1, alpha: n.alpha, ink: n.ink });
   }
   // Nearest point on any edge of a graph within r of a word: [x, y, angle].
   const onEdge = (n, edges, r, aside = 9) => {
@@ -295,30 +356,30 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {
   };
   const SIMPLE = { mountain: -4, rock: -2, grass: -1, field: 6, person: -2, bench: -3, cloud: -4, bird: -6 };
   for (const n of nodes) {
-    const seed = Math.round(n.x * 7 + n.y * 13);
-    if (n.kind in SIMPLE) standing.push({ kind: n.kind, x: n.x, y: n.row * CELL.height + SIMPLE[n.kind], alpha: n.alpha });
-    else if (n.kind === 'well' || n.kind === 'lamp' || n.kind === 'signpost') items.push({ kind: n.kind, x: n.x, y: n.row * CELL.height - 4, seed, alpha: n.alpha });
-    else if (n.kind === 'fence') items.push({ kind: 'fence', x: n.x - 12, y: n.row * CELL.height + 2, length: 2.4, seed, alpha: n.alpha });
+    const seed = Math.round(n.x * 7 + n.y * 13), ink = n.ink;
+    if (n.kind in SIMPLE) standing.push({ kind: n.kind, x: n.x, y: n.row * CELL.height + SIMPLE[n.kind], alpha: n.alpha, ink });
+    else if (n.kind === 'well' || n.kind === 'lamp' || n.kind === 'signpost') items.push({ kind: n.kind, x: n.x, y: n.row * CELL.height - 4, seed, alpha: n.alpha, ink });
+    else if (n.kind === 'fence') items.push({ kind: 'fence', x: n.x - 12, y: n.row * CELL.height + 2, length: 2.4, seed, alpha: n.alpha, ink });
     else if (n.kind === 'car') {
       // A car keeps to the nearest road, facing along it.
       const at = onEdge(n, roadEdges, 60);
-      items.push({ kind: 'car', x: at ? at[0] : n.x, y: at ? at[1] + 2 : n.row * CELL.height + 2, ang: at ? at[2] : 0, seed, alpha: n.alpha });
+      items.push({ kind: 'car', x: at ? at[0] : n.x, y: at ? at[1] + 2 : n.row * CELL.height + 2, ang: at ? at[2] : 0, seed, alpha: n.alpha, ink });
     } else if (n.kind === 'boat') {
       // A boat floats on the nearest water: a stream, a lake or a pond.
       const at = onEdge(n, waterEdges, 80) ?? water.map(w => [w.x, w.y, 0, Math.hypot(shortest(w.x - n.x, W), shortest(w.y - n.y, H))]).filter(w => w[3] < 80).sort((a, b) => a[3] - b[3])[0];
-      items.push({ kind: 'boat', x: at ? at[0] : n.x, y: at ? at[1] + 2 : n.row * CELL.height + 2, ang: at ? at[2] : 0, alone: !at, seed, alpha: n.alpha });
+      items.push({ kind: 'boat', x: at ? at[0] : n.x, y: at ? at[1] + 2 : n.row * CELL.height + 2, ang: at ? at[2] : 0, alone: !at, seed, alpha: n.alpha, ink });
     } else if (n.kind === 'bridgeword') {
       // "다리" spans the nearest water, across its flow.
       const at = onEdge(n, waterEdges, 70, 0);
-      items.push({ kind: 'bridge', x: at ? at[0] : n.x, y: at ? at[1] : n.row * CELL.height + 6, ang: at ? at[2] + Math.PI / 2 : 0, seed, alpha: n.alpha });
+      items.push({ kind: 'bridge', x: at ? at[0] : n.x, y: at ? at[1] : n.row * CELL.height + 6, ang: at ? at[2] + Math.PI / 2 : 0, seed, alpha: n.alpha, ink });
     } else if (n.kind === 'lakeword') {
-      items.push({ kind: 'lake', x: n.x, y: n.y, points: [[-36, 0], [-12, -6], [14, -2], [38, 2], [-24, 22], [2, 26], [26, 22]], z: -3, seed, alpha: n.alpha });
+      items.push({ kind: 'lake', x: n.x, y: n.y, points: [[-36, 0], [-12, -6], [14, -2], [38, 2], [-24, 22], [2, 26], [26, 22]], z: -3, words: [n], grow: true, seed, alpha: n.alpha, ink });
     }
   }
   // A lone house with flowers by it gets a garden fence.
   for (const h of standing.filter(t => t.kind === 'house')) {
     if (!standing.some(f => f.kind === 'flower' && Math.hypot(shortest(f.x - h.x, W), shortest(f.y - h.y, H)) < 80)) continue;
-    items.push({ kind: 'fence', x: wrap(h.x - 14, W), y: wrap(h.y + 16, H), length: 2.6, seed: Math.round(h.x * 3 + h.y), alpha: h.alpha });
+    items.push({ kind: 'fence', x: wrap(h.x - 14, W), y: wrap(h.y + 16, H), length: 2.6, seed: Math.round(h.x * 3 + h.y), alpha: h.alpha, ink: h.ink });
   }
   for (const t of standing) t.seed = Math.round(t.x * 7 + t.y * 13);
   // Neighbouring forest trees are drawn on one cut-out sheet.
@@ -331,22 +392,20 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles' } = {
   for (const g of groups) {
     const anchor = g.reduce((a, b) => (b.y < a.y ? b : a));
     const members = g.map(t => ({ ...t, x: shortest(t.x - anchor.x, W), y: shortest(t.y - anchor.y, H) })).sort((a, b) => a.y - b.y || b.x - a.x);
-    items.push({ kind: 'forest', x: anchor.x, y: anchor.y, members, seed: anchor.seed, alpha: Math.max(...g.map(t => t.alpha)) });
+    items.push({ kind: 'forest', x: anchor.x, y: anchor.y, members, seed: anchor.seed, alpha: Math.max(...g.map(t => t.alpha)), ink: inkOf(g) });
   }
   for (const t of standing) if (!t.forest) items.push(t);
-  // On the paved lattice a lake is paved too: the cells around its words, holes filled.
-  if (TILES) for (const lake of items.filter(i => i.kind === 'lake')) {
-    const base = toGround(lake.x, lake.y), cells = new Map(), at = (i, j) => i + ',' + j;
-    for (const [dx, dy] of lake.points) {
-      const g = toGround(dx, dy), ci = Math.round((base[0] + g[0]) / STEP), cj = Math.round((base[1] + g[1]) / STEP);
-      for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) if (Math.abs(di) + Math.abs(dj) <= 3) cells.set(at(ci + di, cj + dj), [ci + di, cj + dj]);
-    }
-    for (let pass = 0; pass < 2; pass++) for (const [i, j] of [...cells.values()]) for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
-      if (cells.has(at(a, b))) continue;
-      if ([[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]].filter(([c, d]) => cells.has(at(c, d))).length >= 3) cells.set(at(a, b), [a, b]);
-    }
-    lake.cells = [...cells.values()].map(([i, j]) => [Math.round((i * STEP - base[0]) * 100) / 100, Math.round((j * STEP - base[1]) * 100) / 100]);
-    lake.step = STEP;
+  // On the paved lattice a lake is the cells under its words, joined and with
+  // its bays filled; "호수" alone spreads one cell around the word.
+  for (const lake of items.filter(i => i.kind === 'lake')) {
+    const words = lake.words; delete lake.words;
+    const grow = lake.grow; delete lake.grow;
+    if (!TILES) continue;
+    const anchor = { x: lake.x, y: lake.y }, base = toGround(lake.x, lake.y), set = new Map();
+    for (const n of words) for (const [i, j] of claimed(n, anchor, base)) set.set(i + ',' + j, [i, j]);
+    if (grow) for (const [i, j] of [...set.values()]) for (const [a, b] of near4(i, j)) set.set(a + ',' + b, [a, b]);
+    joinCells(set); fillCells(set, 3, 2);
+    lake.cells = groundCells(set, base); lake.step = HALF;
   }
   // Lakes, streams and roads lie flat under everything; the rest overlap back to front.
   // The renderer re-sorts every placement for its own camera (orderedPlacements).
