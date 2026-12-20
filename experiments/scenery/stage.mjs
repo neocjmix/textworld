@@ -3,6 +3,10 @@
 // Usage: node experiments/scenery/stage.mjs <http(s)://host> [dx dy] [--writers N] [--minutes M]
 // The scene's top-left is placed at the shared start + (dx, dy).
 import { WebSocket } from 'ws';
+import http from 'node:http';
+import https from 'node:https';
+import tls from 'node:tls';
+import { readFileSync, existsSync } from 'node:fs';
 import { WIRE_VERSION } from '../../shared/wire.js';
 import { decodeBinary } from '../../shared/regions.js';
 import { SCENE } from './scene.mjs';
@@ -15,10 +19,27 @@ const writers = flag('--writers', 3), minutes = flag('--minutes', 10);
 const deadline = Date.now() + minutes * 60000;
 const wsURL = (base.protocol === 'https:' ? 'wss://' : 'ws://') + base.host + '/ws';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Behind an HTTPS proxy (a sandbox), tunnel the WebSocket with CONNECT.
+const proxy = base.protocol === 'https:' && (process.env.HTTPS_PROXY || process.env.https_proxy);
+const caFile = process.env.NODE_EXTRA_CA_CERTS || '/root/.ccr/ca-bundle.crt';
+class TunnelAgent extends https.Agent {
+  createConnection(options, done) {
+    const p = new URL(proxy);
+    const req = http.request({ host: p.hostname, port: p.port, method: 'CONNECT', path: `${options.host}:${options.port || 443}`,
+      headers: p.username ? { 'Proxy-Authorization': 'Basic ' + Buffer.from(decodeURIComponent(p.username) + ':' + decodeURIComponent(p.password)).toString('base64') } : {} });
+    req.on('connect', (res, socket) => {
+      if (res.statusCode !== 200) return done(new Error('proxy CONNECT ' + res.statusCode));
+      done(null, tls.connect({ socket, servername: options.host, ...(existsSync(caFile) ? { ca: [...tls.rootCertificates, readFileSync(caFile, 'utf8')] } : {}) }));
+    });
+    req.on('error', done);
+    req.end();
+  }
+}
+const agent = proxy ? new TunnelAgent() : undefined;
 
 function writer(name, words, origin) {
   return new Promise((resolve) => {
-    const socket = new WebSocket(wsURL, { handshakeTimeout: 8000 });
+    const socket = new WebSocket(wsURL, { handshakeTimeout: 8000, agent });
     const state = { epoch: null, cursor: null, world: null, sequence: 0, pending: null, written: 0, rejected: 0, limited: 0 };
     let started = false;
     const send = action => new Promise(done => {
@@ -82,7 +103,7 @@ function writer(name, words, origin) {
 
 // The shared start: ask a probe connection where a new visitor lands.
 const probe = await new Promise((resolve, reject) => {
-  const socket = new WebSocket(wsURL, { handshakeTimeout: 8000 });
+  const socket = new WebSocket(wsURL, { handshakeTimeout: 8000, agent });
   socket.on('message', (raw, binary) => {
     let m;
     if (binary) { if (raw[0] !== 0x53) return; m = decodeBinary(new Uint8Array(raw.buffer, raw.byteOffset, raw.length)).snapshot; }

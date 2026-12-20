@@ -7,7 +7,7 @@ import { THREE, KINDS, PIECES } from './things-3d.js';
 import { DIR as dir, RIGHT as right, UP as up, lineRGB } from './things-style.js';
 import { modelKey } from './things-layer.js';
 
-const SUPERSAMPLE = 2, MAX_MODELS = 48;
+const SUPERSAMPLE = 2, MAX_MODELS = 96;
 const DIR = new THREE.Vector3(...dir), RIGHT = new THREE.Vector3(...right), UP = new THREE.Vector3(...up);
 
 let gl = null, glFailed = false, buffers = null;
@@ -97,14 +97,16 @@ function renderSprite(p, ppu, scale, style, rgb) {
   const box = geometry.boundingBox, pts = [];
   for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
   group.rotation.y = p.yaw; group.scale.setScalar(k); group.updateMatrixWorld(true);
-  let x0 = Infinity, x1 = -Infinity, u0 = Infinity, u1 = -Infinity;
-  for (const q of pts) { q.applyMatrix4(group.matrixWorld); const x = q.dot(RIGHT), u = q.dot(UP); x0 = Math.min(x0, x); x1 = Math.max(x1, x); u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
+  let x0 = Infinity, x1 = -Infinity, u0 = Infinity, u1 = -Infinity, d0 = Infinity, d1 = -Infinity;
+  for (const q of pts) { q.applyMatrix4(group.matrixWorld); const x = q.dot(RIGHT), u = q.dot(UP), d = q.dot(DIR); x0 = Math.min(x0, x); x1 = Math.max(x1, x); u0 = Math.min(u0, u); u1 = Math.max(u1, u); d0 = Math.min(d0, d); d1 = Math.max(d1, d); }
   const pad = 3 / ppu; x0 -= pad; x1 += pad; u0 -= pad; u1 += pad;
   if (p.crop) { x0 = Math.max(x0, p.crop[0]); x1 = Math.min(x1, p.crop[1]); u0 = Math.max(u0, p.crop[2]); u1 = Math.min(u1, p.crop[3]); if (x1 <= x0 || u1 <= u0) { const none = document.createElement('canvas'); none.width = none.height = 1; return { canvas: none, ox: 0, oy: 0, ppu }; } }
   const width = Math.max(1, Math.ceil((x1 - x0) * ppu)), height = Math.max(1, Math.ceil((u1 - u0) * ppu));
   x1 = x0 + width / ppu; u0 = u1 - height / ppu;
-  const cam = new THREE.OrthographicCamera(x0, x1, u1, u0, .1, 200);
-  cam.position.copy(DIR).multiplyScalar(60); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+  // Sliding along the view direction keeps the projection; it only has to
+  // put the whole model (a big network reaches far) between near and far.
+  const cam = new THREE.OrthographicCamera(x0, x1, u1, u0, .1, d1 - d0 + 20);
+  cam.position.copy(DIR).multiplyScalar(d1 + 10); cam.up.set(0, 1, 0); cam.lookAt(cam.position.clone().sub(DIR)); cam.updateMatrixWorld();
   const scene = new THREE.Scene(); scene.add(group);
   const W = width * SUPERSAMPLE, H = height * SUPERSAMPLE;
   buffers.a.setSize(W, H); buffers.b.setSize(W, H); r.setSize(W, H, false);

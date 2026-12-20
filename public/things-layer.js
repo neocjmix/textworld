@@ -106,12 +106,15 @@ export function placements(item) {
       for (let i = 0; i < nx; i++) for (let j = 0; j < nu; j++) {
         const crop = nx * nu === 1 ? null : [X0 + i * TILE, Math.min(X1, X0 + (i + 1) * TILE), U0 + j * TILE, Math.min(U1, U0 + (j + 1) * TILE)];
         if (crop && !segs.some(g => near(g, crop, pad, proj))) continue;
-        out.push({ id, variant, x: item.x, y: item.y, z: item.z, size: 1, yaw: 0, shadow: false, opts: { segs, width: RIBBON[kind] }, crop,
+        // A tile builds only the segments that can reach it: far ones add
+        // nothing to the soft-min field, and the whole network is too slow.
+        const mine = crop ? segs.filter(g => near(g, crop, pad + 1.5, proj)) : segs;
+        out.push({ id, variant, x: item.x, y: item.y, z: item.z, size: 1, yaw: 0, shadow: false, opts: { segs: mine, width: RIBBON[kind] }, crop,
           reach: Math.hypot(Math.max(-X0, X1), Math.max(-U0, U1)) * UNIT });
       }
       return out;
     }
-    case 'lamp': case 'signpost': return [{ id: item.kind, variant, x: item.x, y: item.y, size: SIZE[item.kind], yaw: 0, shadow: true }];
+    case 'lamp': case 'signpost': case 'well': return [{ id: item.kind, variant, x: item.x, y: item.y, size: SIZE[item.kind], yaw: 0, shadow: true }];
     case 'pond': case 'stones': return [{ id: item.kind, variant, x: item.x, y: item.y + 2, size: SIZE[item.kind], yaw: 0, shadow: true }];
     case 'bridge': {
       // Long enough on screen (about 3.4 units) whichever way the road runs.

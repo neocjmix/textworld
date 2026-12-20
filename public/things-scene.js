@@ -131,6 +131,20 @@ export function buildScene(cells, world, alpha = () => 1) {
       items.push({ kind: 'lamp', x: n.x + (hash(n.row, n.col) < .5 ? -14 : 14), y: n.y - 8, seed: Math.round(n.x * 7 + n.y * 13), alpha: n.alpha });
     }
   }
+  // Four roads closing a small loop make a roundabout: a fountain in the middle.
+  const linkedTo = path.map(() => new Set());
+  for (const e of Pg.edges) { linkedTo[e.i].add(e.j); linkedTo[e.j].add(e.i); }
+  const rounds = new Set();
+  for (let a = 0; a < path.length; a++) for (let c = a + 1; c < path.length; c++) {
+    if (linkedTo[a].has(c)) continue;
+    const both = [...linkedTo[a]].filter(k => linkedTo[c].has(k));
+    if (both.length < 2) continue;
+    const loop = [a, c, both[0], both[1]].sort((x, y) => x - y), key = loop.join(':');
+    if (rounds.has(key)) continue;
+    rounds.add(key);
+    const o = path[a], [sx, sy] = loop.reduce(([X, Y], k) => { const [dx, dy] = delta(o, path[k]); return [X + dx, Y + dy]; }, [0, 0]);
+    items.push({ kind: 'well', x: wrap(o.x + sx / 4, W), y: wrap(o.y + sy / 4 + 4, H), seed: Math.round(o.x * 3 + o.y * 17), alpha: Math.max(...loop.map(k => path[k].alpha)) });
+  }
   // Each connected road or stream is one network, drawn as one surface so junctions join smoothly.
   const networks = (list, g, kind, z) => {
     for (const part of components(list, g)) {

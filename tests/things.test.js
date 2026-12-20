@@ -131,7 +131,16 @@ test('a connected road is one network surface, cut into tiles when large', async
   const long = { kind: 'roadnet', x: 0, y: 0, seed: 1, alpha: 1, segs: Array.from({ length: 20 }, (_, i) => [i * 36, 0, i * 36 + 36, 0]) };
   const tiles = placements(long);
   assert.ok(tiles.length > 1 && tiles.every(p => p.crop));
-  assert.equal(new Set(tiles.map(p => JSON.stringify(p.opts))).size, 1); // one model, many tiles
+  // Each tile builds only the segments that reach it, and together they hold them all.
+  assert.ok(tiles.every(p => p.opts.segs.length > 0 && p.opts.segs.length < 20));
+  assert.equal(new Set(tiles.flatMap(p => p.opts.segs.map(g => g.join(',')))).size, 20);
+});
+
+test('four roads closing a small loop make a roundabout with a fountain', () => {
+  const lines = [['길', 48, 23], ['길', 48, 25], ['길', 45, 24], ['길', 50, 24], ['길', 40, 24], ['길', 55, 24]];
+  const wells = buildScene(field(lines), world).filter(i => i.kind === 'well');
+  assert.equal(wells.length, 1);
+  assert.ok(Math.abs(wells[0].x - 49 * 9) < 20 && Math.abs(wells[0].y - (24 * 26 + 13)) < 20);
 });
 
 test('a block mixes building types and tones', async () => {

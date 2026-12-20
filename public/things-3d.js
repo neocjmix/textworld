@@ -443,15 +443,31 @@ function netField(segs, K, seed, wobble = .08) {
 }
 function netSurface(segs, net, limit, height, step = .16) {
   const inside = (x, z) => net.shaped(x, z) <= limit;
+  // The grid sits on world multiples of the step, so tiles built from
+  // different subsets of a network share their vertices and join exactly.
   const xs = segs.flatMap(g => [g[0], g[2]]), zs = segs.flatMap(g => [g[1], g[3]]), pad = limit + .4;
-  const x0 = Math.min(...xs) - pad, z0 = Math.min(...zs) - pad;
+  const x0 = Math.floor((Math.min(...xs) - pad) / step) * step, z0 = Math.floor((Math.min(...zs) - pad) / step) * step;
   const nx = Math.ceil((Math.max(...xs) + pad - x0) / step), nz = Math.ceil((Math.max(...zs) + pad - z0) / step);
   const pos = new Float32Array((nx + 1) * (nz + 1) * 3), mark = new Uint8Array((nx + 1) * (nz + 1));
+  // Only vertices near a centre line can be inside; skip the field elsewhere.
+  const near = (x, z) => segs.some(([ax, az, bx, bz]) => {
+    const vx = bx - ax, vz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
+    return Math.hypot(x - ax - vx * t, z - az - vz * t) < limit + .5;
+  });
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const x = x0 + i * step, z = z0 + j * step;
+    if (near(x, z) && inside(x, z)) mark[j * (nx + 1) + i] = 1;
+  }
+  const used = new Uint8Array(mark.length);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const a = j * (nx + 1) + i;
+    if (mark[a] || mark[a + 1] || mark[a + nx + 1] || mark[a + nx + 2]) used[a] = used[a + 1] = used[a + nx + 1] = used[a + nx + 2] = 1;
+  }
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     let x = x0 + i * step, z = z0 + j * step;
     const k = j * (nx + 1) + i;
-    if (inside(x, z)) mark[k] = 1;
-    else {
+    if (!used[k]) continue;
+    if (!mark[k]) {
       // Pull an outside vertex onto the edge along the way to its centre line.
       const [cx, cz] = net.nearest(x, z); let lo = 0, hi = 1;
       for (let n = 0; n < 12; n++) { const t = (lo + hi) / 2; inside(cx + (x - cx) * t, cz + (z - cz) * t) ? (lo = t) : (hi = t); }
@@ -465,8 +481,12 @@ function netSurface(segs, net, limit, height, step = .16) {
     if (mark[a] || mark[b] || mark[c]) index.push(a, c, b);
     if (mark[b] || mark[c] || mark[d]) index.push(b, c, d);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(index);
-  const normals = new Float32Array(pos.length); for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+  // Keep only the vertices a triangle uses.
+  const remap = new Int32Array(mark.length).fill(-1), kept = [];
+  const compact = index.map(k => (remap[k] < 0 ? (remap[k] = kept.push(k) - 1) : remap[k]));
+  const out = new Float32Array(kept.length * 3); kept.forEach((k, i) => out.set(pos.subarray(k * 3, k * 3 + 3), i * 3));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(out, 3)); g.setIndex(compact);
+  const normals = new Float32Array(out.length); for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
   g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   return g;
 }
@@ -477,8 +497,10 @@ function roadnet(seed, { segs = [[-1.5, 0, 1.5, 0]], width = 1 } = {}) {
     const z = Math.min(1, field(q.x, q.z) / hw), rut = Math.exp(-(((z - .45) / .14) ** 2));
     return mix3(mix3(rgb('#dcc29a'), rgb('#c9a97c'), z), rgb('#a88660'), rut * .5);
   }, { ao: q => lerp(.8, 1, smooth(.01, .04, q.y)), vary: .1, freq: 6 });
-  // A few pebbles and tufts along the way, never in a junction.
+  // A few pebbles and tufts along the way, never in a junction; seeded by the
+  // segment so every tile that holds it scatters the same ones.
   for (const [ax, az, bx, bz] of segs) {
+    m.rand = random(seed + Math.round(ax * 97 + az * 131 + bx * 173 + bz * 211));
     const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1);
     for (let i = 0, n = Math.round(L * .8); i < n; i++) {
       const t = m.r(.25, .75), side = m.r(-.6, .6) * hw;
@@ -634,6 +656,7 @@ function streamnet(seed, { segs = [[-1.5, 0, 1.5, 0]], width = 1.25 } = {}) {
     q => mix3(rgb('#3f97bf'), rgb('#bfeae6'), smooth(.15, 1, Math.min(1, field(q.x, q.z) / hw))), { gloss: 1, vary: .05 });
   // Bank pebbles and tufts, only where the bank is not another stream's water.
   for (const [ax, az, bx, bz] of segs) {
+    m.rand = random(seed + Math.round(ax * 97 + az * 131 + bx * 173 + bz * 211));
     const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1);
     for (let i = 0, n = Math.round(L * 2.2); i < n; i++) {
       const t = m.r(.05, .95), side = (m.rand() < .5 ? -1 : 1) * (hw + m.r(.05, .16)), x = ax + (bx - ax) * t - uz * side, z = az + (bz - az) * t + ux * side;
