@@ -100,6 +100,7 @@ function renderSprite(p, ppu, scale, style, rgb) {
   let x0 = Infinity, x1 = -Infinity, u0 = Infinity, u1 = -Infinity;
   for (const q of pts) { q.applyMatrix4(group.matrixWorld); const x = q.dot(RIGHT), u = q.dot(UP); x0 = Math.min(x0, x); x1 = Math.max(x1, x); u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
   const pad = 3 / ppu; x0 -= pad; x1 += pad; u0 -= pad; u1 += pad;
+  if (p.crop) { x0 = Math.max(x0, p.crop[0]); x1 = Math.min(x1, p.crop[1]); u0 = Math.max(u0, p.crop[2]); u1 = Math.min(u1, p.crop[3]); if (x1 <= x0 || u1 <= u0) { const none = document.createElement('canvas'); none.width = none.height = 1; return { canvas: none, ox: 0, oy: 0, ppu }; } }
   const width = Math.max(1, Math.ceil((x1 - x0) * ppu)), height = Math.max(1, Math.ceil((u1 - u0) * ppu));
   x1 = x0 + width / ppu; u0 = u1 - height / ppu;
   const cam = new THREE.OrthographicCamera(x0, x1, u1, u0, .1, 200);

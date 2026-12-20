@@ -25,12 +25,12 @@ export const MODES = [['3d', '3D 렌더링'], ['2d', '2D 일러스트']];
 export const STYLE_DEFAULTS = {
   mode: '3d',
   color: '',        // line colour; empty follows the text colour (--ink)
-  lineWidth: 1.05,  // CSS px at zoom 1
-  lineInk: .62,     // share of the line colour over white (1 = as dark as the text)
-  ripple: .6,       // water ripple dashes
-  crease: .26,      // 3D: how sharp a fold must be to draw a line (lower = more lines)
-  part: .22,        // 3D: how different two parts' colours must be
-  depth: .16,       // 3D: how far apart in depth an overlap must be
+  lineWidth: .4,    // CSS px at zoom 1
+  lineInk: .65,     // share of the line colour over white (1 = as dark as the text)
+  ripple: .45,      // water ripple dashes
+  crease: .29,      // 3D: how sharp a fold must be to draw a line (lower = more lines)
+  part: .37,        // 3D: how different two parts' colours must be
+  depth: .47,       // 3D: how far apart in depth an overlap must be
   round: .6,        // 2D: corner roundness
   detail: 1,        // 2D: windows, tiles, petals, grass
 };
@@ -45,7 +45,8 @@ export const STYLE_PARAMS = [
   ['round', '동글동글함', 0, 1, .05, ['2d']],
   ['detail', '디테일', 0, 1, .05, ['2d']],
 ];
-const KEY = 'textworld-things-style';
+// v2: the owner fixed the 3D values (2026-12-20); earlier per-device previews are dropped.
+const KEY = 'textworld-things-style-v2';
 
 /** The style the map uses: the defaults, or a preview the lab saved on this device. */
 export function loadStyle() {

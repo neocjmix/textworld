@@ -61,7 +61,7 @@ try {
   const flat = await browser.newPage({ ...devices['iPhone 13'] });
   flat.on('pageerror', e => errors.push(e.message));
   flat.on('console', m => { if (m.type() === 'error' || m.text().startsWith('things unavailable')) errors.push(m.text()); });
-  await flat.addInitScript(() => { sessionStorage.setItem('textworld-intro-seen', '1'); localStorage.setItem('textworld-things-style', JSON.stringify({ mode: '2d' })); });
+  await flat.addInitScript(() => { sessionStorage.setItem('textworld-intro-seen', '1'); localStorage.setItem('textworld-things-style-v2', JSON.stringify({ mode: '2d' })); });
   await flat.goto(`${url}/#x=${X - 2}&y=${Y + 40 + 2}`);
   await flat.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().thingSprites > 10, null, { timeout: 30000 });
   await flat.waitForTimeout(1500);

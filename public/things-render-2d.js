@@ -272,7 +272,17 @@ function building(p, { floors = 4, wide = 2.8 } = {}) {
   p.shape([[-W / 2 - .52, 0, D / 2 + .1], [-W / 2 - .4, 0, D / 2 + .1], [-W / 2 - .42, .8, D / 2 + .1], [-W / 2 - .5, .8, D / 2 + .1]], { round: 0 });
   p.unionBalls([[-W / 2 - .46, 1.05, D / 2 + .1, .4], [-W / 2 - .7, .85, D / 2 + .15, .26], [-W / 2 - .2, .88, D / 2 + .15, .26]]);
 }
-const DRAW = { tree: p => roundTree(p), fruitTree: p => roundTree(p, { fruit: true }), pine, house, flower, pond, stones, stream, road, bridge, lamp, signpost, well, fence, lake, building, village: p => building(p, { floors: 4, wide: 2.8 }), crossroads: signpost };
+// A road network: the union of its segments and round joints, so junctions have no inner lines.
+function roadnet(p, { segs = [[-1.5, 0, 1.5, 0]], width = 1 } = {}) {
+  const hw = width / 2, paths = [];
+  for (const [ax, az, bx, bz] of segs) {
+    const L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L * hw, nz = (bx - ax) / L * hw;
+    paths.push([[ax + nx, 0, az + nz], [bx + nx, 0, bz + nz], [bx - nx, 0, bz - nz], [ax - nx, 0, az - nz]]);
+    paths.push(p.ring(ax, 0, az, hw, hw, 16), p.ring(bx, 0, bz, hw, hw, 16));
+  }
+  p.union(paths);
+}
+const DRAW = { tree: p => roundTree(p), fruitTree: p => roundTree(p, { fruit: true }), pine, house, flower, pond, stones, stream, road, bridge, lamp, signpost, well, fence, lake, building, roadnet, village: p => building(p, { floors: 4, wide: 2.8 }), crossroads: p => roadnet(p, { segs: [[-2.4, 0, 0, 0], [0, 0, 2.2, .3], [0, 0, -.2, -2.2], [0, 0, .5, 2.2]] }) };
 
 /** Draws one placement as a sprite: { canvas, ox, oy, ppu } with (ox, oy) on its ground origin. */
 export function drawSprite(p, ppu, scale, style, ink, seedOf = () => 1) {
@@ -281,9 +291,10 @@ export function drawSprite(p, ppu, scale, style, ink, seedOf = () => 1) {
   const bounds = new Bounds(); draw(bounds);
   const pad = Math.ceil(style.lineWidth * scale * 2 + 2);
   if (!Number.isFinite(bounds.x0)) return null;
-  const x0 = Math.floor(bounds.x0) - pad, y0 = Math.floor(bounds.y0) - pad;
+  let x0 = Math.floor(bounds.x0) - pad, y0 = Math.floor(bounds.y0) - pad, x1 = Math.ceil(bounds.x1) + pad, y1 = Math.ceil(bounds.y1) + pad;
+  if (p.crop) { x0 = Math.max(x0, Math.floor(p.crop[0] * ppu)); x1 = Math.min(x1, Math.ceil(p.crop[1] * ppu)); y0 = Math.max(y0, Math.floor(-p.crop[3] * ppu)); y1 = Math.min(y1, Math.ceil(-p.crop[2] * ppu)); }
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.ceil(bounds.x1) + pad - x0); canvas.height = Math.max(1, Math.ceil(bounds.y1) + pad - y0);
+  canvas.width = Math.max(1, x1 - x0); canvas.height = Math.max(1, y1 - y0);
   const g = canvas.getContext('2d'); g.translate(-x0, -y0); draw(g);
   return { canvas, ox: -x0, oy: -y0, ppu };
 }

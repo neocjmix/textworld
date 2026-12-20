@@ -105,3 +105,29 @@ test('isometric depth: flat things first, then by ground line, the right of two 
   assert.ok(houses[0].x < houses[1].x);
   assert.ok(order.findIndex(p => p.id.includes('ree')) < order.indexOf(houses[0]));
 });
+
+test('a connected road is one network surface, cut into tiles when large', async () => {
+  const lines = [];
+  for (let y = 2; y < 9; y++) lines.push(['길', 70, y]);
+  for (const x of [62, 66, 74, 78]) lines.push(['길', x, 5]);
+  lines.push(['길', 150, 40]); lines.push(['길', 154, 40]);
+  const items = buildScene(field(lines), world);
+  const nets = items.filter(i => i.kind === 'roadnet');
+  assert.equal(nets.length, 2);
+  assert.equal(items.filter(i => i.kind === 'tape' && i.tape === 'path').length, 0);
+  assert.equal(nets.find(n => n.segs.length > 4).segs.length, 10);
+  const { placements } = await import('../public/things-layer.js');
+  for (const net of nets) assert.ok(placements(net).every(p => p.id === 'roadnet' && p.z === -1));
+  const long = { kind: 'roadnet', x: 0, y: 0, seed: 1, alpha: 1, segs: Array.from({ length: 20 }, (_, i) => [i * 36, 0, i * 36 + 36, 0]) };
+  const tiles = placements(long);
+  assert.ok(tiles.length > 1 && tiles.every(p => p.crop));
+  assert.equal(new Set(tiles.map(p => JSON.stringify(p.opts))).size, 1); // one model, many tiles
+});
+
+test('villages vary: several building types and tones', async () => {
+  const { placements } = await import('../public/things-layer.js');
+  const seen = new Set(), tones = new Set();
+  for (let s = 0; s < 60; s++) { const [b] = placements({ kind: 'village', x: 0, y: 0, count: 3, seed: s * 37 + 5, alpha: 1 }); seen.add(b.opts.type); tones.add(b.opts.tone); }
+  assert.equal(seen.size, 4);
+  assert.ok(tones.size >= 3);
+});

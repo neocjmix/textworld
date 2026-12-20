@@ -22,13 +22,17 @@ const makeRenderer = () => (renderer = (style.mode === '2d' ? create2d : create3
 // ---------------------------------------------------------------- samples
 const SAMPLES = {
   tree: { label: '나무' }, fruitTree: { label: '열매 나무' }, pine: { label: '숲의 소나무' }, house: { label: '집', opts: { roof: 0 } },
-  building: { label: '집이 모이면(건물)', opts: { floors: 4, wide: 2.8 } }, flower: { label: '꽃' }, pond: { label: '물(연못)' },
+  building: { label: '건물: 아파트', opts: { floors: 4, wide: 2.8, type: 'apartment', tone: 0 } },
+  shops: { id: 'building', label: '건물: 상점가', opts: { floors: 4, wide: 3.4, type: 'shops', tone: 1 } },
+  tower: { id: 'building', label: '건물: 빌딩', opts: { floors: 5, wide: 3, type: 'tower', tone: 2 } },
+  hall: { id: 'building', label: '건물: 시청', opts: { floors: 4, wide: 3, type: 'hall', tone: 3 } }, flower: { label: '꽃' }, pond: { label: '물(연못)' },
   lake: { label: '물이 모이면(호수)', opts: { points: [[-1.3, -.5], [0, -.7], [1.3, -.4], [-.6, .7], [.8, .8], [2.2, .5]] } },
   stream: { label: '물길', opts: { length: 3.4, width: 1.25 }, start: 1.7 }, road: { label: '길', opts: { length: 3.4, width: 1 }, start: 1.7 },
+  crossroads: { id: 'roadnet', label: '길이 만나면(교차로)', opts: { segs: [[-2.4, 0, 0, 0], [0, 0, 2.2, .3], [0, 0, -.2, -2.2], [0, 0, .5, 2.2]], width: 1 } },
   stones: { label: '길(징검돌)' }, bridge: { label: '다리' }, lamp: { label: '가로등' }, signpost: { label: '표지판' },
 };
 let kind = SAMPLES[params.get('kind')] ? params.get('kind') : 'house';
-const sample = (id, yaw = 0) => ({ id, variant: 0, size: 1, yaw, opts: SAMPLES[id].opts ?? null, start: SAMPLES[id].start });
+const sample = (id, yaw = 0) => ({ id: SAMPLES[id].id ?? id, variant: 0, size: 1, yaw, opts: SAMPLES[id].opts ?? null, start: SAMPLES[id].start });
 function fit(sp, g, x, y, w, h) {
   const k = Math.min(w / sp.canvas.width, h / sp.canvas.height, 1);
   g.drawImage(sp.canvas, x + (w - sp.canvas.width * k) / 2, y + (h - sp.canvas.height * k) / 2, sp.canvas.width * k, sp.canvas.height * k);

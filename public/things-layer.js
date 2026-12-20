@@ -5,7 +5,7 @@
 // things-render-2d.js) turns one placement into a sprite, once.
 import { visibleInstances } from './paint-damage.js';
 import { CELL, hash } from './things-scene.js';
-import { UNIT, groundOf, yawOf } from './things-style.js';
+import { UNIT, RIGHT, UP, groundOf, yawOf } from './things-style.js';
 
 export { UNIT };
 // Small things are drawn a little larger than life so they read beside text.
@@ -14,6 +14,7 @@ const SIZE = { flower: 1.8, house: 1.15, stones: 1.4, pond: 1.1, pine: .95, lamp
 const FOOT = { tree: 1, house: 5, flower: -1 };
 // Ribbons are wider on the map than in the lab so they read under a line of text.
 const RIBBON = { stream: 1.25, road: 1 };
+const BUILDINGS = ['apartment', 'shops', 'tower', 'hall'], TILE = 12;
 const VARIANTS = 4, SCALES = [1, 1.5, 2, 3, 4], MAX_SPRITES = 320, BUDGET_MS = 10;
 const quant = (v, step) => Math.round(v / step) * step;
 
@@ -38,12 +39,38 @@ export function placements(item) {
     case 'village': {
       // Houses that gathered become one bigger building, taller with more houses.
       const floors = Math.min(7, Math.max(3, item.count + 1)), wide = Math.min(4, 2.6 + .3 * (item.count - 3));
-      return [{ id: 'building', variant, x: item.x, y: item.y, size: 1.1, yaw: 0, shadow: true, opts: { floors, wide: quant(wide, .1) } }];
+      // Which kind of building and wall tone come from the village's own seed.
+      const type = BUILDINGS[Math.floor(hash(item.seed ?? 0, 47) * BUILDINGS.length)], tone = Math.floor(hash(item.seed ?? 0, 53) * 4);
+      return [{ id: 'building', variant, x: item.x, y: item.y, size: 1.1, yaw: 0, shadow: true, opts: { floors, wide: quant(wide, .1), type, tone } }];
     }
     case 'lake': {
       const points = item.points.map(([dx, dy]) => groundOf(dx / UNIT, dy / UNIT).map(v => quant(v, .1)));
       const reach = Math.max(...item.points.map(([dx, dy]) => Math.hypot(dx, dy))) + 40;
       return [{ id: 'lake', variant, x: item.x, y: item.y + 2, z: -3, size: 1, yaw: 0, shadow: false, opts: { points }, reach }];
+    }
+    case 'roadnet': {
+      // One surface for the whole network, so junctions are filleted rather
+      // than ribbons stacked. Dead ends run a little past their word.
+      const segs = item.segs.map(([x0, y0, x1, y1]) => [...groundOf(x0 / UNIT, y0 / UNIT), ...groundOf(x1 / UNIT, y1 / UNIT)].map(v => quant(v, .05)));
+      const ends = new Map(), keyOf = (x, z) => x.toFixed(2) + ',' + z.toFixed(2);
+      for (const g of segs) for (const k of [keyOf(g[0], g[1]), keyOf(g[2], g[3])]) ends.set(k, (ends.get(k) || 0) + 1);
+      for (const g of segs) {
+        const L = Math.hypot(g[2] - g[0], g[3] - g[1]) || 1, ux = (g[2] - g[0]) / L, uz = (g[3] - g[1]) / L;
+        if (ends.get(keyOf(g[0], g[1])) === 1) { g[0] = quant(g[0] - ux * .4, .05); g[1] = quant(g[1] - uz * .4, .05); }
+        if (ends.get(keyOf(g[2], g[3])) === 1) { g[2] = quant(g[2] + ux * .4, .05); g[3] = quant(g[3] + uz * .4, .05); }
+      }
+      // Big networks are cut into screen tiles drawn from the same model; a
+      // tile edge draws no line, so the pieces join without a seam.
+      const proj = (x, z) => [x * RIGHT[0] + z * RIGHT[2], x * UP[0] + z * UP[2]], pts = segs.flatMap(g => [proj(g[0], g[1]), proj(g[2], g[3])]), pad = RIBBON.road / 2 + .7;
+      const X0 = Math.min(...pts.map(q => q[0])) - pad, X1 = Math.max(...pts.map(q => q[0])) + pad, U0 = Math.min(...pts.map(q => q[1])) - pad, U1 = Math.max(...pts.map(q => q[1])) + pad;
+      const nx = Math.ceil((X1 - X0) / TILE), nu = Math.ceil((U1 - U0) / TILE), out = [];
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nu; j++) {
+        const crop = nx * nu === 1 ? null : [X0 + i * TILE, Math.min(X1, X0 + (i + 1) * TILE), U0 + j * TILE, Math.min(U1, U0 + (j + 1) * TILE)];
+        if (crop && !segs.some(g => near(g, crop, pad, proj))) continue;
+        out.push({ id: 'roadnet', variant, x: item.x, y: item.y, z: -1, size: 1, yaw: 0, shadow: false, opts: { segs, width: RIBBON.road }, crop,
+          reach: Math.hypot(Math.max(-X0, X1), Math.max(-U0, U1)) * UNIT });
+      }
+      return out;
     }
     case 'lamp': case 'signpost': return [{ id: item.kind, variant, x: item.x, y: item.y, size: SIZE[item.kind], yaw: 0, shadow: true }];
     case 'pond': case 'stones': return [{ id: item.kind, variant, x: item.x, y: item.y + 2, size: SIZE[item.kind], yaw: 0, shadow: true }];
@@ -56,8 +83,16 @@ export function placements(item) {
   }
   return [];
 }
+// Whether a segment's projection comes within `pad` of a tile.
+function near([x0, z0, x1, z1], [a, b, c, d], pad, proj) {
+  for (let t = 0; t <= 1; t += 1 / 16) {
+    const [x, u] = proj(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);
+    if (x > a - pad && x < b + pad && u > c - pad && u < d + pad) return true;
+  }
+  return false;
+}
 export const modelKey = p => p.id + '|' + p.variant + '|' + (p.opts ? JSON.stringify(p.opts) : '');
-export const keyOf = p => [modelKey(p), p.size, p.yaw.toFixed(3)].join('|');
+export const keyOf = p => [modelKey(p), p.size, p.yaw.toFixed(3), p.crop ? p.crop.map(v => v.toFixed(2)).join(',') : ''].join('|');
 
 /**
  * Every placement of a scene, back to front. Flat things (lakes, streams,
@@ -110,6 +145,10 @@ export function createThingLayer(canvas, { renderer, onPending } = {}) {
         ctx.globalAlpha = Math.min(1, p.alpha);
         const mx = Math.max(160, p.reach || 0), my = Math.max(160, p.reach || 0);
         for (const Y of visibleInstances(p.y, H, cy - my, cy + viewH + my)) for (const X of visibleInstances(p.x, W, cx - mx, cx + viewW + mx)) {
+          if (p.crop) { // a tile knows where it lands before it is drawn
+            const tx = (X - cx) * zoom + p.crop[0] * UNIT * zoom, ty = (Y - cy) * zoom - p.crop[3] * UNIT * zoom;
+            if (tx > width || ty > height || tx + (p.crop[1] - p.crop[0]) * UNIT * zoom < 0 || ty + (p.crop[3] - p.crop[2]) * UNIT * zoom < 0) continue;
+          }
           const sp = sprite(p, scale, budget);
           if (!sp) { this.pending = renderer.available !== false; continue; }
           const k = zoom * UNIT / sp.ppu, sx = (X - cx) * zoom - sp.ox * k, sy = (Y - cy) * zoom - sp.oy * k, w = sp.canvas.width * k, h = sp.canvas.height * k;
