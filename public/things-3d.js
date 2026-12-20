@@ -1,4 +1,4 @@
-// Keyword things as small 3D models with a soft, outline-free toon shader.
+// Keyword things as small 3D models (lab: things-lab.js, map: things-3d-layer.js) with a soft, outline-free toon shader.
 // Models are built procedurally (seeded, so a word always grows the same
 // thing) out of many small parts merged into one geometry per thing. Every
 // vertex carries its own colour, baked ambient occlusion, gloss and height,
@@ -378,36 +378,36 @@ function bridge(seed) {
   return { geometry: m.build(), shadow: [1.6, .7] };
 }
 
-function stream(seed) {
-  const m = new Model(seed), L = 3.4, Wd = .75, centre = x => Math.sin(x * 1.6 + seed) * .12;
+function stream(seed, L = 3.4, Wd = .75) {
+  const m = new Model(seed), centre = x => Math.sin(x * 1.6 + seed) * .12;
   // A wet sandy bed a little wider than the water, then the water itself.
   m.add(ribbon(L + .25, x => Wd / 2 + .13 + Math.sin(x * 3.1 + seed) * .03, centre, () => .015), '#dccdb0', { ao: .85, vary: .1, freq: 4 });
   m.add(ribbon(L, () => Wd / 2, centre, (x, v) => .05 + .012 * (1 - v * v)), (q) => {
     const across = Math.abs(q.z - centre(q.x)) / (Wd / 2);
     return mix3(rgb('#3f97bf'), rgb('#bfeae6'), smooth(.15, 1, across));
   }, { gloss: 1, vary: .05 });
-  for (let i = 0; i < 20; i++) {
-    const x = -L / 2 + .25 + m.r(0, L - .5), side = m.rand() < .5 ? -1 : 1, z = centre(x) + side * (Wd / 2 + m.r(.02, .12));
+  for (let i = 0, n = Math.round(L * 6); i < n; i++) {
+    const x = -L / 2 + .25 + m.r(0, Math.max(.1, L - .5)), side = m.rand() < .5 ? -1 : 1, z = centre(x) + side * (Wd / 2 + m.r(.02, .12));
     pebble(m, V(x, .03, z), m.r(.06, .13), m.rand() < .4 ? '#a9a497' : '#c6bca9');
   }
-  grassTuft(m, V(-.7, .02, centre(-.7) + Wd / 2 + .18), { count: 6, height: .3 });
-  grassTuft(m, V(.9, .02, centre(.9) - Wd / 2 - .18), { count: 6, height: .28 });
-  return { geometry: m.build(), shadow: [1.8, .6] };
+  grassTuft(m, V(-L * .2, .02, centre(-L * .2) + Wd / 2 + .18), { count: 6, height: .3 });
+  grassTuft(m, V(L * .26, .02, centre(L * .26) - Wd / 2 - .18), { count: 6, height: .28 });
+  return { geometry: m.build(), shadow: [L / 2 + .1, .6] };
 }
 
-function road(seed) {
-  const m = new Model(seed), L = 3.4, Wd = .6;
+function road(seed, L = 3.4, Wd = .6) {
+  const m = new Model(seed);
   // Packed earth with soft, uneven edges and two wheel ruts.
   const half = x => Wd / 2 + (noise3(x * 2.2 + seed, 0, 0) - .5) * .1;
   m.add(ribbon(L, half, () => 0, (x, v) => .02 + .035 * (1 - v * v)), q => {
     const z = Math.abs(q.z) / (Wd / 2), rut = Math.exp(-(((z - .45) / .12) ** 2));
     return mix3(mix3(rgb('#dcc29a'), rgb('#c9a97c'), z), rgb('#a88660'), rut * .75);
   }, { ao: q => lerp(.8, 1, smooth(.01, .04, q.y)), vary: .1, freq: 6 });
-  for (let i = 0; i < 16; i++) pebble(m, V(-L / 2 + .3 + m.r(0, L - .6), .045, m.r(-Wd / 2, Wd / 2)), m.r(.03, .06), '#b5a68d');
-  for (let i = 0; i < 6; i++) pebble(m, V(-L / 2 + .4 + i * .52, .02, (i % 2 ? 1 : -1) * (Wd / 2 + .05)), m.r(.05, .08), '#c9bda6');
-  grassTuft(m, V(-.9, .01, Wd / 2 + .07), { count: 4, height: .18, spread: .08 });
-  grassTuft(m, V(1.1, .01, -Wd / 2 - .07), { count: 4, height: .16, spread: .08 });
-  return { geometry: m.build(), shadow: [1.75, .45] };
+  for (let i = 0, n = Math.round(L * 4.7); i < n; i++) pebble(m, V(-L / 2 + .3 + m.r(0, Math.max(.1, L - .6)), .045, m.r(-Wd / 2, Wd / 2)), m.r(.03, .06), '#b5a68d');
+  for (let i = 0, n = Math.max(1, Math.floor((L - .6) / .52)); i < n; i++) pebble(m, V(-L / 2 + .4 + i * .52, .02, (i % 2 ? 1 : -1) * (Wd / 2 + .05)), m.r(.05, .08), '#c9bda6');
+  grassTuft(m, V(-L * .26, .01, Wd / 2 + .07), { count: 4, height: .18, spread: .08 });
+  grassTuft(m, V(L * .32, .01, -Wd / 2 - .07), { count: 4, height: .16, spread: .08 });
+  return { geometry: m.build(), shadow: [L / 2, .45] };
 }
 
 export const KINDS = {
@@ -417,9 +417,9 @@ export const KINDS = {
   house: { label: '집', make: house },
   flower: { label: '꽃', make: flower },
   pond: { label: '물(연못)', make: pond },
-  stream: { label: '물길', make: stream },
+  stream: { label: '물길', make: (seed, length, width) => stream(seed, length, width) },
   stones: { label: '길(징검돌)', make: stones },
-  road: { label: '길', make: road },
+  road: { label: '길', make: (seed, length, width) => road(seed, length, width) },
   bridge: { label: '다리', make: bridge },
 };
 

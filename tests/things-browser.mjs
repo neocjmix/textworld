@@ -1,11 +1,17 @@
-// Keyword things in a real map: they render on iPhone-sized viewports, leave
+// Keyword things in a real map: the 3D sprites render on iPhone-sized viewports, leave
 // the text readable, step aside around the cursor and go when the word goes.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { devices, chromium } from 'playwright';
+import { fileURLToPath } from 'node:url';
+import { buildAssets } from '../scripts/build-assets.mjs';
+import { readAssetRelease } from '../server/asset-release.js';
 import { createTextworld } from '../server/index.js';
 
-const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000 });
+// Built assets, as served in production: the 3D layer needs three.js bundled.
+const root = fileURLToPath(new URL('..', import.meta.url));
+await buildAssets(root);
+const app = createTextworld({ storagePath: ':memory:', now: () => 1_000_000, staticRelease: await readAssetRelease(root) });
 app.world.densityController.decide = () => ({ changed: false });
 app.world.registerAuthor('fixture', 11);
 const X = 64, Y = 32;
@@ -18,17 +24,19 @@ put('집에 가자', 0, -4); put('집', 5, -3); put('꽃', -19, -4); put('꽃', 
 for (const [c, r] of [[18, -4], [22, -4], [20, -3], [24, -2], [17, -1], [22, 0]]) put('나무', c, r);
 put('나무', -20, -5); put('물', 28, -7); put('누구 있어?', 2, -6);
 const url = 'http://127.0.0.1:' + (await app.listen(0, '127.0.0.1')).port;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [];
 try {
   const page = await browser.newPage({ ...devices['iPhone 13'] });
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' || m.text().startsWith('things unavailable')) errors.push(m.text()); });
   await page.addInitScript(() => sessionStorage.setItem('textworld-intro-seen', '1'));
   await page.goto(`${url}/#x=${X + 4}&y=${Y}`);
   await page.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().fontReady);
   await page.waitForFunction(() => window.textworld.inspect().things > 20, null, { timeout: 10000 });
-  await page.waitForTimeout(600);
-  const inked = await page.evaluate(() => { const c = document.querySelector('#things-ink'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data;
+  await page.waitForFunction(() => window.textworld.inspect().thingSprites > 8, null, { timeout: 20000 });
+  await page.waitForTimeout(1500);
+  const inked = await page.evaluate(() => { const c = document.querySelector('#things'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data;
     let on = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 30) on++; return on / (d.length / 4); });
   assert.ok(inked > .01, `things painted (${inked})`);
   await mkdir('test-results', { recursive: true });

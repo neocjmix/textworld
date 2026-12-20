@@ -1,7 +1,7 @@
 // Keyword things: a few ordinary words are also drawn as little hand-made
 // objects beside the text. Nothing here is stored or owned: the scene is
 // derived from the cells every viewer already has, so it appears and goes
-// with the word. Pure functions; the renderer lives in things.js.
+// with the word. Pure functions; the renderer lives in things-3d-layer.js.
 import { cellKey, wrap } from '../shared/world.js';
 
 export const CELL = { width: 9, height: 26 };
