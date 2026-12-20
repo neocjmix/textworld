@@ -34,7 +34,7 @@ const peerCursors = createPeerCursorLayer($('peer-cursors'));
 // The 3D thing layer (and three.js with it) loads after the map is up.
 let things = { pending: false, setItems() {}, clear() {}, draw() {} };
 import('./things-3d-layer.js').then(({ createThingLayer }) => {
-  things = createThingLayer($('things'), { onPending: () => schedule() });
+  things = createThingLayer($('things'), { ink, onPending: () => schedule() });
   thingsDirty = true; schedule();
 }).catch(error => console.warn('things unavailable', error));
 let thingsDirty = true, thingsBuilt = -Infinity, thingsTimer = null, thingCount = 0;

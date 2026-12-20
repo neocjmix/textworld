@@ -1,17 +1,23 @@
-// Keyword things on the real map, drawn as the 3D models of things-3d.js in
-// the owner's chosen shading (F 확정안). Each model is rendered once, on one
-// offscreen WebGL context, from the fixed sticker angle into a cached 2D
-// sprite; camera frames only blit sprites. Nothing sits under a thing: no
-// paper, no tape. One multiply canvas over the field, so a thing shows its
-// own colours on the paper and the text under it still reads.
+// Keyword things on the real map: the procedural 3D models of things-3d.js
+// seen from an isometric camera and drawn as line art, white fill with lines
+// in the text's ink, a little lighter than the text. Each model is rendered
+// once, on one offscreen WebGL context, into a cached 2D sprite; camera frames
+// only blit sprites. Lines come from a screen-space pass over the model's
+// normals, depth and part colours (silhouettes, creases and part boundaries).
+// One multiply canvas over the field: the white fill hides things behind,
+// and the text under a thing still reads.
 import { visibleInstances } from './paint-damage.js';
 import { CELL, hash } from './things-scene.js';
-import { THREE, KINDS, PIECES, PRESETS, createToonMaterial } from './things-3d.js';
+import { THREE, KINDS, PIECES } from './things-3d.js';
 
 // Map pixels per model unit at zoom 1: a tree is about 1.5 lines of text.
 export const UNIT = 11;
-const ELEVATION = 32 * Math.PI / 180, AZIMUTH = -24 * Math.PI / 180;
-const SETTINGS = PRESETS.chosen;
+// Isometric: the ground's diamond lattice is 6 text columns wide and one row
+// high (54 × 26 px), so the camera sits at asin(26/54) ≈ 28.8° above the ground.
+const AZIMUTH = -45 * Math.PI / 180, ELEVATION = Math.asin(26 / 54);
+// Lines: the share of ink in a line's colour (1 would match the text) and
+// their width in CSS px at zoom 1.
+const LINE_INK = .62, LINE_WIDTH = 1.05, SUPERSAMPLE = 2;
 // Small things are drawn a little larger than life so they read beside text.
 const SIZE = { flower: 1.8, house: 1.15, stones: 1.4, pond: 1.1, pine: .95, lamp: 1.25, signpost: 1.3, well: 1.1 };
 // Where a standing thing's ground sits relative to the scene's anchor (px).
@@ -89,31 +95,75 @@ const keyOf = p => [modelKey(p), p.size, p.yaw.toFixed(3)].join('|');
 
 /**
  * Every placement of a scene, back to front. Flat things (lakes, streams,
- * roads) first; then by ground line; at equal depth the sticker camera (front
- * left) sees the left thing nearer, so it is drawn last.
+ * roads) first; then by ground line. At equal depth (the same screen row) the
+ * isometric camera sees two neighbours split equally along x and z, and a
+ * house's footprint is wider than deep, so they part along z first: the right
+ * one is nearer and is drawn last.
  */
 export function orderedPlacements(items) {
   const out = [];
   for (const item of items) for (const p of placements(item)) { p.alpha = item.alpha; p.z ??= 0; out.push(p); }
-  return out.sort((a, b) => a.z - b.z || a.y - b.y || b.x - a.x);
+  return out.sort((a, b) => a.z - b.z || a.y - b.y || a.x - b.x);
 }
 
-let gl = null, glFailed = false, material = null, shadowMaterial = null;
+let gl = null, glFailed = false, buffers = null, inkColor = new THREE.Color('#202020');
+const GBUFFER_VS = `attribute vec3 color; attribute float aGloss;
+varying vec3 vN; varying vec3 vC; varying float vG; varying float vDepth;
+void main() {
+  vN = normalize(mat3(modelMatrix) * normal); vC = color; vG = aGloss;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+// Pass 1: world normal and linear depth. Pass 2: part colour, coverage and gloss.
+const normalFS = `varying vec3 vN; varying vec3 vC; varying float vG; varying float vDepth;
+void main() { vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; gl_FragColor = vec4(n * .5 + .5, vDepth); }`;
+const partFS = `varying vec3 vN; varying vec3 vC; varying float vG; varying float vDepth;
+void main() { gl_FragColor = vec4(clamp(vC, 0., 1.), .5 + .5 * clamp(vG, 0., 1.)); }`;
+const LINES_FS = `uniform sampler2D tA, tB; uniform vec2 uTexel; uniform float uR, uInk, uUnit, uCss; uniform vec3 uColor;
+varying vec2 vUv;
+float edge(vec4 a0, vec4 b0, vec2 o) {
+  vec2 uv = vUv + o * uTexel; vec4 a = texture2D(tA, uv), b = texture2D(tB, uv);
+  float c0 = step(.01, b0.a), c = step(.01, b.a);
+  if (c0 != c) return 1.;
+  if (c0 < .5) return 0.;
+  float depth = smoothstep(.16, .3, abs(a0.a - a.a) - uUnit * uR * 2.);
+  float crease = smoothstep(.26, .4, 1. - dot(a0.rgb * 2. - 1., a.rgb * 2. - 1.));
+  float part = smoothstep(.22, .32, length(b0.rgb - b.rgb));
+  return max(depth, max(crease, part));
+}
+void main() {
+  vec4 a0 = texture2D(tA, vUv), b0 = texture2D(tB, vUv);
+  float c0 = step(.01, b0.a), e = 0.;
+  for (int i = 0; i < 8; i++) {
+    float t = float(i) * .785398;
+    e = max(e, edge(a0, b0, vec2(cos(t), sin(t)) * uR));
+  }
+  // Short ripple dashes on open water (glossy, facing up).
+  if (c0 > .5 && b0.a > .97 && a0.g > .95) {
+    vec2 p = gl_FragCoord.xy / uCss; float row = floor(p.y / 8.);
+    float dash = step(fract(p.x / 23. + fract(sin(row * 12.9898) * 43758.5)), .22) * step(fract(p.y / 8.), .13);
+    e = max(e, dash * .6);
+  }
+  float alpha = max(c0, e);
+  vec3 col = mix(vec3(1.), uColor, e * uInk);
+  gl_FragColor = vec4(col * alpha, alpha);
+}`;
 function renderer() {
   if (gl || glFailed) return gl;
   try {
-    gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
+    gl = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
     gl.setClearColor(0x000000, 0); gl.setPixelRatio(1);
     gl.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); });
-    material = createToonMaterial(); material.apply(SETTINGS);
-    const yaw = (SETTINGS.lightYaw ?? -23) * Math.PI / 180;
-    material.uniforms.uView.value.copy(DIR);
-    material.uniforms.uLight.value.set(Math.sin(yaw) * .75, .85, Math.cos(yaw) * .75).normalize();
-    const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d'), grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    grad.addColorStop(0, 'rgba(0,0,0,.55)'); grad.addColorStop(.55, 'rgba(0,0,0,.28)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
-    shadowMaterial = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(SETTINGS.shadow).multiplyScalar(.55), transparent: true, depthWrite: false });
+    const target = type => new THREE.WebGLRenderTarget(1, 1, { type, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: true });
+    const shader = fragmentShader => new THREE.ShaderMaterial({ vertexShader: GBUFFER_VS, fragmentShader, side: THREE.DoubleSide });
+    const lines = new THREE.ShaderMaterial({
+      uniforms: { tA: { value: null }, tB: { value: null }, uTexel: { value: new THREE.Vector2() }, uR: { value: 1 }, uInk: { value: LINE_INK }, uUnit: { value: .03 }, uCss: { value: 1 }, uColor: { value: inkColor } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: LINES_FS, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), lines); quad.frustumCulled = false;
+    const screen = new THREE.Scene(); screen.add(quad);
+    buffers = { a: target(THREE.HalfFloatType), b: target(THREE.UnsignedByteType), normal: shader(normalFS), part: shader(partFS), lines, screen, screenCam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
   } catch { gl = null; glFailed = true; }
   return gl;
 }
@@ -134,38 +184,41 @@ function model(p) {
   return hit;
 }
 
-const unitPlane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-/** Renders one placement to a 2D canvas at `ppu` pixels per model unit. */
-function renderSprite(p, ppu) {
+/** Renders one placement as line art to a 2D canvas at `ppu` pixels per model unit. */
+function renderSprite(p, ppu, scale) {
   const r = renderer(); if (!r) return null;
-  const { geometry, shadow } = model(p), k = p.size;
-  const group = new THREE.Group(), mesh = new THREE.Mesh(geometry, material);
+  const { geometry } = model(p), k = p.size;
+  const group = new THREE.Group(), mesh = new THREE.Mesh(geometry, buffers.normal);
   group.add(mesh);
   const box = geometry.boundingBox, pts = [];
   for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
-  if (p.shadow && shadow) {
-    const plate = new THREE.Mesh(unitPlane, shadowMaterial);
-    plate.scale.set(shadow[0] * 2.4, 1, shadow[1] * 2.4); plate.position.y = .005; plate.renderOrder = -1;
-    group.add(plate);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push(new THREE.Vector3(sx * shadow[0] * 1.2, 0, sz * shadow[1] * 1.2));
-  }
   group.rotation.y = p.yaw; group.scale.setScalar(k); group.updateMatrixWorld(true);
   let x0 = Infinity, x1 = -Infinity, u0 = Infinity, u1 = -Infinity;
   for (const q of pts) { q.applyMatrix4(group.matrixWorld); const x = q.dot(RIGHT), u = q.dot(UP); x0 = Math.min(x0, x); x1 = Math.max(x1, x); u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
-  const pad = 2 / ppu; x0 -= pad; x1 += pad; u0 -= pad; u1 += pad;
+  const pad = 3 / ppu; x0 -= pad; x1 += pad; u0 -= pad; u1 += pad;
   const width = Math.max(1, Math.ceil((x1 - x0) * ppu)), height = Math.max(1, Math.ceil((u1 - u0) * ppu));
   x1 = x0 + width / ppu; u0 = u1 - height / ppu;
   const cam = new THREE.OrthographicCamera(x0, x1, u1, u0, .1, 200);
   cam.position.copy(DIR).multiplyScalar(60); cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
   const scene = new THREE.Scene(); scene.add(group);
-  r.setSize(width, height, false);
-  r.render(scene, cam);
+  const W = width * SUPERSAMPLE, H = height * SUPERSAMPLE;
+  buffers.a.setSize(W, H); buffers.b.setSize(W, H); r.setSize(W, H, false);
+  r.setRenderTarget(buffers.a); r.clear(); r.render(scene, cam);
+  mesh.material = buffers.part;
+  r.setRenderTarget(buffers.b); r.clear(); r.render(scene, cam);
+  r.setRenderTarget(null);
+  const u = buffers.lines.uniforms, px = SUPERSAMPLE * scale; // supersampled pixels per CSS px at zoom 1
+  u.tA.value = buffers.a.texture; u.tB.value = buffers.b.texture; u.uTexel.value.set(1 / W, 1 / H);
+  u.uR.value = Math.max(1, LINE_WIDTH * px / 2); u.uUnit.value = 1 / (ppu * SUPERSAMPLE); u.uCss.value = px;
+  r.clear(); r.render(buffers.screen, buffers.screenCam);
   const out = document.createElement('canvas'); out.width = width; out.height = height;
-  out.getContext('2d').drawImage(r.domElement, 0, 0);
+  const g = out.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(r.domElement, 0, 0, W, H, 0, 0, width, height);
   return { canvas: out, ox: -x0 * ppu, oy: u1 * ppu, ppu };
 }
 
-export function createThingLayer(canvas, { onPending } = {}) {
+export function createThingLayer(canvas, { onPending, ink } = {}) {
+  if (ink) inkColor.set(ink);
   const ctx = canvas.getContext('2d');
   const cache = new Map();
   let signature = '', list = [], version = 0, rendered = 0;
@@ -173,7 +226,7 @@ export function createThingLayer(canvas, { onPending } = {}) {
     const id = keyOf(p) + '@' + scale; let hit = cache.get(id);
     if (hit) { cache.delete(id); cache.set(id, hit); return hit; }
     if (performance.now() > budget) return null;
-    hit = renderSprite(p, UNIT * scale); if (!hit) return null;
+    hit = renderSprite(p, UNIT * scale, scale); if (!hit) return null;
     rendered++; cache.set(id, hit);
     if (cache.size > MAX_SPRITES) cache.delete(cache.keys().next().value);
     return hit;

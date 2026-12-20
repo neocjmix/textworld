@@ -393,7 +393,7 @@ function stream(seed, L = 3.4, Wd = .75) {
     const across = Math.abs(q.z - centre(q.x)) / (Wd / 2);
     return mix3(rgb('#3f97bf'), rgb('#bfeae6'), smooth(.15, 1, across));
   }, { gloss: 1, vary: .05 });
-  for (let i = 0, n = Math.round(L * 6); i < n; i++) {
+  for (let i = 0, n = Math.round(L * 2.5); i < n; i++) {
     const x = -L / 2 + .25 + m.r(0, Math.max(.1, L - .5)), side = m.rand() < .5 ? -1 : 1, z = centre(x) + side * (Wd / 2 + m.r(.02, .12));
     pebble(m, V(x, .03, z), m.r(.06, .13), m.rand() < .4 ? '#a9a497' : '#c6bca9');
   }
@@ -410,7 +410,7 @@ function road(seed, L = 3.4, Wd = .6) {
     const z = Math.abs(q.z) / (Wd / 2), rut = Math.exp(-(((z - .45) / .12) ** 2));
     return mix3(mix3(rgb('#dcc29a'), rgb('#c9a97c'), z), rgb('#a88660'), rut * .75);
   }, { ao: q => lerp(.8, 1, smooth(.01, .04, q.y)), vary: .1, freq: 6 });
-  for (let i = 0, n = Math.round(L * 4.7); i < n; i++) pebble(m, V(-L / 2 + .3 + m.r(0, Math.max(.1, L - .6)), .045, m.r(-Wd / 2, Wd / 2)), m.r(.03, .06), '#b5a68d');
+  for (let i = 0, n = Math.round(L * 1.2); i < n; i++) pebble(m, V(-L / 2 + .3 + m.r(0, Math.max(.1, L - .6)), .045, m.r(-Wd / 2, Wd / 2)), m.r(.03, .06), '#b5a68d');
   for (let i = 0, n = Math.max(1, Math.floor((L - .6) / .52)); i < n; i++) pebble(m, V(-L / 2 + .4 + i * .52, .02, (i % 2 ? 1 : -1) * (Wd / 2 + .05)), m.r(.05, .08), '#c9bda6');
   grassTuft(m, V(-L * .26, .01, Wd / 2 + .07), { count: 4, height: .18, spread: .08 });
   grassTuft(m, V(L * .32, .01, -Wd / 2 - .07), { count: 4, height: .16, spread: .08 });

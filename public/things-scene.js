@@ -212,8 +212,7 @@ export function buildScene(cells, world, alpha = () => 1) {
   }
   for (const t of standing) if (!t.forest) items.push(t);
   // Lakes and tapes lie flat under everything; the rest overlap back to front.
-  // The sticker camera looks from the front left, so at equal depth (the same
-  // screen row) the thing further left is nearer and is drawn last.
-  items.sort((a, b) => (a.z || 0) - (b.z || 0) || a.y - b.y || b.x - a.x);
+  // The renderer re-sorts every placement for its own camera (orderedPlacements).
+  items.sort((a, b) => (a.z || 0) - (b.z || 0) || a.y - b.y || a.x - b.x);
   return items;
 }

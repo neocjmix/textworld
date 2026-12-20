@@ -92,8 +92,13 @@ test('a road crossing gets one signpost, and lamps keep their distance', () => {
   for (const a of lamps) for (const b of lamps) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 50);
 });
 
-test('at equal depth the left thing is drawn last (nearer the front-left camera)', () => {
-  const items = buildScene(field([['집', 10, 5], ['집', 14, 5]]), world);
-  const houses = items.filter(i => i.kind === 'house');
-  assert.ok(houses[0].x > houses[1].x);
+test('isometric depth: flat things first, then by ground line, the right of two equals drawn last', async () => {
+  const { orderedPlacements } = await import('../public/things-3d-layer.js');
+  const lines = [['집', 10, 5], ['집', 14, 5], ['나무', 12, 3]];
+  for (const x of [5, 9, 13, 17]) lines.push(['물', x, 8]);
+  const order = orderedPlacements(buildScene(field(lines), world));
+  assert.equal(order[0].id, 'stream');
+  const houses = order.filter(p => p.id === 'house');
+  assert.ok(houses[0].x < houses[1].x);
+  assert.ok(order.findIndex(p => p.id.includes('ree')) < order.indexOf(houses[0]));
 });
