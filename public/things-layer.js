@@ -89,11 +89,28 @@ export function placements(item) {
       return out;
     }
     case 'lake': {
+      if (item.cells) return placements({ ...item, kind: 'streamnet', z: -3 });
       const points = item.points.map(([dx, dy]) => groundOf(dx / UNIT, dy / UNIT).map(v => quant(v, .1)));
       const reach = Math.max(...item.points.map(([dx, dy]) => Math.hypot(dx, dy))) + 40;
       return [{ id: 'lake', variant, x: item.x, y: item.y + 2, z: -3, size: 1, yaw: 0, shadow: false, opts: { points }, reach }];
     }
-    case 'roadnet': case 'streamnet': {
+    case 'roadnet': case 'streamnet': if (item.cells) {
+      // Paved ground tiles: one square per lattice cell, cut into screen tiles when large.
+      const id = item.kind === 'roadnet' ? 'road' : 'water', size = item.step, out = [];
+      const screen = ([gx, gz]) => [gx * RIGHT[0] + gz * RIGHT[2], -(gx * UP[0] + gz * UP[2])];
+      const pts = item.cells.map(screen), pad = size * .75 + .5;
+      const X0 = Math.min(...pts.map(q => q[0])) - pad, X1 = Math.max(...pts.map(q => q[0])) + pad, V0 = Math.min(...pts.map(q => q[1])) - pad, V1 = Math.max(...pts.map(q => q[1])) + pad;
+      const nx = Math.ceil((X1 - X0) / TILE), nu = Math.ceil((V1 - V0) / TILE);
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nu; j++) {
+        const crop = nx * nu === 1 ? null : [X0 + i * TILE, Math.min(X1, X0 + (i + 1) * TILE), -Math.min(V1, V0 + (j + 1) * TILE), -(V0 + j * TILE)];
+        const mine = crop ? item.cells.filter((c, k) => pts[k][0] > crop[0] - pad && pts[k][0] < crop[1] + pad && -pts[k][1] > crop[2] - pad && -pts[k][1] < crop[3] + pad) : item.cells;
+        if (!mine.length) continue;
+        out.push({ id: 'tiles', variant: 0, x: item.x, y: item.y, z: item.z, size: 1, yaw: 0, shadow: false, opts: { cells: mine, size, kind: id }, crop,
+          reach: Math.hypot(Math.max(-X0, X1), Math.max(-V0, V1)) * UNIT });
+      }
+      return out;
+    } // falls through to the centre-line surface
+    {
       // One surface for the whole network, so junctions are filleted rather
       // than ribbons stacked. Dead ends run a little past their word.
       const id = item.kind, kind = id === 'roadnet' ? 'road' : 'stream', ext = kind === 'road' ? .4 : .5;

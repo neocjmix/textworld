@@ -670,6 +670,23 @@ function streamnet(seed, { segs = [[-1.5, 0, 1.5, 0]], width = 1.25 } = {}) {
   return { geometry: m.build(), shadow: null };
 }
 
+// Ground tiles of a road or a stream on the isometric lattice, flush so they read as one.
+function tiles(seed, { cells = [[0, 0]], size = 1.73, kind = 'road' } = {}) {
+  const m = new Model(seed), S = size + .01, water = kind === 'water';
+  for (const [x, z] of cells) {
+    // Details are seeded by the cell, so every screen tile that holds it agrees.
+    m.rand = random(seed + Math.round(x * 131 + z * 173));
+    if (water) {
+      m.add(box(S, .06, S, .01), p => mix3(rgb('#4fa3c7'), rgb('#9fdbe3'), smooth(-.4, .6, noise3(p.x * .9, 0, p.z * .9))), { matrix: compose(V(x, .03, z)), gloss: 1, vary: .04 });
+      // A ripple or two lying on the water.
+      for (let k = 0; k < 2; k++) if (m.rand() < .6) m.add(box(m.r(.35, .6), .015, .05, .01), '#d4f0f2', { matrix: compose(V(x + m.r(-.45, .45) * size, .07, z + m.r(-.45, .45) * size), [0, m.rand() < .5 ? 0 : Math.PI / 2, 0]), gloss: 1 });
+    } else {
+      m.add(box(S, .08, S, .01), p => mix3(rgb('#d9c29b'), rgb('#c7a87c'), smooth(.3, .7, noise3(p.x * 1.3, 0, p.z * 1.3))), { matrix: compose(V(x, .04, z)), ao: .95, vary: .08, freq: 4 });
+      if (m.rand() < .35) pebble(m, V(x + m.r(-.4, .4) * size, .08, z + m.r(-.4, .4) * size), m.r(.04, .07), '#b5a68d');
+    }
+  }
+  return { geometry: m.build(), shadow: null };
+}
 // The pavement of a city block: one slab per lot, flush so they read as one.
 function block(seed, { lots = [[0, 0]], size = 3.47 } = {}) {
   const m = new Model(seed), S = size + .02;
@@ -1013,7 +1030,7 @@ function hall(m, { floors, wide, T, seed }) {
 }
 
 // Pieces the map places one by one (not lab entries).
-export const PIECES = { fence, well, lamp, signpost, lake, building, roadnet, streamnet, block };
+export const PIECES = { fence, well, lamp, signpost, lake, building, roadnet, streamnet, block, tiles };
 
 // ---------------------------------------------------------------- shader
 const vertexShader = /* glsl */`

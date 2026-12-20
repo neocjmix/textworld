@@ -7,7 +7,7 @@ const page = await browser.newPage({ viewport: { width: +w, height: +h }, isMobi
   userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
 page.on('pageerror', e => console.log('ERR', e.message));
 await page.addInitScript(() => sessionStorage.setItem('textworld-intro-seen', '1'));
-await page.goto(`${url}/#x=${x}&y=${y}`);
+await page.goto(`${url}/${process.env.QUERY ? '?' + process.env.QUERY : ''}#x=${x}&y=${y}`);
 await page.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().fontReady, null, { timeout: 30000 });
 await page.waitForFunction(() => window.textworld.inspect().thingSprites > 20, null, { timeout: 90000 }).catch(() => console.log('few sprites'));
 await page.waitForTimeout(+(process.env.WAIT || 12000));

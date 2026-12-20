@@ -37,7 +37,7 @@ test('every word the map knows draws something it can render', async () => {
   const words = ['숲', '소나무', '산', '바위', '돌', '풀', '밭', '사람', '의자', '구름', '새', '우물', '분수', '울타리', '가로등', '표지판', '빌딩', '가게', '시청', '꽃밭', '호수', '배', '차', '다리'];
   const items = buildScene(field(words.map((w, i) => [w, 4 + (i % 6) * 30, 4 + Math.floor(i / 6) * 6])), world);
   const ids = new Set(items.flatMap(it => placements(it)).map(p => p.id));
-  for (const id of ['pine', 'mountain', 'rock', 'grass', 'field', 'person', 'bench', 'cloud', 'bird', 'well', 'fence', 'lamp', 'signpost', 'building', 'flower', 'lake', 'boat', 'car', 'bridge'])
+  for (const id of ['pine', 'mountain', 'rock', 'grass', 'field', 'person', 'bench', 'cloud', 'bird', 'well', 'fence', 'lamp', 'signpost', 'building', 'flower', 'tiles', 'boat', 'car', 'bridge'])
     assert.ok(ids.has(id), id);
   for (const id of ids) {
     assert.ok(PIECES[id] || KINDS[id], '3d ' + id);
@@ -49,7 +49,10 @@ test('a car keeps to a road and a boat to water, beside the words', () => {
   const lines = [['길', 20, 4], ['길', 20, 5], ['길', 20, 6], ['차', 25, 5], ['물', 60, 8], ['물', 65, 8], ['물', 70, 8], ['배', 63, 6], ['배', 120, 20]];
   const items = buildScene(field(lines), world);
   const car = items.find(i => i.kind === 'car'), boats = items.filter(i => i.kind === 'boat');
-  assert.ok(Math.abs(car.x - 21 * 9) < 14 && Math.abs(Math.abs(car.ang) - Math.PI / 2) < .01);
+  // On the isometric lattice the road runs along a ground axis, so the car does too.
+  const axis = Math.atan2(13, 27), a = ((car.ang % Math.PI) + Math.PI) % Math.PI;
+  assert.ok(Math.abs(car.x - 21 * 9) < 30, `car beside the road, x ${car.x}`);
+  assert.ok(Math.min(Math.abs(a - axis), Math.abs(a - (Math.PI - axis))) < .02, `car along an axis, ${car.ang}`);
   const moored = boats.find(b => !b.alone), lone = boats.find(b => b.alone);
   assert.ok(moored && Math.abs(moored.y - (8 * 26 + 13)) < 14);
   assert.ok(lone);
@@ -73,10 +76,12 @@ test('lone words become single things', () => {
 });
 
 test('water words on neighbouring rows join into a stream instead of ponds', () => {
-  const items = buildScene(field([['물', 10, 5], ['물', 14, 6], ['물', 18, 6]]), world);
+  const lines = [['물', 10, 5], ['물', 14, 6], ['물', 18, 6]];
+  const items = buildScene(field(lines), world);
   assert.equal(items.filter(i => i.kind === 'pond').length, 0);
   const [net] = items.filter(i => i.kind === 'streamnet');
-  assert.equal(net.segs.length, 2);
+  assert.ok(net.cells.length >= 3);
+  assert.equal(buildScene(field(lines), world, undefined, { grid: 'none' }).find(i => i.kind === 'streamnet').segs.length, 2);
 });
 
 test('a road across a stream gets one bridge', () => {
@@ -152,7 +157,7 @@ test('isometric depth: flat things first, then by ground line, the right of two 
   const lines = [['집', 10, 5], ['집', 14, 5], ['나무', 12, 3]];
   for (const x of [5, 9, 13, 17]) lines.push(['물', x, 8]);
   const order = orderedPlacements(buildScene(field(lines), world));
-  assert.equal(order[0].id, 'streamnet');
+  assert.equal(order[0].id, 'tiles'); // the stream's paving
   const houses = order.filter(p => p.id === 'house');
   assert.ok(houses[0].x < houses[1].x);
   assert.ok(order.findIndex(p => p.id.includes('ree')) < order.indexOf(houses[0]));
@@ -163,7 +168,7 @@ test('a connected road is one network surface, cut into tiles when large', async
   for (let y = 2; y < 9; y++) lines.push(['길', 70, y]);
   for (const x of [62, 66, 74, 78]) lines.push(['길', x, 5]);
   lines.push(['길', 150, 40]); lines.push(['길', 154, 40]);
-  const items = buildScene(field(lines), world);
+  const items = buildScene(field(lines), world, undefined, { grid: 'none' });
   const nets = items.filter(i => i.kind === 'roadnet');
   assert.equal(nets.length, 2);
   assert.equal(items.filter(i => i.kind === 'tape' && i.tape === 'path').length, 0);
@@ -183,6 +188,24 @@ test('four roads closing a small loop make a roundabout with a fountain', () => 
   const wells = buildScene(field(lines), world).filter(i => i.kind === 'well');
   assert.equal(wells.length, 1);
   assert.ok(Math.abs(wells[0].x - 49 * 9) < 20 && Math.abs(wells[0].y - (24 * 26 + 13)) < 20);
+});
+
+test('roads and streams are paved on the isometric lattice', async () => {
+  const { placements } = await import('../public/things-layer.js');
+  const { GRIDS, LOT } = await import('../public/things-scene.js');
+  const { groundOf } = await import('../public/things-style.js');
+  const lines = [];
+  for (let y = 2; y < 12; y++) lines.push(['길', 70, y]);
+  for (const x of [40, 46, 52, 58, 64]) lines.push(['길', x, 7]);
+  const net = buildScene(field(lines), world).find(i => i.kind === 'roadnet');
+  // Every cell sits on the half-lot lattice in absolute ground coordinates.
+  const base = groundOf(net.x / 11, net.y / 11), step = GRIDS.tiles;
+  assert.equal(step, LOT / 2);
+  for (const [x, z] of net.cells) for (const v of [(base[0] + x) / step, (base[1] + z) / step]) assert.ok(Math.abs(v - Math.round(v)) < .01);
+  // Every run is along one ground axis.
+  for (const [x0, y0, x1, y1] of net.segs) { const g = groundOf((x1 - x0) / 11, (y1 - y0) / 11); assert.ok(Math.min(Math.abs(g[0]), Math.abs(g[1])) < .01); }
+  const ps = placements(net);
+  assert.ok(ps.length > 1 && ps.every(p => p.id === 'tiles' && p.crop && p.opts.cells.length));
 });
 
 test('a block mixes building types and tones', async () => {

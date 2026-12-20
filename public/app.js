@@ -492,11 +492,13 @@ function paintText(text, x, y, d, columns, fonts) {
 }
 // Keyword things are rebuilt from the cells at most every 120 ms; drawing them
 // is a blit of cached sprites, so camera frames stay cheap.
+// ?grid=none|half|lot compares how roads and streams sit on the ground lattice.
+const thingGrid = new URLSearchParams(location.search).get('grid') || undefined;
 function drawThings(d, dpr) {
   const now = performance.now();
   if (thingsDirty && now - thingsBuilt >= 120) {
     thingsDirty = false; thingsBuilt = now;
-    const items = buildScene(localCells, world, inkOpacity);
+    const items = buildScene(localCells, world, inkOpacity, { grid: thingGrid });
     thingCount = items.length; things.setItems(items);
   } else if (thingsDirty && !thingsTimer) thingsTimer = setTimeout(() => { thingsTimer = null; schedule(); }, 130);
   const dx = shortest(cursor.x - camera.x, world.width), dy = shortest(cursor.y - camera.y, world.height);
