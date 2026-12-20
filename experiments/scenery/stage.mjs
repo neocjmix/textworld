@@ -1,6 +1,6 @@
 // Writes the scenery scene onto a live map through the public WebSocket, the
 // same path and policy a browser visitor uses (no admin route, no DB writes).
-// Usage: node experiments/scenery/stage.mjs <http(s)://host> [dx dy] [--writers N] [--minutes M]
+// Usage: node experiments/scenery/stage.mjs <http(s)://host> [dx dy] [--writers N] [--minutes M] [--scene scene2]
 // The scene's top-left is placed at the shared start + (dx, dy).
 import { WebSocket } from 'ws';
 import http from 'node:http';
@@ -9,13 +9,14 @@ import tls from 'node:tls';
 import { readFileSync, existsSync } from 'node:fs';
 import { WIRE_VERSION } from '../../shared/wire.js';
 import { decodeBinary } from '../../shared/regions.js';
-import { SCENE } from './scene.mjs';
-
 const args = process.argv.slice(2);
 const flag = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? Number(args[i + 1]) : fallback; };
 const base = new URL(args[0] || 'http://127.0.0.1:3000');
 const [dx, dy] = [Number(args[1] ?? -40), Number(args[2] ?? -12)];
 const writers = flag('--writers', 3), minutes = flag('--minutes', 10);
+// --scene NAME picks experiments/scenery/NAME.mjs (default: scene).
+const sceneName = args.includes('--scene') ? args[args.indexOf('--scene') + 1] : 'scene';
+const { SCENE } = await import(`./${sceneName}.mjs`);
 const deadline = Date.now() + minutes * 60000;
 const wsURL = (base.protocol === 'https:' ? 'wss://' : 'ws://') + base.host + '/ws';
 const sleep = ms => new Promise(r => setTimeout(r, ms));

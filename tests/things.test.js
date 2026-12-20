@@ -23,6 +23,48 @@ test('a keyword may carry one particle but not become another word', () => {
   assert.equal(keywordOf('물건'), null);
   assert.equal(keywordOf('집중'), null);
   assert.equal(keywordOf('꽃집'), null);
+  // Later one-syllable words take only noun particles, so verbs and adverbs stay text.
+  for (const w of ['새로', '돌아', '산다', '차다', '풀어']) assert.equal(keywordOf(w), null, w);
+  assert.equal(keywordOf('배를'), '배');
+  assert.equal(keywordOf('소나무'), '소나무');
+  assert.equal(keywordOf('꽃밭에'), '꽃밭');
+});
+
+test('every word the map knows draws something it can render', async () => {
+  const { placements } = await import('../public/things-layer.js');
+  const { KINDS, PIECES } = await import('../public/things-3d.js');
+  const { KINDS_2D } = await import('../public/things-render-2d.js').catch(() => ({ KINDS_2D: null }));
+  const words = ['숲', '소나무', '산', '바위', '돌', '풀', '밭', '사람', '의자', '구름', '새', '우물', '분수', '울타리', '가로등', '표지판', '빌딩', '가게', '시청', '꽃밭', '호수', '배', '차', '다리'];
+  const items = buildScene(field(words.map((w, i) => [w, 4 + (i % 6) * 30, 4 + Math.floor(i / 6) * 6])), world);
+  const ids = new Set(items.flatMap(it => placements(it)).map(p => p.id));
+  for (const id of ['pine', 'mountain', 'rock', 'grass', 'field', 'person', 'bench', 'cloud', 'bird', 'well', 'fence', 'lamp', 'signpost', 'building', 'flower', 'lake', 'boat', 'car', 'bridge'])
+    assert.ok(ids.has(id), id);
+  for (const id of ids) {
+    assert.ok(PIECES[id] || KINDS[id], '3d ' + id);
+    if (KINDS_2D) assert.ok(KINDS_2D.includes(id), '2d ' + id);
+  }
+});
+
+test('a car keeps to a road and a boat to water, beside the words', () => {
+  const lines = [['길', 20, 4], ['길', 20, 5], ['길', 20, 6], ['차', 25, 5], ['물', 60, 8], ['물', 65, 8], ['물', 70, 8], ['배', 63, 6], ['배', 120, 20]];
+  const items = buildScene(field(lines), world);
+  const car = items.find(i => i.kind === 'car'), boats = items.filter(i => i.kind === 'boat');
+  assert.ok(Math.abs(car.x - 21 * 9) < 14 && Math.abs(Math.abs(car.ang) - Math.PI / 2) < .01);
+  const moored = boats.find(b => !b.alone), lone = boats.find(b => b.alone);
+  assert.ok(moored && Math.abs(moored.y - (8 * 26 + 13)) < 14);
+  assert.ok(lone);
+});
+
+test('building words raise that building, even alone', async () => {
+  const { placements } = await import('../public/things-layer.js');
+  const items = buildScene(field([['빌딩', 10, 5], ['가게', 80, 5]]), world);
+  const types = items.filter(i => i.kind === 'village').flatMap(placements).filter(p => p.id === 'building').map(p => p.opts.type).sort();
+  assert.deepEqual(types, ['shops', 'tower']);
+});
+
+test('a lone house with flowers gets a garden fence', () => {
+  const items = buildScene(field([['집', 10, 5], ['꽃', 16, 6]]), world);
+  assert.equal(items.filter(i => i.kind === 'fence').length, 1);
 });
 
 test('lone words become single things', () => {

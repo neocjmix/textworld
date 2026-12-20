@@ -22,7 +22,7 @@ try {
   for (const mode of ['3d', '2d']) {
     await page.goto(`http://127.0.0.1:${port}/things-lab.html?mode=${mode}&kind=building`);
     await page.waitForFunction(() => window.thingsLab?.ready(), null, { timeout: 60000 });
-    await page.waitForTimeout(mode === '3d' ? 5000 : 600); // software GL draws the 3D map over several frames
+    await page.waitForTimeout(mode === '3d' ? 15000 : 600); // software GL draws the 3D map over several frames
     for (const id of ['closeup', 'sheet']) await page.locator('#' + id).screenshot({ path: `test-results/things-lab/${mode}-${id}.png` });
     await page.locator('.stage.map').screenshot({ path: `test-results/things-lab/${mode}-map.png` });
   }

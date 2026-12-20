@@ -677,6 +677,149 @@ function block(seed, { lots = [[0, 0]], size = 3.47 } = {}) {
   return { geometry: m.build(), shadow: null };
 }
 
+// ---------------------------------------------------------------- more words
+// A blob squashed flat at the ground, so nothing hangs below the paper.
+function grounded(g, matrix) {
+  g = g.clone(); g.applyMatrix4(matrix);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, 0);
+  g.computeVertexNormals();
+  return g;
+}
+// Craggy peaks: noisy cones, a snow cap on the tallest, grass at the foot.
+function peak(r, h, seed) {
+  const g = welded(new THREE.ConeGeometry(r, h, 28, 10)); g.translate(0, h / 2, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), t = y / h, k = 1 + (fbm(x * 1.3 + seed, y * 1.1, z * 1.3 - seed) - .5) * .9 * (1 - t * .5);
+    p.setXYZ(i, x * k, y + (t > .02 ? (noise3(x * 2 + seed, z * 2, 1) - .5) * .25 * t : 0), z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+function mountain(seed) {
+  const m = new Model(seed), snow = m.rand() < .7;
+  const tint = (H) => p => {
+    const t = p.y / H + (noise3(p.x * 2.3, p.y * 2.3, p.z * 2.3) - .5) * .18;
+    return t > .72 && snow ? rgb('#f7f7f3') : t > .35 ? mix3(rgb('#bdb2a0'), rgb('#978d7f'), smooth(.35, .72, t)) : mix3(rgb('#7fb05a'), rgb('#a9b088'), smooth(.05, .35, t));
+  };
+  for (const [x, z, r, H] of [[0, 0, 1.9, 3.1], [1.5, .6, 1.3, 2], [-1.35, .45, 1.1, 1.6]]) {
+    m.add(peak(r, H, seed + x * 7), tint(H), { matrix: compose(V(x, 0, z), [0, m.r(0, 6), 0], [1, 1, .85]), ao: groundAO(.6, .5), vary: .06, freq: 3 });
+  }
+  for (let i = 0; i < 6; i++) { const a = m.r(.3, Math.PI - .3); grassTuft(m, V(Math.cos(a) * 2.4, 0, Math.sin(a) * 1.4 + .2), { count: 6, height: .3 }); }
+  for (let i = 0; i < 4; i++) pebble(m, V(m.r(-2.4, 2.4), .03, m.r(1.1, 1.7)), m.r(.08, .16), '#b5ab9c');
+  return { geometry: m.build(), shadow: [2.8, 2.1] };
+}
+function rock(seed) {
+  const m = new Model(seed);
+  for (const [x, z, r, sq] of [[0, 0, .55, .7], [.62, .25, .32, .6], [-.5, .3, .26, .55]]) {
+    const g = grounded(blob(r, 3, .24, 1.7, seed + r * 9), compose(V(x, r * .15, z), [m.r(-.2, .2), m.r(0, 6), 0], [1.1, sq, .9]));
+    m.add(g, p => mix3(rgb(r > .4 ? '#c2b8a8' : '#b0a796'), rgb('#86b65e'), smooth(.6, .78, noise3(p.x * 5, p.y * 5, p.z * 5)) * smooth(r * .2, r * .5, p.y)), { ao: groundAO(.55, .2), vary: .14, freq: 6 });
+  }
+  grassTuft(m, V(.3, 0, .55), { count: 7, height: .26 }); grassTuft(m, V(-.75, 0, -.1), { count: 5, height: .2 });
+  for (let i = 0; i < 3; i++) pebble(m, V(m.r(-.9, .9), .02, m.r(.4, .8)), m.r(.05, .09));
+  return { geometry: m.build(), shadow: [1.1, .7] };
+}
+function grass(seed) {
+  const m = new Model(seed);
+  for (let i = 0; i < 6; i++) grassTuft(m, V(m.r(-.7, .7), 0, m.r(-.4, .4)), { count: 10, height: m.r(.35, .55), spread: .18 });
+  for (let i = 0; i < 2; i++) {
+    const at = V(m.r(-.5, .5), m.r(.3, .45), m.r(-.3, .3));
+    m.add(blob(.06, 1, .1, 2, i), m.rand() < .5 ? '#f3d35b' : '#ffffff', { matrix: compose(at) });
+  }
+  return { geometry: m.build(), shadow: [.9, .5] };
+}
+function field(seed) {
+  const m = new Model(seed), W = 2.6, D = 1.8, crop = ['#7fb85a', '#9cc95a', '#6da34f'][seed % 3];
+  m.add(box(W, .12, D, .05), '#b0835a', { matrix: compose(V(0, .06, 0)), ao: groundAO(.6, .1), vary: .1, freq: 5 });
+  for (let r = 0; r < 4; r++) {
+    const z = -D / 2 + .25 + r * (D - .5) / 3;
+    m.add(box(W - .2, .06, .14, .03), '#94683f', { matrix: compose(V(0, .14, z)), vary: .1 });
+    for (let c = 0; c < 7; c++) {
+      const x = -W / 2 + .25 + c * (W - .5) / 6;
+      m.add(blob(.13, 1, .2, 2, r * 7 + c), crop, { matrix: compose(V(x + m.r(-.04, .04), .24, z), [0, m.r(0, 6), 0], [1, .8, 1]), ao: groundAO(.7, .3), vary: .12 });
+    }
+  }
+  // A little scarecrow at one corner.
+  m.add(new THREE.CylinderGeometry(.03, .03, 1.1, 6).translate(0, .55, 0), '#8d5d3d', { matrix: compose(V(W / 2 - .2, 0, -D / 2 + .2)) });
+  m.add(box(.6, .04, .04, .015), '#8d5d3d', { matrix: compose(V(W / 2 - .2, .8, -D / 2 + .2)) });
+  m.add(box(.24, .3, .14, .05), '#d9664f', { matrix: compose(V(W / 2 - .2, .72, -D / 2 + .2)) });
+  m.add(blob(.1, 1, .05, 2, 3), '#f0d9a8', { matrix: compose(V(W / 2 - .2, .98, -D / 2 + .2)) });
+  m.add(new THREE.ConeGeometry(.17, .12, 10), '#e0b85a', { matrix: compose(V(W / 2 - .2, 1.07, -D / 2 + .2)) });
+  return { geometry: m.build(), shadow: null };
+}
+const CLOTHES = ['#e5533d', '#3f7fbf', '#f2c14e', '#6bb36b', '#9a6bc4'];
+function person(seed) {
+  const m = new Model(seed), people = 1 + (seed % 2);
+  for (let k = 0; k < people; k++) {
+    const x = k * .45 - (people - 1) * .22, z = k * .15, shirt = CLOTHES[(seed + k * 3) % CLOTHES.length];
+    for (const s of [-1, 1]) m.add(new THREE.CapsuleGeometry(.05, .3, 3, 6), '#4c5560', { matrix: compose(V(x + s * .06, .2, z)) });
+    m.add(new THREE.CapsuleGeometry(.12, .25, 4, 8), shirt, { matrix: compose(V(x, .58, z)), vary: .05 });
+    for (const s of [-1, 1]) m.add(new THREE.CapsuleGeometry(.035, .24, 3, 6), shirt, { matrix: compose(V(x + s * .16, .56, z), [0, 0, s * .2]) });
+    m.add(new THREE.SphereGeometry(.12, 12, 8), '#f1c9a5', { matrix: compose(V(x, .9, z)), vary: .03 });
+    m.add(new THREE.SphereGeometry(.125, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), ['#3b2b22', '#6b4a2f', '#e0b85a'][(seed + k) % 3], { matrix: compose(V(x, .92, z)) });
+  }
+  return { geometry: m.build(), shadow: [.4 + people * .15, .25] };
+}
+function bench(seed) {
+  const m = new Model(seed), wood = '#b07a4a', iron = '#4c5560';
+  for (let i = 0; i < 3; i++) m.add(box(1.4, .05, .12, .02), wood, { matrix: compose(V(0, .42, -.15 + i * .14)), vary: .1 });
+  for (let i = 0; i < 2; i++) m.add(box(1.4, .1, .04, .02), wood, { matrix: compose(V(0, .62 + i * .16, -.26), [-.18, 0, 0]), vary: .1 });
+  for (const s of [-1, 1]) {
+    m.add(box(.05, .42, .05, .015), iron, { matrix: compose(V(s * .6, .21, .12)) });
+    m.add(box(.05, .85, .05, .015), iron, { matrix: compose(V(s * .6, .42, -.26)) });
+    m.add(box(.05, .05, .42, .015), iron, { matrix: compose(V(s * .6, .38, -.07)) });
+  }
+  grassTuft(m, V(.85, 0, .1), { count: 5, height: .2 });
+  return { geometry: m.build(), shadow: [.9, .35] };
+}
+// Long axis along x, so the map turns it to follow the road.
+function car(seed) {
+  const m = new Model(seed), paint = ['#e5533d', '#3f7fbf', '#f2c14e', '#6bb36b', '#f6f2e8'][seed % 5], glass = '#bfe3f0';
+  m.add(box(1.5, .36, .74, .13), paint, { matrix: compose(V(0, .34, 0)), vary: .05, gloss: .3 });
+  m.add(box(.82, .34, .66, .12), paint, { matrix: compose(V(-.08, .66, 0)), vary: .05, gloss: .3 });
+  for (const s of [-1, 1]) m.add(box(.68, .22, .02, .05), glass, { matrix: compose(V(-.08, .68, s * .335)), gloss: 1 });
+  for (const s of [-1, 1]) m.add(box(.02, .22, .56, .05), glass, { matrix: compose(V(-.08 + s * .42, .68, 0)), gloss: 1 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const w = new THREE.CylinderGeometry(.17, .17, .14, 16); w.rotateX(Math.PI / 2);
+    m.add(w, '#3a3f47', { matrix: compose(V(sx * .48, .17, sz * .34)) });
+    m.add(blob(.05, 1, .02, 2, 1), sx > 0 ? '#ffe6a0' : '#e5533d', { matrix: compose(V(sx * .75, .38, sz * .24)), gloss: .6 });
+  }
+  return { geometry: m.build(), shadow: [.9, .5] };
+}
+function boat(seed, { alone = true } = {}) {
+  const m = new Model(seed);
+  if (alone) water(m, 1.1, .65, .04);
+  const hull = new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  m.add(hull, p => mix3(rgb('#8d5a37'), rgb('#c08657'), smooth(-.1, .3, p.y)), { matrix: compose(V(0, .34, 0), [0, 0, 0], [.95, .42, .36]), vary: .1, freq: 5 });
+  m.add(new THREE.TorusGeometry(1, .04, 6, 28), '#7a4a2e', { matrix: compose(V(0, .34, 0), [Math.PI / 2, 0, 0], [.95, .36, 1]) });
+  m.add(box(.12, .04, .62, .02), '#c08657', { matrix: compose(V(-.35, .28, 0)) });
+  {
+    m.add(new THREE.CylinderGeometry(.03, .035, 1.6, 6).translate(0, .8, 0), '#7a4a2e', { matrix: compose(V(.05, .1, 0)) });
+    const sail = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(.75, 0), new THREE.Vector2(0, 1.2)]);
+    m.add(new THREE.ExtrudeGeometry(sail, { depth: .04, bevelEnabled: false }), seed % 2 ? '#f6f2e8' : '#f2c14e', { matrix: compose(V(.09, .45, -.02), [0, Math.PI / 2 - .5, 0]), vary: .03 });
+  }
+  return { geometry: m.build(), shadow: null };
+}
+// Clouds and birds float above their word.
+function cloud(seed) {
+  const m = new Model(seed), y = 1.5;
+  const puffs = [[-.9, 0, .38], [-.45, .1, .5], [.1, .12, .58], [.65, .05, .46], [1.05, -.02, .34], [-.2, .5, .42], [.35, .52, .4]];
+  for (const [i, [x, dy, r]] of puffs.entries()) {
+    m.add(blob(r, 2, .08, 2, seed + i), p => mix3(rgb('#d6dee8'), rgb('#ffffff'), smooth(y - .25, y + .35, p.y)), { matrix: compose(V(x, y + dy, m.r(-.12, .12)), [0, 0, 0], [1, .85, .8]), vary: .03 });
+  }
+  return { geometry: m.build(), shadow: null };
+}
+function bird(seed) {
+  const m = new Model(seed);
+  for (let k = 0; k < 3; k++) {
+    const at = V(k * .5 - .5, 1.3 + (k === 1 ? .3 : 0) + m.r(-.05, .05), k === 1 ? -.2 : 0), flap = m.r(.3, .7);
+    m.add(new THREE.CapsuleGeometry(.06, .16, 3, 6), '#5a6470', { matrix: compose(at, [0, 0, Math.PI / 2]) });
+    for (const s of [-1, 1]) m.add(box(.12, .02, .34, .01), '#6d7884', { matrix: compose(at.clone().add(V(0, .05, s * .16)), [s * flap, 0, 0]) });
+  }
+  return { geometry: m.build(), shadow: null };
+}
+
 export const KINDS = {
   tree: { label: '나무', make: seed => tree(seed) },
   fruitTree: { label: '열매 나무', make: seed => tree(seed, { fruit: '#e5533d' }) },
@@ -691,6 +834,16 @@ export const KINDS = {
   village: { label: '집이 모이면(건물)', make: seed => building(seed, { floors: 4, wide: 2.8 }) },
   lake: { label: '호수(물이 모이면)', make: seed => lake(seed, { points: [[-1.3, -.5], [0, -.7], [1.3, -.4], [-.6, .7], [.8, .8], [2.2, .5]] }) },
   crossroads: { label: '길이 모이면(교차로)', make: seed => crossroadsSample(seed) },
+  mountain: { label: '산', make: mountain },
+  rock: { label: '바위·돌', make: rock },
+  grass: { label: '풀', make: grass },
+  field: { label: '밭', make: field },
+  person: { label: '사람', make: person },
+  bench: { label: '의자·벤치', make: bench },
+  car: { label: '차', make: car },
+  boat: { label: '배', make: (seed, o) => boat(seed, o) },
+  cloud: { label: '구름', make: cloud },
+  bird: { label: '새', make: bird },
 };
 // Lab samples for the group pieces, shown together the way the map places them.
 function crossroadsSample(seed) {

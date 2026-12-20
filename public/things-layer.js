@@ -9,7 +9,7 @@ import { UNIT, RIGHT, UP, groundOf, yawOf } from './things-style.js';
 
 export { UNIT };
 // Small things are drawn a little larger than life so they read beside text.
-const SIZE = { flower: 1.8, house: 1.15, stones: 1.4, pond: 1.1, pine: .95, lamp: 1.25, signpost: 1.3, well: 1.1 };
+const SIZE = { flower: 1.8, house: 1.15, stones: 1.4, pond: 1.1, pine: .95, lamp: 1.25, signpost: 1.3, well: 1.1, mountain: 1.1, rock: 1.3, grass: 1.3, field: 1.3, person: 1.6, bench: 1.3, car: 1.4, boat: 1.1, cloud: 1.2, bird: 1 };
 // Where a standing thing's ground sits relative to the scene's anchor (px).
 const FOOT = { tree: 1, house: 5, flower: -1 };
 // Ribbons are wider on the map than in the lab so they read under a line of text.
@@ -36,16 +36,23 @@ export function placements(item) {
       opts: { length: quant(reach + 2 * ext, .2), width: RIBBON[id] }, start: ext };
   };
   switch (item.kind) {
-    case 'tree': case 'house': case 'flower': return [standing(item, item.x, item.y)];
+    case 'tree': case 'house': case 'flower': case 'mountain': case 'rock': case 'grass': case 'field': case 'person': case 'bench': case 'cloud': case 'bird':
+      return [{ ...standing(item, item.x, item.y), shadow: item.kind !== 'cloud' && item.kind !== 'bird' }];
+    case 'fence': return [{ id: 'fence', variant, x: item.x, y: item.y, size: 1, yaw: 0, shadow: true, opts: { length: item.length ?? 2.2 } }];
+    case 'car': case 'boat': {
+      // Turned to run along the road or the water under it.
+      const g = groundOf(Math.cos(item.ang ?? 0), Math.sin(item.ang ?? 0));
+      return [{ id: item.kind, variant, x: item.x, y: item.y, size: SIZE[item.kind], yaw: quant(yawOf(g), Math.PI / 18), shadow: item.kind === 'car', opts: item.kind === 'boat' ? { alone: !!item.alone } : null }];
+    }
     case 'forest': return item.members.map(t => standing(t, item.x + t.x, item.y + t.y));
     case 'village': {
       // Houses that gathered become a city block on the isometric ground grid:
       // each house claims the lot under it, gaps between claimed lots fill in,
       // and every lot raises its own building (more houses on a lot, more floors).
       const L = LOT, base = groundOf(item.x / UNIT, item.y / UNIT), lots = new Map(), at = (i, j) => i + ',' + j;
-      for (const [dx, dy] of item.members ?? [[0, 0]]) {
-        const g = groundOf(dx / UNIT, dy / UNIT), i = Math.round((base[0] + g[0]) / L), j = Math.round((base[1] + g[1]) / L);
-        lots.set(at(i, j), { i, j, houses: (lots.get(at(i, j))?.houses ?? 0) + 1 });
+      for (const [dx, dy, type] of item.members ?? [[0, 0]]) {
+        const g = groundOf(dx / UNIT, dy / UNIT), i = Math.round((base[0] + g[0]) / L), j = Math.round((base[1] + g[1]) / L), was = lots.get(at(i, j));
+        lots.set(at(i, j), { i, j, houses: (was?.houses ?? 0) + 1, type: type ?? was?.type ?? null });
       }
       for (let pass = 0; pass < 2 && lots.size < MAX_LOTS; pass++) {
         const add = [];
@@ -75,7 +82,7 @@ export function placements(item) {
           for (const [ox, oy] of [[-9, -2], [8, 3]]) out.push({ id: h(5) < .5 ? 'tree' : 'fruitTree', variant: Math.floor(h(7) * VARIANTS), x: x + ox, y: y + oy, size: .8, yaw: 0, shadow: true, opts: null });
           continue;
         }
-        const type = BUILDINGS[Math.floor(h(11) * BUILDINGS.length)], tone = Math.floor(h(13) * 4);
+        const type = lot.type ?? BUILDINGS[Math.floor(h(11) * BUILDINGS.length)], tone = Math.floor(h(13) * 4);
         const floors = lot.houses ? Math.min(6, 1 + lot.houses + Math.floor(h(17) * 2) + (list.length >= 8 ? 1 : 0)) : 2;
         out.push({ id: 'building', variant: 0, x, y, size: 1, yaw: 0, shadow: true, opts: { floors, wide: LOT_WIDE[type], type, tone } });
       }

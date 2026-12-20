@@ -31,6 +31,8 @@ const SAMPLES = {
   crossroads: { id: 'roadnet', label: '길이 만나면(교차로)', opts: { segs: [[-2.4, 0, 0, 0], [0, 0, 2.2, .3], [0, 0, -.2, -2.2], [0, 0, .5, 2.2]], width: 1 } },
   confluence: { id: 'streamnet', label: '물길이 만나면', opts: { segs: [[-2.6, -.6, 0, 0], [0, 0, 2.4, -.4], [0, 0, .3, 2.4]], width: 1.25 } },
   stones: { label: '길(징검돌)' }, bridge: { label: '다리' }, lamp: { label: '가로등' }, signpost: { label: '표지판' },
+  well: { label: '우물·분수' }, fence: { label: '울타리', opts: { length: 2.4 } }, mountain: { label: '산' }, rock: { label: '바위·돌' }, grass: { label: '풀' },
+  field: { label: '밭' }, person: { label: '사람' }, bench: { label: '의자' }, car: { label: '차' }, boat: { label: '배' }, cloud: { label: '구름' }, bird: { label: '새' },
 };
 let kind = SAMPLES[params.get('kind')] ? params.get('kind') : 'house';
 const sample = (id, yaw = 0) => ({ id: SAMPLES[id].id ?? id, variant: 0, size: 1, yaw, opts: SAMPLES[id].opts ?? null, start: SAMPLES[id].start });
@@ -86,6 +88,9 @@ const WORDS = [
   ['돌다리', 30, 15], ['길', 37, 15], ['물', 33, 18],
   // A bigger village: many houses make a city block.
   ['큰', 1, 21], ['마을', 4, 21], ...[0, 1, 2].flatMap(r => [10, 16, 22, 28, 34].map(c => ['집', c + (r % 2) * 3, 21 + r])),
+  // Every other word the map knows.
+  ['산', 3, 28], ['구름', 14, 26], ['새', 24, 26], ['바위', 33, 27], ['풀', 40, 27], ['밭', 14, 30], ['사람', 24, 29], ['의자', 31, 30],
+  ['배', 37, 11], ['차', 26, 8], ['우물', 3, 33], ['울타리', 11, 33], ['숲', 22, 33], ['빌딩', 32, 34], ['꽃밭', 3, 37], ['호수', 20, 38],
 ];
 const cells = new Map();
 for (const [text, x, y] of WORDS) for (const cell of writePlan(text, x, y, world).cells) cells.set(cellKey(cell.x, cell.y), cell);
@@ -97,7 +102,7 @@ function paintThings() {
   layer.draw({ world, camera: { x: 0, y: 0 }, zoom, width, height, pixelWidth: Math.round(width * dpr), pixelHeight: Math.round(height * dpr), dpr, cursor: null });
 }
 function drawMap() {
-  const text = $('map-text'), canvas = $('map'), width = text.clientWidth, zoom = $('zoom2').checked ? 2 : 1, rows = 26;
+  const text = $('map-text'), canvas = $('map'), width = text.clientWidth, zoom = $('zoom2').checked ? 2 : 1, rows = 40;
   const height = rows * 26 * zoom;
   text.width = width * dpr; text.height = height * dpr; text.style.height = height + 'px';
   const g = text.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -286,7 +286,28 @@ function block(p, { lots = [[0, 0]], size = 3.47 } = {}) {
   const h = size / 2 + .01;
   p.union(lots.map(([x, z]) => [[x - h, 0, z - h], [x + h, 0, z - h], [x + h, 0, z + h], [x - h, 0, z + h]]));
 }
-const DRAW = { tree: p => roundTree(p), fruitTree: p => roundTree(p, { fruit: true }), pine, house, flower, pond, stones, stream, road, bridge, lamp, signpost, well, fence, lake, building, block, roadnet, streamnet: (p, o) => roadnet(p, o), village: p => building(p, { floors: 4, wide: 2.8 }), crossroads: p => roadnet(p, { segs: [[-2.4, 0, 0, 0], [0, 0, 2.2, .3], [0, 0, -.2, -2.2], [0, 0, .5, 2.2]] }) };
+// The later words, drawn simply in the same pen.
+function mountain(p) {
+  p.shape([[-2.4, 0, .4], [-.9, 1.9, 0], [-.3, 1.5, 0], [.4, 2.9, 0], [1.3, 1.8, 0], [1.8, 2.1, .3], [3, 0, .6]]);
+  p.line([[.1, 2.45, 0], [.4, 2.2, 0], [.7, 2.45, 0]], .8);
+}
+function rock(p) { p.unionBalls([[0, .3, 0, .5], [.6, .2, .2, .32], [-.5, .18, .3, .26]]); }
+function grassPatch(p) { for (let i = 0; i < 7; i++) { const x = -.6 + i * .2, z = (i % 2) * .2; p.line([[x, 0, z], [x + .05, .45 + (i % 3) * .08, z]], .8); } }
+function field(p) {
+  p.box(-1.3, 0, -.9, 1.3, .12, .9, p.round * .05 * p.px);
+  for (let r = 0; r < 4; r++) { const z = -.65 + r * .43; for (let c = 0; c < 6; c++) p.ball(-1.05 + c * .42, .25, z, .12); }
+}
+function person(p) { p.line([[0, 0, 0], [0, .45, 0]], 1.6); p.shape([[-.14, .4, 0], [.14, .4, 0], [.12, .78, 0], [-.12, .78, 0]]); p.ball(0, .92, 0, .13); }
+function bench(p) { p.box(-.7, .38, -.22, .7, .44, .12); p.box(-.7, .55, -.3, .7, .85, -.24); for (const s of [-1, 1]) p.line([[s * .6, 0, .1], [s * .6, .38, .1]]); }
+function car(p) { p.box(-.75, .15, -.37, .75, .52, .37, p.round * .12 * p.px); p.box(-.48, .52, -.32, .34, .82, .32, p.round * .1 * p.px); for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.ball(sx * .48, .17, sz * .37, .16); }
+function boat(p, { alone = true } = {}) {
+  if (alone) p.shape(p.ring(0, 0, 0, 1.1, .65, 20), { round: 0 });
+  p.shape([[-.95, .28, 0], [-.6, .05, 0], [.6, .05, 0], [.95, .28, 0]]);
+  p.line([[.1, .28, 0], [.1, 1.5, 0]]); p.shape([[.14, .4, 0], [.8, .4, 0], [.14, 1.4, 0]]);
+}
+function cloud(p) { p.unionBalls([[-.7, 2.6, 0, .35], [-.25, 2.8, 0, .5], [.3, 2.75, 0, .45], [.75, 2.6, 0, .32]]); }
+function bird(p) { for (const [x, y] of [[-.5, 2.1], [0, 2.4], [.5, 2.1]]) p.curve([[x - .25, y + .12, 0], [x - .1, y + .14, 0], [x, y, 0], [x + .1, y + .14, 0], [x + .25, y + .12, 0]]); }
+const DRAW = { tree: p => roundTree(p), fruitTree: p => roundTree(p, { fruit: true }), pine, house, flower, pond, stones, stream, road, bridge, lamp, signpost, well, fence, lake, building, block, roadnet, streamnet: (p, o) => roadnet(p, o), village: p => building(p, { floors: 4, wide: 2.8 }), crossroads: p => roadnet(p, { segs: [[-2.4, 0, 0, 0], [0, 0, 2.2, .3], [0, 0, -.2, -2.2], [0, 0, .5, 2.2]] }), mountain, rock, grass: grassPatch, field, person, bench, car, boat, cloud, bird };
 
 /** Draws one placement as a sprite: { canvas, ox, oy, ppu } with (ox, oy) on its ground origin. */
 export function drawSprite(p, ppu, scale, style, ink, seedOf = () => 1) {

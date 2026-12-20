@@ -5,9 +5,24 @@
 import { cellKey, wrap } from '../shared/world.js';
 
 export const CELL = { width: 9, height: 26 };
-export const KEYWORDS = { '나무': 'tree', '집': 'house', '꽃': 'flower', '물': 'water', '길': 'path' };
+// Words that draw something, and what. A few name a variant (a pine, a
+// building type) or a small group (a grove, a flower bed).
+const WORDS = {
+  '나무': ['tree'], '소나무': ['tree', { pine: true }], '숲': ['grove'],
+  '집': ['house'], '건물': ['house', { type: 'apartment' }], '아파트': ['house', { type: 'apartment' }], '빌딩': ['house', { type: 'tower' }],
+  '가게': ['house', { type: 'shops' }], '상점': ['house', { type: 'shops' }], '시청': ['house', { type: 'hall' }],
+  '꽃': ['flower'], '꽃밭': ['flowerbed'], '물': ['water'], '연못': ['water'], '호수': ['lakeword'], '길': ['path'], '도로': ['path'],
+  '산': ['mountain'], '바위': ['rock'], '돌': ['rock'], '풀': ['grass'], '밭': ['field'], '사람': ['person'], '의자': ['bench'], '벤치': ['bench'],
+  '차': ['car'], '자동차': ['car'], '배': ['boat'], '보트': ['boat'], '구름': ['cloud'], '새': ['bird'],
+  '우물': ['well'], '분수': ['well'], '울타리': ['fence'], '다리': ['bridgeword'], '가로등': ['lamp'], '표지판': ['signpost'],
+};
+export const KEYWORDS = Object.fromEntries(Object.entries(WORDS).map(([w, [k]]) => [w, k]));
+const FIRST = new Set(['나무', '집', '꽃', '물', '길']);
 // A keyword followed by one common particle still counts: "물을", "집에".
 const PARTICLES = new Set(['', '이', '가', '은', '는', '을', '를', '에', '도', '들', '야', '의', '로', '으로', '에서', '처럼', '다', '이다', '아', '요']);
+// Later words are mostly one syllable that ends many verbs and adverbs ("새로",
+// "돌아", "산다", "차다"), so they take only plain noun particles.
+const NOUN_PARTICLES = new Set(['', '이', '가', '은', '는', '을', '를', '에', '도', '들', '의', '에서', '처럼']);
 const LINK = 56, FOREST = 62, GROUP = 70, VILLAGE = 96, MAX_WORDS = 600;
 
 export const hash = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -34,10 +49,11 @@ export function findWords(cells, world) {
 
 /** The keyword a word stands for, and the cells it covers. */
 export function keywordOf(text) {
-  for (const word of Object.keys(KEYWORDS)) {
-    if (text.startsWith(word) && PARTICLES.has(text.slice(word.length))) return word;
+  let best = null;
+  for (const word of Object.keys(WORDS)) {
+    if (text.startsWith(word) && (FIRST.has(word) ? PARTICLES : NOUN_PARTICLES).has(text.slice(word.length)) && (!best || word.length > best.length)) best = word;
   }
-  return null;
+  return best;
 }
 
 const shortest = (d, period) => wrap(d + period / 2, period) - period / 2;
@@ -55,7 +71,7 @@ export function buildScene(cells, world, alpha = () => 1) {
     const key = keywordOf(word.text);
     if (!key) continue;
     const span = [...key].length * 2;
-    nodes.push({ kind: KEYWORDS[key], col: word.x, row: word.y, x: (word.x + span / 2) * CELL.width, y: word.y * CELL.height + CELL.height / 2,
+    nodes.push({ kind: WORDS[key][0], ...WORDS[key][1], col: word.x, row: word.y, x: (word.x + span / 2) * CELL.width, y: word.y * CELL.height + CELL.height / 2,
       alpha: alpha(word.cells[0]) });
     if (nodes.length >= MAX_WORDS) break;
   }
@@ -180,7 +196,12 @@ export function buildScene(cells, world, alpha = () => 1) {
   const trees = nodes.filter(n => n.kind === 'tree'), standing = [];
   const forestOf = trees.map(t => trees.filter(o => o !== t && near(t, o, FOREST)).length >= 2);
   trees.forEach((t, i) => standing.push({ kind: 'tree', x: t.x, y: t.row * CELL.height - 3, s: forestOf[i] ? 1.3 : 1,
-    pine: forestOf[i] && hash(t.col, t.row) > .5, forest: forestOf[i], alpha: t.alpha }));
+    pine: t.pine || (forestOf[i] && hash(t.col, t.row) > .5), forest: forestOf[i], alpha: t.alpha }));
+  // "숲" is a small wood on its own; "꽃밭" a bed of flowers.
+  for (const n of nodes.filter(n => n.kind === 'grove')) for (const [k, [dx, dy]] of [[-24, -8], [0, -16], [24, -8], [-12, 8], [13, 8]].entries())
+    standing.push({ kind: 'tree', x: wrap(n.x + dx, W), y: wrap(n.row * CELL.height - 3 + dy, H), s: 1.2 + hash(n.col + k, n.row) * .2, pine: hash(n.col, n.row + k) > .45, forest: true, alpha: n.alpha });
+  for (const n of nodes.filter(n => n.kind === 'flowerbed')) for (const [dx, dy] of [[-20, -6], [-4, -10], [14, -6], [-12, 6], [6, 6], [22, 4]])
+    standing.push({ kind: 'flower', x: wrap(n.x + dx, W), y: wrap(n.row * CELL.height + dy, H), alpha: n.alpha });
   const forest = trees.filter((t, i) => forestOf[i]);
   for (let a = 0; a < forest.length; a++) for (let b = a + 1; b < forest.length; b++) {
     const A = forest[a], B = forest[b];
@@ -192,7 +213,7 @@ export function buildScene(cells, world, alpha = () => 1) {
   // Houses with two or more neighbours form a village, drawn as a city block
   // of buildings on the isometric ground grid (not a row of copies).
   const houses = nodes.filter(n => n.kind === 'house');
-  const villager = houses.map(h => houses.filter(o => o !== h && near(h, o, VILLAGE)).length >= 2);
+  const villager = houses.map(h => h.type || houses.filter(o => o !== h && near(h, o, VILLAGE)).length >= 2);
   const villages = [];
   houses.forEach((h, i) => {
     if (!villager[i]) return;
@@ -204,12 +225,53 @@ export function buildScene(cells, world, alpha = () => 1) {
   for (const v of villages) {
     // The houses' own positions: the renderer lays them out as lots of a city block.
     const anchor = v.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
-    items.push({ kind: 'village', x: anchor.x, y: wrap(anchor.row * CELL.height - 2, H), count: v.length, members: v.map(h => delta(anchor, h)),
+    items.push({ kind: 'village', x: anchor.x, y: wrap(anchor.row * CELL.height - 2, H), count: v.length, members: v.map(h => [...delta(anchor, h), h.type ?? null]),
       seed: Math.round(anchor.x * 7 + anchor.y * 13), alpha: Math.max(...v.map(h => h.alpha)) });
   }
   for (const n of nodes) {
     if (n.kind === 'house' && !inVillage.has(n)) standing.push({ kind: 'house', x: n.x, y: n.row * CELL.height - 7, alpha: n.alpha });
     if (n.kind === 'flower') standing.push({ kind: 'flower', x: n.x, y: n.row * CELL.height - 1, alpha: n.alpha });
+  }
+  // Nearest point on any edge of a graph within r of a word: [x, y, angle].
+  const onEdge = (n, edges, r, aside = 9) => {
+    let best = null, bd = r;
+    for (const e of edges) {
+      const [ox, oy] = [shortest(e.x0 - n.x, W), shortest(e.y0 - n.y, H)], vx = e.x1 - e.x0, vy = e.y1 - e.y0;
+      const t = Math.max(0, Math.min(1, -(ox * vx + oy * vy) / (vx * vx + vy * vy || 1))), px = ox + vx * t, py = oy + vy * t, d = Math.hypot(px, py);
+      if (d < bd) {
+        // The middle of the segment, between its words, a little toward this word's side: words cover what sits on them.
+        const L = Math.hypot(vx, vy) || 1, side = Math.sign(-(ox + vx / 2) * -vy / L + -(oy + vy / 2) * vx / L) || 1;
+        bd = d; best = [wrap(n.x + ox + vx / 2 + side * -vy / L * aside, W), wrap(n.y + oy + vy / 2 + side * vx / L * aside, H), Math.atan2(vy, vx)];
+      }
+    }
+    return best;
+  };
+  const SIMPLE = { mountain: -4, rock: -2, grass: -1, field: 6, person: -2, bench: -3, cloud: -4, bird: -6 };
+  for (const n of nodes) {
+    const seed = Math.round(n.x * 7 + n.y * 13);
+    if (n.kind in SIMPLE) standing.push({ kind: n.kind, x: n.x, y: n.row * CELL.height + SIMPLE[n.kind], alpha: n.alpha });
+    else if (n.kind === 'well' || n.kind === 'lamp' || n.kind === 'signpost') items.push({ kind: n.kind, x: n.x, y: n.row * CELL.height - 4, seed, alpha: n.alpha });
+    else if (n.kind === 'fence') items.push({ kind: 'fence', x: n.x - 12, y: n.row * CELL.height + 2, length: 2.4, seed, alpha: n.alpha });
+    else if (n.kind === 'car') {
+      // A car keeps to the nearest road, facing along it.
+      const at = onEdge(n, Pg.edges, 60);
+      items.push({ kind: 'car', x: at ? at[0] : n.x, y: at ? at[1] + 2 : n.row * CELL.height + 2, ang: at ? at[2] : 0, seed, alpha: n.alpha });
+    } else if (n.kind === 'boat') {
+      // A boat floats on the nearest water: a stream, a lake or a pond.
+      const at = onEdge(n, waterEdges, 80) ?? water.map(w => [w.x, w.y, 0, Math.hypot(shortest(w.x - n.x, W), shortest(w.y - n.y, H))]).filter(w => w[3] < 80).sort((a, b) => a[3] - b[3])[0];
+      items.push({ kind: 'boat', x: at ? at[0] : n.x, y: at ? at[1] + 2 : n.row * CELL.height + 2, ang: at ? at[2] : 0, alone: !at, seed, alpha: n.alpha });
+    } else if (n.kind === 'bridgeword') {
+      // "다리" spans the nearest water, across its flow.
+      const at = onEdge(n, waterEdges, 70, 0);
+      items.push({ kind: 'bridge', x: at ? at[0] : n.x, y: at ? at[1] : n.row * CELL.height + 6, ang: at ? at[2] + Math.PI / 2 : 0, seed, alpha: n.alpha });
+    } else if (n.kind === 'lakeword') {
+      items.push({ kind: 'lake', x: n.x, y: n.y, points: [[-36, 0], [-12, -6], [14, -2], [38, 2], [-24, 22], [2, 26], [26, 22]], z: -3, seed, alpha: n.alpha });
+    }
+  }
+  // A lone house with flowers by it gets a garden fence.
+  for (const h of standing.filter(t => t.kind === 'house')) {
+    if (!standing.some(f => f.kind === 'flower' && Math.hypot(shortest(f.x - h.x, W), shortest(f.y - h.y, H)) < 80)) continue;
+    items.push({ kind: 'fence', x: wrap(h.x - 14, W), y: wrap(h.y + 16, H), length: 2.6, seed: Math.round(h.x * 3 + h.y), alpha: h.alpha });
   }
   for (const t of standing) t.seed = Math.round(t.x * 7 + t.y * 13);
   // Neighbouring forest trees are drawn on one cut-out sheet.
