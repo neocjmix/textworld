@@ -6,14 +6,14 @@
 // own colours on the paper and the text under it still reads.
 import { visibleInstances } from './paint-damage.js';
 import { CELL, hash } from './things-scene.js';
-import { THREE, KINDS, PRESETS, createToonMaterial } from './things-3d.js';
+import { THREE, KINDS, PIECES, PRESETS, createToonMaterial } from './things-3d.js';
 
 // Map pixels per model unit at zoom 1: a tree is about 1.5 lines of text.
 export const UNIT = 11;
 const ELEVATION = 32 * Math.PI / 180, AZIMUTH = -24 * Math.PI / 180;
 const SETTINGS = PRESETS.chosen;
 // Small things are drawn a little larger than life so they read beside text.
-const SIZE = { flower: 1.8, house: 1.15, stones: 1.4, pond: 1.1, pine: .95 };
+const SIZE = { flower: 1.8, house: 1.15, stones: 1.4, pond: 1.1, pine: .95, lamp: 1.25, signpost: 1.3, well: 1.1 };
 // Where a standing thing's ground sits relative to the scene's anchor (px).
 const FOOT = { tree: 1, house: 5, flower: -1 };
 // Ribbons are wider on the map than in the lab so they read under a line of text.
@@ -37,30 +37,66 @@ export function screenOf(x, z) {
 const yawOf = ([gx, gz]) => Math.atan2(-gz, gx);
 const quant = (v, step) => Math.round(v / step) * step;
 
-/** What one scene item draws: a list of model placements in world px. */
+/** What one scene item draws: a list of model placements in world px (y is the ground line). */
 export function placements(item) {
   const variant = item.seed == null ? 0 : Math.floor(hash(item.seed, 41) * VARIANTS);
   const standing = (t, x, y) => {
     const id = t.kind !== 'tree' ? t.kind : t.pine ? 'pine' : hash(t.seed ?? 0, 43) > .78 ? 'fruitTree' : 'tree';
-    return { id, variant: t.seed == null ? variant : Math.floor(hash(t.seed, 41) * VARIANTS), x, y: y + (FOOT[t.kind] || 0),
-      size: quant((SIZE[id] || 1) * (t.s || 1), .1), yaw: 0, shadow: true };
+    const v = t.seed == null ? variant : Math.floor(hash(t.seed, 41) * VARIANTS);
+    return { id, variant: v, x, y: y + (FOOT[t.kind] || 0), size: quant((SIZE[id] || 1) * (t.s || 1), .1), yaw: 0, shadow: true,
+      opts: id === 'house' ? { roof: v } : null };
+  };
+  const ribbonFrom = (id, x, y, dx, dy, ext, z) => {
+    const g = groundOf(dx / UNIT, dy / UNIT), reach = Math.hypot(...g);
+    if (reach < .05) return null;
+    return { id, variant, x, y, z, size: 1, yaw: quant(yawOf(g), Math.PI / 90), shadow: false,
+      opts: { length: quant(reach + 2 * ext, .2), width: RIBBON[id] }, start: ext };
   };
   switch (item.kind) {
     case 'tree': case 'house': case 'flower': return [standing(item, item.x, item.y)];
     case 'forest': return item.members.map(t => standing(t, item.x + t.x, item.y + t.y));
+    case 'village': {
+      const out = item.members.map(t => standing(t, item.x + t.x, item.y + t.y));
+      for (const [ax, ay, bx, by] of item.fences) {
+        // Fence the gap between two houses, in front of their walls.
+        const L = Math.hypot(bx - ax, by - ay), trim = 17;
+        if (L - 2 * trim < 8) continue;
+        const ux = (bx - ax) / L, uy = (by - ay) / L, x = item.x + ax + ux * trim, y = item.y + ay + uy * trim + 4;
+        const g = groundOf((L - 2 * trim) * ux / UNIT, (L - 2 * trim) * uy / UNIT);
+        out.push({ id: 'fence', variant, x, y, size: 1, yaw: quant(yawOf(g), Math.PI / 90), shadow: false, opts: { length: quant(Math.hypot(...g), .2) } });
+      }
+      if (item.well) out.push({ id: 'well', variant, x: item.x + item.well[0], y: item.y + item.well[1], size: SIZE.well, yaw: 0, shadow: true });
+      return out;
+    }
+    case 'lake': {
+      const points = item.points.map(([dx, dy]) => groundOf(dx / UNIT, dy / UNIT).map(v => quant(v, .1)));
+      const reach = Math.max(...item.points.map(([dx, dy]) => Math.hypot(dx, dy))) + 40;
+      return [{ id: 'lake', variant, x: item.x, y: item.y + 2, z: -3, size: 1, yaw: 0, shadow: false, opts: { points }, reach }];
+    }
+    case 'lamp': case 'signpost': return [{ id: item.kind, variant, x: item.x, y: item.y, size: SIZE[item.kind], yaw: 0, shadow: true }];
     case 'pond': case 'stones': return [{ id: item.kind, variant, x: item.x, y: item.y + 2, size: SIZE[item.kind], yaw: 0, shadow: true }];
     case 'bridge': return [{ id: 'bridge', variant, x: item.x, y: item.y, size: 1, yaw: quant(yawOf(groundOf(Math.cos(item.ang), Math.sin(item.ang))), Math.PI / 36), shadow: true }];
     case 'tape': {
       // A ribbon from one word to the next, a little past both so joints overlap.
-      const g = groundOf(item.dx / UNIT, item.dy / UNIT), reach = Math.hypot(...g), ext = item.tape === 'water' ? .5 : .4;
-      if (reach < .05) return [];
-      return [{ id: item.tape === 'water' ? 'stream' : 'road', variant, x: item.x, y: item.y, size: 1, yaw: quant(yawOf(g), Math.PI / 90),
-        length: quant(reach + 2 * ext, .2), start: ext, shadow: false }];
+      const r = ribbonFrom(item.tape === 'water' ? 'stream' : 'road', item.x, item.y, item.dx, item.dy, item.tape === 'water' ? .5 : .4, item.z);
+      return r ? [r] : [];
     }
   }
   return [];
 }
-const keyOf = p => [p.id, p.variant, p.size, p.yaw.toFixed(3), p.length ?? '', p.start ?? ''].join('|');
+const modelKey = p => p.id + '|' + p.variant + '|' + (p.opts ? JSON.stringify(p.opts) : '');
+const keyOf = p => [modelKey(p), p.size, p.yaw.toFixed(3)].join('|');
+
+/**
+ * Every placement of a scene, back to front. Flat things (lakes, streams,
+ * roads) first; then by ground line; at equal depth the sticker camera (front
+ * left) sees the left thing nearer, so it is drawn last.
+ */
+export function orderedPlacements(items) {
+  const out = [];
+  for (const item of items) for (const p of placements(item)) { p.alpha = item.alpha; p.z ??= 0; out.push(p); }
+  return out.sort((a, b) => a.z - b.z || a.y - b.y || b.x - a.x);
+}
 
 let gl = null, glFailed = false, material = null, shadowMaterial = null;
 function renderer() {
@@ -85,14 +121,14 @@ function renderer() {
 // Built models, least recently used first; geometry is freed when it falls out.
 const models = new Map();
 function model(p) {
-  const key = [p.id, p.variant, p.length ?? ''].join('|');
+  const key = modelKey(p);
   let hit = models.get(key);
   if (hit) { models.delete(key); models.set(key, hit); return hit; }
   const seed = 101 + p.variant * 977 + (p.id.length * 31);
-  const built = KINDS[p.id].make(seed, p.length, RIBBON[p.id]);
+  const built = (PIECES[p.id] ?? KINDS[p.id].make)(seed, p.opts ?? {});
   // Ribbons start at their first word: shift so x=0 is that word.
-  if (p.length) built.geometry.translate(p.length / 2 - p.start, 0, 0), built.geometry.computeBoundingBox(), built.geometry.computeBoundingSphere();
-  if (!built.geometry.boundingBox) built.geometry.computeBoundingBox();
+  if (p.start != null) built.geometry.translate(p.opts.length / 2 - p.start, 0, 0), built.geometry.computeBoundingSphere();
+  built.geometry.computeBoundingBox();
   hit = built; models.set(key, hit);
   if (models.size > MAX_MODELS) { const [old, value] = models.entries().next().value; models.delete(old); value.geometry.dispose(); }
   return hit;
@@ -132,7 +168,7 @@ function renderSprite(p, ppu) {
 export function createThingLayer(canvas, { onPending } = {}) {
   const ctx = canvas.getContext('2d');
   const cache = new Map();
-  let signature = '', items = [], version = 0, plans = new WeakMap(), rendered = 0;
+  let signature = '', list = [], version = 0, rendered = 0;
   const sprite = (p, scale, budget) => {
     const id = keyOf(p) + '@' + scale; let hit = cache.get(id);
     if (hit) { cache.delete(id); cache.set(id, hit); return hit; }
@@ -142,12 +178,11 @@ export function createThingLayer(canvas, { onPending } = {}) {
     if (cache.size > MAX_SPRITES) cache.delete(cache.keys().next().value);
     return hit;
   };
-  const plan = item => { let list = plans.get(item); if (!list) { list = placements(item); plans.set(item, list); } return list; };
   return {
     pending: false,
     get available() { return !glFailed; },
     get rendered() { return rendered; },
-    setItems(next) { items = next; version++; signature = ''; },
+    setItems(next) { list = orderedPlacements(next); version++; signature = ''; },
     clear() { if (signature === 'clear') return; signature = 'clear'; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); },
     /** camera in cells; cursor in viewport CSS px (or null); pixel size of the field canvas. */
     draw({ world, camera, zoom, width, height, pixelWidth, pixelHeight, dpr, cursor }) {
@@ -157,21 +192,20 @@ export function createThingLayer(canvas, { onPending } = {}) {
       if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
       if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, pixelWidth, pixelHeight); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (!items.length || !world || glFailed) return;
+      if (!list.length || !world || glFailed) return;
       const need = zoom * Math.min(dpr, 3), scale = SCALES.find(s => s >= need - 1e-6) || SCALES[SCALES.length - 1];
       const W = world.width * CELL.width, H = world.height * CELL.height, cx = camera.x * CELL.width, cy = camera.y * CELL.height;
       const viewW = width / zoom, viewH = height / zoom, budget = performance.now() + BUDGET_MS;
-      for (const item of items) {
-        if (!(item.alpha > .02)) continue;
-        ctx.globalAlpha = Math.min(1, item.alpha);
-        for (const p of plan(item)) {
-          for (const Y of visibleInstances(p.y, H, cy - 120, cy + viewH + 120)) for (const X of visibleInstances(p.x, W, cx - 160, cx + viewW + 160)) {
-            const sp = sprite(p, scale, budget);
-            if (!sp) { this.pending = !glFailed; continue; }
-            const k = zoom * UNIT / sp.ppu, sx = (X - cx) * zoom - sp.ox * k, sy = (Y - cy) * zoom - sp.oy * k, w = sp.canvas.width * k, h = sp.canvas.height * k;
-            if (sx > width || sy > height || sx + w < 0 || sy + h < 0) continue;
-            ctx.drawImage(sp.canvas, sx, sy, w, h);
-          }
+      for (const p of list) {
+        if (!(p.alpha > .02)) continue;
+        ctx.globalAlpha = Math.min(1, p.alpha);
+        const mx = Math.max(160, p.reach || 0), my = Math.max(160, p.reach || 0);
+        for (const Y of visibleInstances(p.y, H, cy - my, cy + viewH + my)) for (const X of visibleInstances(p.x, W, cx - mx, cx + viewW + mx)) {
+          const sp = sprite(p, scale, budget);
+          if (!sp) { this.pending = !glFailed; continue; }
+          const k = zoom * UNIT / sp.ppu, sx = (X - cx) * zoom - sp.ox * k, sy = (Y - cy) * zoom - sp.oy * k, w = sp.canvas.width * k, h = sp.canvas.height * k;
+          if (sx > width || sy > height || sx + w < 0 || sy + h < 0) continue;
+          ctx.drawImage(sp.canvas, sx, sy, w, h);
         }
       }
       ctx.globalAlpha = 1;

@@ -23,6 +23,14 @@ for (const [c, r] of [[-24, 0], [-20, 0], [-16, 1], [-11, 1], [-5, 1], [-1, 2], 
 put('집에 가자', 0, -4); put('집', 5, -3); put('꽃', -19, -4); put('꽃', -16, -3); put('꽃', 9, -2);
 for (const [c, r] of [[18, -4], [22, -4], [20, -3], [24, -2], [17, -1], [22, 0]]) put('나무', c, r);
 put('나무', -20, -5); put('물', 28, -7); put('누구 있어?', 2, -6);
+// Groups, 40 rows below: a village, a lake, a road crossing, and two houses side by side.
+const G = 40;
+for (const [c, r] of [[-14, -4], [-8, -4], [-11, -3], [-4, -3]]) put('집', c, G + r);
+put('우리 마을', -24, G - 2);
+for (const [c, r] of [[6, -4], [10, -4], [7, -3], [11, -3], [14, -3], [9, -2]]) put('물', c, G + r);
+for (let r = 0; r < 7; r++) put('길', -10, G + r);
+for (const c of [-18, -14, -6, -2]) put('길', c, G + 3);
+put('집', 6, G + 4); put('집', 10, G + 4);
 const url = 'http://127.0.0.1:' + (await app.listen(0, '127.0.0.1')).port;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [];
@@ -41,6 +49,14 @@ try {
   assert.ok(inked > .01, `things painted (${inked})`);
   await mkdir('test-results', { recursive: true });
   await page.screenshot({ path: 'test-results/things-iphone.png' });
+  const groups = await browser.newPage({ ...devices['iPhone 13'] });
+  groups.on('pageerror', e => errors.push(e.message));
+  await groups.addInitScript(() => sessionStorage.setItem('textworld-intro-seen', '1'));
+  await groups.goto(`${url}/#x=${X - 2}&y=${Y + 40 + 2}`);
+  await groups.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().thingSprites > 10, null, { timeout: 30000 });
+  await groups.waitForTimeout(2500);
+  await groups.screenshot({ path: 'test-results/things-groups-iphone.png' });
+  await groups.close();
   // The word is the thing: erase every 나무 and the trees go.
   const before = await page.evaluate(() => window.textworld.inspect().things);
   for (const [c, r] of [[18, -4], [22, -4], [20, -3], [24, -2], [17, -1], [22, 0], [-20, -5]]) put('    ', c, r);

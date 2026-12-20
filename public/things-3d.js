@@ -189,9 +189,16 @@ function pine(seed) {
   return { geometry: m.build(), shadow: [1.2, 1.05] };
 }
 
-function house(seed) {
-  const m = new Model(seed);
-  const W = 2.0, D = 1.6, H = 1.45, rise = .95, wall = '#f6e7c9', wallShade = '#ead4ad', roofA = '#d8664d', roofB = '#c4523f', trim = '#fff8ea', wood = '#a96f46';
+// Roof colours, so a village is not a row of copies: [tiles, slab, light tiles, ridge, chimney].
+export const ROOFS = [
+  ['#d8664d', '#c4523f', '#e07a5c', '#b14735', '#c87556'],
+  ['#6f8fb8', '#5b79a3', '#86a3c8', '#4f6c94', '#b9876a'],
+  ['#6fa37a', '#5a8f67', '#86b88f', '#4c7d59', '#c08262'],
+  ['#d9a24a', '#c48c3a', '#e6b660', '#b07a2e', '#c87556'],
+];
+function house(seed, { roof = 0 } = {}) {
+  const m = new Model(seed), [roofA, roofB, roofC, ridgeColor, chimneyColor] = ROOFS[roof % ROOFS.length];
+  const W = 2.0, D = 1.6, H = 1.45, rise = .95, wall = '#f6e7c9', wallShade = '#ead4ad', trim = '#fff8ea', wood = '#a96f46';
   m.add(box(W + .16, .24, D + .16, .06), '#bdb19c', { matrix: compose(V(0, .12, 0)), ao: groundAO(.55, .25), vary: .14, freq: 7 });
   m.add(box(W, H, D, .07), p => mix3(rgb(wallShade), rgb(wall), smooth(.2, 1.2, p.y)), { matrix: compose(V(0, .24 + H / 2, 0)), ao: groundAO(.65, .7), vary: .05 });
   // Gables at the left and right, extruded along x.
@@ -207,15 +214,15 @@ function house(seed) {
     m.add(box(W + .5, .12, len, .05), roofB, { matrix: place(M()), vary: .08 });
     const rows = 6;
     for (let i = 0; i < rows; i++) {
-      const v = (i + .5) / rows - .5, color = i % 2 ? roofA : '#e07a5c';
+      const v = (i + .5) / rows - .5, color = i % 2 ? roofA : roofC;
       m.add(box(W + .52, .07, len / rows * 1.05, .03), color, { matrix: place(M().makeTranslation(0, .07 + i * .004, v * len * side)), vary: .1, freq: 5,
         ao: p => lerp(.8, 1, smooth(0, .3, Math.abs(Math.sin((p.x + .3) * 9)))) });
     }
   }
   const ridge = new THREE.CylinderGeometry(.09, .09, W + .55, 10); ridge.rotateZ(Math.PI / 2);
-  m.add(ridge, '#b14735', { matrix: compose(V(0, top + .07, 0)) });
+  m.add(ridge, ridgeColor, { matrix: compose(V(0, top + .07, 0)) });
   // Chimney.
-  m.add(box(.32, .8, .32, .04), '#c87556', { matrix: compose(V(.55, top + .05, -.35)), vary: .18, freq: 9 });
+  m.add(box(.32, .8, .32, .04), chimneyColor, { matrix: compose(V(.55, top + .05, -.35)), vary: .18, freq: 9 });
   m.add(box(.42, .1, .42, .03), '#9e5944', { matrix: compose(V(.55, top + .48, -.35)) });
   // Door, step and knob on the front (+z).
   const front = D / 2;
@@ -410,18 +417,177 @@ function road(seed, L = 3.4, Wd = .6) {
   return { geometry: m.build(), shadow: [L / 2, .45] };
 }
 
+// ---------------------------------------------------------------- group pieces
+// A low picket fence from x=0 to x=L.
+function fence(seed, { length: L = 2 } = {}) {
+  const m = new Model(seed), white = '#e3bd86', shade = '#b98a5a';
+  const posts = Math.max(2, Math.round(L / .3) + 1);
+  for (let i = 0; i < posts; i++) {
+    const x = i / (posts - 1) * L, h = .5 + m.r(-.03, .03);
+    m.add(box(.08, h, .06, .025), p => mix3(rgb(shade), rgb(white), smooth(0, h, p.y)), { matrix: compose(V(x, h / 2, 0), [0, 0, m.r(-.05, .05)]), ao: groundAO(.6, .2), vary: .06 });
+    const tip = new THREE.ConeGeometry(.05, .09, 4); tip.rotateY(Math.PI / 4);
+    m.add(tip, white, { matrix: compose(V(x, h + .04, 0)) });
+  }
+  for (const y of [.18, .38]) m.add(box(L + .1, .055, .04, .015), white, { matrix: compose(V(L / 2, y, -.04)), vary: .05 });
+  for (let i = 0; i < Math.round(L * 2); i++) grassTuft(m, V(m.r(0, L), 0, m.r(.05, .15)), { count: 3, height: .16, spread: .05 });
+  return { geometry: m.build(), shadow: null };
+}
+
+function well(seed) {
+  const m = new Model(seed), R = .55;
+  // A ring of rounded stones, two courses high, around dark water.
+  for (let course = 0; course < 2; course++) for (let i = 0; i < 11; i++) {
+    const a = (i + course * .5) / 11 * Math.PI * 2;
+    m.add(blob(.2, 2, .14, 2, i + course * 11), m.rand() < .4 ? '#b9b0a0' : '#cdc3b0', { matrix: compose(V(Math.cos(a) * R, .13 + course * .22, Math.sin(a) * R), [0, -a, 0], [1, .62, .75]), ao: groundAO(.55, .25), vary: .1, freq: 6 });
+  }
+  const pool = new THREE.CircleGeometry(R * .78, 20); pool.rotateX(-Math.PI / 2);
+  m.add(pool, '#3f7f9f', { matrix: compose(V(0, .3, 0)), gloss: 1 });
+  for (const side of [-1, 1]) m.add(box(.09, 1.1, .09, .03), '#9c6a40', { matrix: compose(V(side * R * .95, .3 + .55, 0)), vary: .1 });
+  const axle = new THREE.CylinderGeometry(.04, .04, R * 2, 8); axle.rotateZ(Math.PI / 2);
+  m.add(axle, '#8d5a37', { matrix: compose(V(0, 1.05, 0)) });
+  for (const side of [-1, 1]) m.add(box(R * 2.6, .07, .62, .03), side < 0 ? '#c4523f' : '#d8664d', { matrix: compose(V(0, 1.5 - .14, side * .22), [side * .55, 0, 0]), vary: .08 });
+  m.add(new THREE.CylinderGeometry(.11, .09, .16, 10), '#a8723f', { matrix: compose(V(.12, .72, 0)), vary: .1 });
+  m.add(tube([[.12, .8, 0], [.1, .95, 0], [0, 1.03, 0]], .008, 6, 4), '#6b5440');
+  grassTuft(m, V(.55, 0, .5), { count: 6, height: .22 });
+  return { geometry: m.build(), shadow: [.85, .75] };
+}
+
+function lamp(seed) {
+  const m = new Model(seed), h = 1.9;
+  m.add(new THREE.CylinderGeometry(.06, .09, h, 10).translate(0, h / 2, 0), p => mix3(rgb('#4c5560'), rgb('#6d7884'), smooth(0, h, p.y)), { ao: groundAO(.6, .3), vary: .05 });
+  m.add(new THREE.CylinderGeometry(.13, .16, .12, 10), '#4c5560', { matrix: compose(V(0, .06, 0)), ao: groundAO(.6, .1) });
+  const arm = new THREE.TorusGeometry(.16, .025, 6, 12, Math.PI);
+  m.add(arm, '#4c5560', { matrix: compose(V(.16, h, 0)) });
+  m.add(blob(.15, 2, .02), '#ffe6a0', { matrix: compose(V(.32, h - .2, 0), [0, 0, 0], [1, 1.15, 1]), gloss: .6, ao: 1.15, vary: .02 });
+  m.add(new THREE.ConeGeometry(.2, .14, 10), '#4c5560', { matrix: compose(V(.32, h - .02, 0)) });
+  grassTuft(m, V(.1, 0, .12), { count: 4, height: .18, spread: .06 });
+  return { geometry: m.build(), shadow: [.4, .3] };
+}
+
+function signpost(seed) {
+  const m = new Model(seed), h = 1.55;
+  m.add(box(.1, h, .1, .03), p => mix3(rgb('#8d5a37'), rgb('#a8723f'), smooth(0, h, p.y)), { matrix: compose(V(0, h / 2, 0)), ao: groundAO(.55, .3), vary: .12, freq: 8 });
+  const arrow = (y, yaw, color) => {
+    const s = new THREE.Shape(); s.moveTo(0, -.1); s.lineTo(.55, -.1); s.lineTo(.68, 0); s.lineTo(.55, .1); s.lineTo(0, .1); s.lineTo(0, -.1);
+    const g = new THREE.ExtrudeGeometry(s, { depth: .05, bevelEnabled: true, bevelSize: .015, bevelThickness: .015, bevelSegments: 1 });
+    g.translate(-.06, 0, -.025);
+    m.add(g, color, { matrix: compose(V(0, y, 0), [0, yaw, 0]), vary: .1, freq: 7 });
+  };
+  arrow(h - .18, m.r(-.3, .3), '#e8c98f'); arrow(h - .48, Math.PI + m.r(-.4, .4), '#dcb97a'); arrow(h - .76, m.r(1.2, 1.9), '#e8c98f');
+  m.add(new THREE.ConeGeometry(.08, .1, 4).rotateY(Math.PI / 4), '#7a4f35', { matrix: compose(V(0, h + .05, 0)) });
+  for (let i = 0; i < 3; i++) pebble(m, V(m.r(-.2, .2), .02, m.r(-.2, .2)), .07);
+  grassTuft(m, V(-.15, 0, .12), { count: 5, height: .2 });
+  return { geometry: m.build(), shadow: [.5, .35] };
+}
+
+// Water gathered into one body: overlapping discs around each word's spot
+// (ground units). Colour depends only on the distance to the nearest spot, so
+// overlaps agree and the water reads as one shape.
+function lake(seed, { points = [[0, 0]] } = {}) {
+  const m = new Model(seed), RX = 2.1, RZ = 2.9;
+  // Fill between neighbouring spots so the discs flow into one body.
+  const spots = points.slice();
+  for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) {
+    const [ax, az] = points[i], [bx, bz] = points[j];
+    if (Math.hypot((bx - ax) / RX, (bz - az) / RZ) < 2.4) spots.push([(ax + bx) / 2, (az + bz) / 2]);
+  }
+  const metric = (x, z, [px, pz]) => Math.hypot((x - px) / RX, (z - pz) / RZ) * (1 + (noise3(x * .9 + seed, z * .9, 1) - .5) * .16);
+  const near = (x, z) => Math.min(...spots.map(spot => metric(x, z, spot)));
+  // One continuous surface per layer: a grid clipped to the outline, outline
+  // vertices pulled onto the shore, so colour flows smoothly across the lake.
+  const surface = (limit, y) => {
+    const xs = spots.map(p => p[0]), zs = spots.map(p => p[1]), step = .2;
+    const x0 = Math.min(...xs) - RX * limit - .4, z0 = Math.min(...zs) - RZ * limit - .4;
+    const nx = Math.ceil((Math.max(...xs) + RX * limit + .4 - x0) / step), nz = Math.ceil((Math.max(...zs) + RZ * limit + .4 - z0) / step);
+    const pos = new Float32Array((nx + 1) * (nz + 1) * 3), inside = new Uint8Array((nx + 1) * (nz + 1));
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+      let x = x0 + i * step, z = z0 + j * step;
+      const k = j * (nx + 1) + i;
+      if (near(x, z) <= limit) inside[k] = 1;
+      else {
+        const c = spots.reduce((a, b) => (metric(x, z, b) < metric(x, z, a) ? b : a));
+        let lo = 0, hi = 1;
+        for (let n = 0; n < 12; n++) { const t = (lo + hi) / 2; near(c[0] + (x - c[0]) * t, c[1] + (z - c[1]) * t) <= limit ? (lo = t) : (hi = t); }
+        x = c[0] + (x - c[0]) * lo; z = c[1] + (z - c[1]) * lo;
+      }
+      pos.set([x, y, z], k * 3);
+    }
+    const index = [];
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+      if (inside[a] || inside[b] || inside[c]) index.push(a, c, b);
+      if (inside[b] || inside[c] || inside[d]) index.push(b, c, d);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(index);
+    const normals = new Float32Array(pos.length); for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+    g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    return g;
+  };
+  m.add(surface(1.14, .01), q => mix3(rgb('#e4d6bb'), rgb('#cdbb9c'), smooth(.95, 1.12, near(q.x, q.z))), { ao: .9, vary: .06, freq: 3 });
+  m.add(surface(1, .05), q => { const d = near(q.x, q.z); return d > .78 ? mix3(rgb('#6cc0d6'), rgb('#bfe9e6'), smooth(.78, 1, d)) : mix3(rgb('#2a7fb0'), rgb('#6cc0d6'), smooth(.25, .78, d)); },
+    { gloss: 1, vary: .04, freq: 2 });
+  const R = RX;
+  // Stones only where the shore is the outside of the whole lake.
+  const shore = [];
+  for (const [px, pz] of points) for (let k = 0; k < 14; k++) {
+    const a = k / 14 * Math.PI * 2 + m.r(-.1, .1), x = px + Math.cos(a) * (RX + .12), z = pz + Math.sin(a) * (RZ + .12);
+    if (near(x, z) > 1.02) shore.push([x, z, a]);
+  }
+  for (const [x, z] of shore) if (m.rand() < .7) pebble(m, V(x, .04, z), m.r(.09, .17), m.rand() < .3 ? '#a9a497' : '#c3b9a6');
+  // Lily pads in open water, reeds on a couple of shores, a little boat on a big lake.
+  for (let i = 0; i < Math.min(8, points.length + 2); i++) {
+    const [px, pz] = points[Math.floor(m.r(0, points.length))], at = V(px + m.r(-.7, .7), .07, pz + m.r(-.5, .5));
+    if (near(at.x, at.z) > .7) continue;
+    m.add(new THREE.CylinderGeometry(.2, .2, .025, 20, 1, false, .35, Math.PI * 2 - .35), p => mix3(rgb('#4f9a48'), rgb('#86c766'), smooth(-.2, .2, p.x - at.x)), { matrix: compose(at, [0, m.r(0, 6), 0], m.r(.8, 1.2)), gloss: .4 });
+  }
+  for (let i = 0; i < Math.min(3, Math.ceil(shore.length / 12)); i++) {
+    const [x, z] = shore[Math.floor(m.r(0, shore.length))] ?? [0, 0];
+    grassTuft(m, V(x, .04, z), { count: 10, height: .7, spread: .2, color: '#5f9a45', tip: '#a8cc6a' });
+    const h = m.r(.7, .95);
+    m.add(new THREE.CylinderGeometry(.012, .018, h, 5).translate(0, h / 2, 0), '#6e9c49', { matrix: compose(V(x + .08, .04, z)) });
+    m.add(new THREE.CapsuleGeometry(.04, .16, 4, 8), '#8a5a36', { matrix: compose(V(x + .08, .04 + h - .05, z)), vary: .1 });
+  }
+  if (points.length >= 6) {
+    const [px, pz] = points[Math.floor(points.length / 2)], hull = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+    m.add(hull, '#b9824f', { matrix: compose(V(px + .2, .2, pz), [Math.PI, m.r(0, 6), 0], [.6, .2, .25]), vary: .1, freq: 8 });
+    m.add(box(.9, .04, .32, .02), '#d7a874', { matrix: compose(V(px + .2, .2, pz)), vary: .08 });
+  }
+  return { geometry: m.build(), shadow: null };
+}
+
 export const KINDS = {
   tree: { label: '나무', make: seed => tree(seed) },
   fruitTree: { label: '열매 나무', make: seed => tree(seed, { fruit: '#e5533d' }) },
   pine: { label: '숲의 소나무', make: pine },
-  house: { label: '집', make: house },
+  house: { label: '집', make: (seed, o) => house(seed, o) },
   flower: { label: '꽃', make: flower },
   pond: { label: '물(연못)', make: pond },
-  stream: { label: '물길', make: (seed, length, width) => stream(seed, length, width) },
+  stream: { label: '물길', make: (seed, o = {}) => stream(seed, o.length, o.width) },
   stones: { label: '길(징검돌)', make: stones },
-  road: { label: '길', make: (seed, length, width) => road(seed, length, width) },
+  road: { label: '길', make: (seed, o = {}) => road(seed, o.length, o.width) },
   bridge: { label: '다리', make: bridge },
+  village: { label: '마을(울타리·우물)', make: seed => villageSample(seed) },
+  lake: { label: '호수(물이 모이면)', make: seed => lake(seed, { points: [[-1.3, -.5], [0, -.7], [1.3, -.4], [-.6, .7], [.8, .8], [2.2, .5]] }) },
+  crossroads: { label: '길이 모이면(표지판·가로등)', make: seed => crossroadsSample(seed) },
 };
+// Lab samples for the group pieces, shown together the way the map places them.
+function villageSample(seed) {
+  const parts = [[well(seed), compose(V(0, 0, 0))], [fence(seed, { length: 2 }), compose(V(-2.4, 0, .9))], [fence(seed + 1, { length: 2 }), compose(V(.5, 0, .9))]];
+  return merged(parts, [1.5, 1.1]);
+}
+function crossroadsSample(seed) {
+  return merged([[signpost(seed), compose(V(-.5, 0, 0))], [lamp(seed), compose(V(.7, 0, -.2))]], [1.1, .5]);
+}
+function merged(parts, shadow) {
+  const gs = parts.map(([p, matrix]) => { const g = p.geometry.clone(); g.applyMatrix4(matrix); g.deleteAttribute('aHeight'); return g; });
+  const g = mergeGeometries(gs); g.computeBoundingBox();
+  const { min, max } = g.boundingBox, pos = g.attributes.position, h = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) h[i] = (pos.getY(i) - min.y) / Math.max(1e-3, max.y - min.y);
+  g.setAttribute('aHeight', new THREE.BufferAttribute(h, 1)); g.computeBoundingSphere();
+  return { geometry: g, shadow };
+}
+// Pieces the map places one by one (not lab entries).
+export const PIECES = { fence, well, lamp, signpost, lake };
 
 // ---------------------------------------------------------------- shader
 const vertexShader = /* glsl */`

@@ -64,3 +64,36 @@ test('things fade with their word', () => {
   const [house] = buildScene(cells, world, () => .4);
   assert.equal(house.alpha, .4);
 });
+
+test('three neighbouring houses form one village with fences', () => {
+  const items = buildScene(field([['집', 10, 5], ['집', 16, 5], ['집', 13, 6], ['집', 120, 30]]), world);
+  const villages = items.filter(i => i.kind === 'village');
+  assert.equal(villages.length, 1);
+  assert.equal(villages[0].members.length, 3);
+  assert.equal(villages[0].fences.length, 2);
+  assert.equal(items.filter(i => i.kind === 'house').length, 1);
+});
+
+test('water gathered over two rows becomes a lake, a line stays a stream', () => {
+  const lake = buildScene(field([['물', 40, 5], ['물', 44, 5], ['물', 41, 6], ['물', 45, 6]]), world);
+  assert.equal(lake.filter(i => i.kind === 'lake').length, 1);
+  assert.equal(lake.filter(i => i.kind === 'tape').length, 0);
+  const line = buildScene(field([['물', 10, 5], ['물', 14, 5], ['물', 18, 6], ['물', 22, 6], ['물', 26, 7]]), world);
+  assert.equal(line.filter(i => i.kind === 'lake').length, 0);
+});
+
+test('a road crossing gets one signpost, and lamps keep their distance', () => {
+  const lines = [];
+  for (let y = 2; y < 9; y++) lines.push(['길', 70, y]);
+  for (const x of [62, 66, 74, 78]) lines.push(['길', x, 5]);
+  const items = buildScene(field(lines), world);
+  assert.equal(items.filter(i => i.kind === 'signpost').length, 1);
+  const lamps = items.filter(i => i.kind === 'lamp');
+  for (const a of lamps) for (const b of lamps) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 50);
+});
+
+test('at equal depth the left thing is drawn last (nearer the front-left camera)', () => {
+  const items = buildScene(field([['집', 10, 5], ['집', 14, 5]]), world);
+  const houses = items.filter(i => i.kind === 'house');
+  assert.ok(houses[0].x > houses[1].x);
+});

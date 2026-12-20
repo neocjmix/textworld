@@ -22,7 +22,7 @@ function sceneFor(id, seed, yaw = 0) {
   const { geometry, shadow } = thing(id, seed);
   const scene = new THREE.Scene(), group = new THREE.Group();
   group.add(new THREE.Mesh(geometry, material));
-  const contact = contactShadow(shadow, settings.shadow); group.add(contact);
+  const contact = shadow ? contactShadow(shadow, settings.shadow) : null; if (contact) group.add(contact);
   group.rotation.y = yaw;
   scene.add(group);
   return { scene, radius: geometry.boundingSphere.radius, centre: geometry.boundingSphere.center, contact };
