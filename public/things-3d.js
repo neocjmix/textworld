@@ -367,10 +367,12 @@ function stones(seed) {
   return { geometry: m.build(), shadow: [1.6, .8] };
 }
 
-function bridge(seed) {
-  const m = new Model(seed), span = 1.4, arch = .5, deck = .9;
+// span: half length. A road running into the screen is foreshortened, so the
+// map asks for a longer bridge there to keep it readable.
+function bridge(seed, { span = 1.4 } = {}) {
+  const m = new Model(seed), arch = .5 + .12 * (span - 1.4), deck = .9;
   const yAt = x => .12 + arch * (1 - (x / span) ** 2), slopeAt = x => Math.atan(-2 * arch * x / span ** 2);
-  const planks = 13;
+  const planks = Math.round(13 * span / 1.4);
   for (let i = 0; i < planks; i++) {
     const x = -span + (i + .5) / planks * 2 * span, tone = m.rand();
     m.add(box(2 * span / planks * .92, .07, deck, .025), tone < .33 ? '#b9824f' : tone < .66 ? '#a8723f' : '#c39461', { matrix: compose(V(x, yAt(x), 0), [0, 0, slopeAt(x)]), vary: .14, freq: 9 });
@@ -379,10 +381,10 @@ function bridge(seed) {
   for (const z of [-deck / 2, deck / 2]) {
     m.add(tube(arc(z, -.05), .055, 24, 8), '#8d5a37', { vary: .1 });
     m.add(tube(arc(z, .42), .04, 24, 8), '#b98250', { vary: .1, gloss: .2 });
-    for (let i = 0; i < 5; i++) { const x = -span + .15 + i * (2 * span - .3) / 4; m.add(new THREE.CylinderGeometry(.035, .04, .45, 8).translate(0, .22, 0), '#9c6a40', { matrix: compose(V(x, yAt(x) - .02, z)) }); }
+    for (let i = 0, n = Math.round(5 * span / 1.4); i < n; i++) { const x = -span + .15 + i * (2 * span - .3) / (n - 1); m.add(new THREE.CylinderGeometry(.035, .04, .45, 8).translate(0, .22, 0), '#9c6a40', { matrix: compose(V(x, yAt(x) - .02, z)) }); }
     for (const x of [-span * 1.02, span * 1.02]) m.add(new THREE.CylinderGeometry(.06, .07, .62, 10).translate(0, .31, 0), '#8d5a37', { matrix: compose(V(x, 0, z)), ao: groundAO(.55, .3) });
   }
-  return { geometry: m.build(), shadow: [1.6, .7] };
+  return { geometry: m.build(), shadow: [span + .2, .7] };
 }
 
 function stream(seed, L = 3.4, Wd = .75) {

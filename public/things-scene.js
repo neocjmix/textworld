@@ -89,13 +89,16 @@ export function buildScene(cells, world, alpha = () => 1) {
   // Water gathered into a body, not a line, is a lake: at least four words with
   // two or more stacked on top of each other.
   const inLake = new Set();
-  for (const part of components(water, Wg)) {
-    if (part.length < 4) continue;
+  // Only the body is lake: a word with water right above or below it and
+  // beside it on its own row. A river or a column leaving the lake stays a stream.
+  const stackedWith = (a, b) => { const [dx] = delta(a, b), dr = Math.abs(shortest(b.row - a.row, world.height)); return dr === 1 && Math.abs(dx) <= 30; };
+  const besideOf = (a, b) => { const [dx] = delta(a, b); return a !== b && a.row === b.row && Math.abs(dx) <= LINK; };
+  const body = water.map(n => water.some(o => o !== n && stackedWith(n, o)) && water.some(o => besideOf(n, o)));
+  const bodyEdges = { edges: Wg.edges.filter(e => body[e.i] && body[e.j]) };
+  for (const part of components(water, bodyEdges)) {
+    if (part.length < 4 || !part.every(i => body[i])) continue;
     let stacked = 0;
-    for (const i of part) for (const j of part) if (i < j) {
-      const [dx] = delta(water[i], water[j]), dr = Math.abs(shortest(water[j].row - water[i].row, world.height));
-      if (dr === 1 && Math.abs(dx) <= 30) stacked++;
-    }
+    for (const i of part) for (const j of part) if (i < j && stackedWith(water[i], water[j])) stacked++;
     if (stacked < 2) continue;
     const anchor = part.map(i => water[i]).reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
     for (const i of part) inLake.add(water[i]);
@@ -123,7 +126,7 @@ export function buildScene(cells, world, alpha = () => 1) {
     }
     let lamps = 0;
     for (const { n } of info.slice().sort((a, b) => hash(a.n.col, a.n.row) - hash(b.n.col, b.n.row))) {
-      if (lamps >= Math.ceil(part.length / 3) || !free(n.x, n.y, 60)) continue;
+      if (lamps >= Math.ceil(part.length / 8) || !free(n.x, n.y, 120)) continue;
       placed.push([n.x, n.y]); lamps++;
       items.push({ kind: 'lamp', x: n.x + (hash(n.row, n.col) < .5 ? -14 : 14), y: n.y - 8, seed: Math.round(n.x * 7 + n.y * 13), alpha: n.alpha });
     }

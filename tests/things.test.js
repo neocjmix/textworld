@@ -142,3 +142,13 @@ test('a block mixes building types and tones', async () => {
   assert.ok(new Set(buildings.map(b => b.opts.type)).size >= 3);
   assert.ok(new Set(buildings.map(b => b.opts.tone)).size >= 3);
 });
+
+test('a river leaving a lake stays a stream; only the body is lake', () => {
+  const lines = [['물', 8, 14], ['물', 13, 14], ['물', 6, 15], ['물', 11, 15], ['물', 16, 15], ['물', 9, 16], ['물', 14, 16]];
+  for (const [x, y] of [[20, 16], [25, 17], [30, 17], [35, 18], [41, 18], [47, 17]]) lines.push(['물', x, y]);
+  const items = buildScene(field(lines), world);
+  const [lake] = items.filter(i => i.kind === 'lake');
+  assert.equal(lake.points.length, 7);
+  const [river] = items.filter(i => i.kind === 'streamnet');
+  assert.ok(river.segs.length >= 6, 'the river runs from the shore to its end in one network');
+});

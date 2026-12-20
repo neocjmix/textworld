@@ -113,7 +113,13 @@ export function placements(item) {
     }
     case 'lamp': case 'signpost': return [{ id: item.kind, variant, x: item.x, y: item.y, size: SIZE[item.kind], yaw: 0, shadow: true }];
     case 'pond': case 'stones': return [{ id: item.kind, variant, x: item.x, y: item.y + 2, size: SIZE[item.kind], yaw: 0, shadow: true }];
-    case 'bridge': return [{ id: 'bridge', variant, x: item.x, y: item.y, size: 1, yaw: quant(yawOf(groundOf(Math.cos(item.ang), Math.sin(item.ang))), Math.PI / 36), shadow: true }];
+    case 'bridge': {
+      // Long enough on screen (about 3.4 units) whichever way the road runs.
+      const g = groundOf(Math.cos(item.ang), Math.sin(item.ang)), n = Math.hypot(...g) || 1, size = 1.3;
+      const shown = Math.hypot(g[0] / n * RIGHT[0] + g[1] / n * RIGHT[2], g[0] / n * UP[0] + g[1] / n * UP[2]);
+      const span = quant(Math.min(3, Math.max(1.4, 3.4 / shown / 2 / size)), .2);
+      return [{ id: 'bridge', variant, x: item.x, y: item.y, size, yaw: quant(yawOf(g), Math.PI / 36), shadow: true, opts: { span } }];
+    }
     case 'tape': {
       // A ribbon from one word to the next, a little past both so joints overlap.
       const r = ribbonFrom(item.tape === 'water' ? 'stream' : 'road', item.x, item.y, item.dx, item.dy, item.tape === 'water' ? .5 : .4, item.z);
