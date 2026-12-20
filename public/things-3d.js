@@ -566,15 +566,11 @@ export const KINDS = {
   stones: { label: '길(징검돌)', make: stones },
   road: { label: '길', make: (seed, o = {}) => road(seed, o.length, o.width) },
   bridge: { label: '다리', make: bridge },
-  village: { label: '마을(울타리·우물)', make: seed => villageSample(seed) },
+  village: { label: '집이 모이면(건물)', make: seed => building(seed, { floors: 4, wide: 2.8 }) },
   lake: { label: '호수(물이 모이면)', make: seed => lake(seed, { points: [[-1.3, -.5], [0, -.7], [1.3, -.4], [-.6, .7], [.8, .8], [2.2, .5]] }) },
   crossroads: { label: '길이 모이면(표지판·가로등)', make: seed => crossroadsSample(seed) },
 };
 // Lab samples for the group pieces, shown together the way the map places them.
-function villageSample(seed) {
-  const parts = [[well(seed), compose(V(0, 0, 0))], [fence(seed, { length: 2 }), compose(V(-2.4, 0, .9))], [fence(seed + 1, { length: 2 }), compose(V(.5, 0, .9))]];
-  return merged(parts, [1.5, 1.1]);
-}
 function crossroadsSample(seed) {
   return merged([[signpost(seed), compose(V(-.5, 0, 0))], [lamp(seed), compose(V(.7, 0, -.2))]], [1.1, .5]);
 }
@@ -586,8 +582,56 @@ function merged(parts, shadow) {
   g.setAttribute('aHeight', new THREE.BufferAttribute(h, 1)); g.computeBoundingSphere();
   return { geometry: g, shadow };
 }
+// Houses that gathered: one bigger building, floors and width by how many.
+function building(seed, { floors = 4, wide = 2.8 } = {}) {
+  const m = new Model(seed), W = wide, D = wide * .72, FH = .8, H = floors * FH;
+  const wall = '#f3e6cf', band = '#e2cfae', glass = '#9fcde0', frame = '#fff8ea';
+  m.add(box(W + .5, .18, D + .5, .06), '#cfc5b2', { matrix: compose(V(0, .09, 0)), ao: groundAO(.6, .2), vary: .08 });
+  m.add(box(W, H, D, .08), p => mix3(rgb(band), rgb(wall), smooth(0, H * .6, p.y)), { matrix: compose(V(0, .18 + H / 2, 0)), ao: groundAO(.65, .8), vary: .04 });
+  for (let f = 1; f < floors; f++) m.add(box(W + .1, .07, D + .1, .03), band, { matrix: compose(V(0, .18 + f * FH, 0)) });
+  // Windows on the two faces the camera sees (+z front, -x side) and the others.
+  const cols = Math.max(2, Math.round(W / .62)), sideCols = Math.max(1, Math.round(D / .62));
+  for (let f = 0; f < floors; f++) {
+    const y = .18 + f * FH + FH * .52;
+    for (let i = 0; i < cols; i++) {
+      const x = -W / 2 + (i + .5) * W / cols;
+      if (f === 0 && i === Math.floor(cols / 2)) continue; // the entrance
+      for (const z of [D / 2 + .01, -D / 2 - .01]) {
+        m.add(box(.4, .44, .05, .03), frame, { matrix: compose(V(x, y, z)) });
+        m.add(box(.32, .36, .06, .02), glass, { matrix: compose(V(x, y, z)), gloss: .9, vary: .02 });
+      }
+      // Balconies on the front from the second floor up.
+      if (f > 0 && i % 2 === 0) m.add(box(.5, .07, .2, .02), frame, { matrix: compose(V(x, y - .26, D / 2 + .1)) });
+    }
+    for (let i = 0; i < sideCols; i++) {
+      const z = -D / 2 + (i + .5) * D / sideCols;
+      for (const x of [-W / 2 - .01, W / 2 + .01]) {
+        m.add(box(.05, .44, .4, .03), frame, { matrix: compose(V(x, y, z)) });
+        m.add(box(.06, .36, .32, .02), glass, { matrix: compose(V(x, y, z)), gloss: .9, vary: .02 });
+      }
+    }
+  }
+  // Entrance with an awning.
+  m.add(box(.6, .66, .06, .03), '#9c6a40', { matrix: compose(V(0, .18 + .33, D / 2 + .02)), vary: .1 });
+  m.add(box(.9, .06, .36, .03), '#d8664d', { matrix: compose(V(0, .18 + .78, D / 2 + .16), [-.25, 0, 0]) });
+  // Roof: a parapet and a small stair house.
+  m.add(box(W + .06, .16, D + .06, .04), band, { matrix: compose(V(0, .18 + H + .08, 0)) });
+  m.add(box(W * .3, .5, D * .34, .05), wall, { matrix: compose(V(W * .2, .18 + H + .4, -D * .15)), vary: .04 });
+  // Planters with round shrubs along the front, and a round tree at a corner.
+  for (const side of [-1, 1]) {
+    const cx = side * (W / 2 - W / 4 + .05);
+    m.add(box(W / 2 - .55, .2, .32, .05), '#cdbfa6', { matrix: compose(V(cx, .1, D / 2 + .42)), ao: groundAO(.6, .15) });
+    const n = Math.max(2, Math.round((W / 2 - .6) / .26));
+    for (let i = 0; i < n; i++) m.add(blob(.15, 2, .1, 2, i + side * 9), p => mix3(rgb('#4f9443'), rgb('#9ccc63'), smooth(.15, .45, p.y)),
+      { matrix: compose(V(cx - (W / 2 - .7) / 2 + i * (W / 2 - .7) / Math.max(1, n - 1), .32, D / 2 + .42)), ao: groundAO(.6, .3) });
+  }
+  m.add(new THREE.CylinderGeometry(.05, .07, .7, 8).translate(0, .35, 0), '#8d5d3d', { matrix: compose(V(-W / 2 - .45, 0, D / 2 + .1)) });
+  m.add(blob(.38, 2, .1, 2, seed), p => mix3(rgb('#4f9443'), rgb('#b4d76a'), smooth(.6, 1.3, p.y)), { matrix: compose(V(-W / 2 - .45, .95, D / 2 + .1)), ao: groundAO(.7, 1.2) });
+  return { geometry: m.build(), shadow: [W * .75, D * .75] };
+}
+
 // Pieces the map places one by one (not lab entries).
-export const PIECES = { fence, well, lamp, signpost, lake };
+export const PIECES = { fence, well, lamp, signpost, lake, building };
 
 // ---------------------------------------------------------------- shader
 const vertexShader = /* glsl */`

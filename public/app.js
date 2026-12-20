@@ -23,6 +23,7 @@ import { RegionStore, decodeBinary } from '/shared/regions.js';
 import { createOverview, progressForZoom } from './overview.js';
 import { haptic } from './haptic.js';
 import { buildScene } from './things-scene.js';
+import { loadStyle as loadThingStyle } from './things-style.js';
 import { createClientUpdate, UPDATE_CHECK_MS } from './client-update.js';
 // Binary region frames; a server without them falls back to per-observer views.
 
@@ -31,10 +32,13 @@ const app = $('app');
 const canvas = $('field');
 const ctx = canvas.getContext('2d');
 const peerCursors = createPeerCursorLayer($('peer-cursors'));
-// The 3D thing layer (and three.js with it) loads after the map is up.
+// The thing layer and its renderer load after the map is up. The style is the
+// default, or a preview the things lab saved on this device; only the 3D
+// renderer brings three.js.
 let things = { pending: false, setItems() {}, clear() {}, draw() {} };
-import('./things-3d-layer.js').then(({ createThingLayer }) => {
-  things = createThingLayer($('things'), { ink, onPending: () => schedule() });
+const thingStyle = loadThingStyle();
+Promise.all([import('./things-layer.js'), thingStyle.mode === '2d' ? import('./things-render-2d.js') : import('./things-render-3d.js')]).then(([{ createThingLayer }, { createRenderer }]) => {
+  things = createThingLayer($('things'), { renderer: createRenderer(thingStyle, ink), onPending: () => schedule() });
   thingsDirty = true; schedule();
 }).catch(error => console.warn('things unavailable', error));
 let thingsDirty = true, thingsBuilt = -Infinity, thingsTimer = null, thingCount = 0;

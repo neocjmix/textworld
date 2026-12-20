@@ -57,6 +57,16 @@ try {
   await groups.waitForTimeout(2500);
   await groups.screenshot({ path: 'test-results/things-groups-iphone.png' });
   await groups.close();
+  // The lab's preview switch: the same map drawn by the 2D illustrator, no WebGL needed.
+  const flat = await browser.newPage({ ...devices['iPhone 13'] });
+  flat.on('pageerror', e => errors.push(e.message));
+  flat.on('console', m => { if (m.type() === 'error' || m.text().startsWith('things unavailable')) errors.push(m.text()); });
+  await flat.addInitScript(() => { sessionStorage.setItem('textworld-intro-seen', '1'); localStorage.setItem('textworld-things-style', JSON.stringify({ mode: '2d' })); });
+  await flat.goto(`${url}/#x=${X - 2}&y=${Y + 40 + 2}`);
+  await flat.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().thingSprites > 10, null, { timeout: 30000 });
+  await flat.waitForTimeout(1500);
+  await flat.screenshot({ path: 'test-results/things-groups-2d-iphone.png' });
+  await flat.close();
   // The word is the thing: erase every 나무 and the trees go.
   const before = await page.evaluate(() => window.textworld.inspect().things);
   for (const [c, r] of [[18, -4], [22, -4], [20, -3], [24, -2], [17, -1], [22, 0], [-20, -5]]) put('    ', c, r);

@@ -7,7 +7,6 @@ import { chromium, devices } from 'playwright';
 import { buildAssets } from '../scripts/build-assets.mjs';
 import { readAssetRelease } from '../server/asset-release.js';
 import { createTextworld } from '../server/index.js';
-import { PRESETS } from '../public/things-3d.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 await buildAssets(root);
@@ -20,16 +19,15 @@ try {
   const page = await browser.newPage({ ...devices['iPhone 13'] });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  for (const preset of Object.keys(PRESETS)) {
-    await page.goto(`http://127.0.0.1:${port}/things-lab.html?preset=${preset}&kind=house`);
+  for (const mode of ['3d', '2d']) {
+    await page.goto(`http://127.0.0.1:${port}/things-lab.html?mode=${mode}&kind=building`);
     await page.waitForFunction(() => window.thingsLab?.ready(), null, { timeout: 60000 });
-    await page.waitForTimeout(400);
-    for (const [name, id] of [['closeup', 'closeup'], ['map', 'map'], ['sheet', 'sheet']]) {
-      await page.locator('#' + id).screenshot({ path: `test-results/things-lab/${preset}-${name}.png` });
-    }
+    await page.waitForTimeout(600);
+    for (const id of ['closeup', 'sheet']) await page.locator('#' + id).screenshot({ path: `test-results/things-lab/${mode}-${id}.png` });
+    await page.locator('.stage.map').screenshot({ path: `test-results/things-lab/${mode}-map.png` });
   }
   assert.deepEqual(errors, []);
-  console.log('things lab rendered', Object.keys(PRESETS).length, 'drafts');
+  console.log('things lab rendered 3d and 2d');
 } finally {
   await browser.close();
   await app.close();

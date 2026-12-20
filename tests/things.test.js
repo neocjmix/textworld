@@ -65,13 +65,16 @@ test('things fade with their word', () => {
   assert.equal(house.alpha, .4);
 });
 
-test('three neighbouring houses form one village with fences', () => {
+test('three neighbouring houses become one bigger building', async () => {
   const items = buildScene(field([['집', 10, 5], ['집', 16, 5], ['집', 13, 6], ['집', 120, 30]]), world);
   const villages = items.filter(i => i.kind === 'village');
   assert.equal(villages.length, 1);
-  assert.equal(villages[0].members.length, 3);
-  assert.equal(villages[0].fences.length, 2);
+  assert.equal(villages[0].count, 3);
   assert.equal(items.filter(i => i.kind === 'house').length, 1);
+  const { placements } = await import('../public/things-layer.js');
+  const [building] = placements(villages[0]);
+  assert.equal(building.id, 'building');
+  assert.equal(placements({ ...villages[0], count: 6 })[0].opts.floors > building.opts.floors, true);
 });
 
 test('water gathered over two rows becomes a lake, a line stays a stream', () => {
@@ -93,7 +96,7 @@ test('a road crossing gets one signpost, and lamps keep their distance', () => {
 });
 
 test('isometric depth: flat things first, then by ground line, the right of two equals drawn last', async () => {
-  const { orderedPlacements } = await import('../public/things-3d-layer.js');
+  const { orderedPlacements } = await import('../public/things-layer.js');
   const lines = [['집', 10, 5], ['집', 14, 5], ['나무', 12, 3]];
   for (const x of [5, 9, 13, 17]) lines.push(['물', x, 8]);
   const order = orderedPlacements(buildScene(field(lines), world));
