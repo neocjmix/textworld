@@ -48,26 +48,27 @@ export function placements(item) {
       const reach = Math.max(...item.points.map(([dx, dy]) => Math.hypot(dx, dy))) + 40;
       return [{ id: 'lake', variant, x: item.x, y: item.y + 2, z: -3, size: 1, yaw: 0, shadow: false, opts: { points }, reach }];
     }
-    case 'roadnet': {
+    case 'roadnet': case 'streamnet': {
       // One surface for the whole network, so junctions are filleted rather
       // than ribbons stacked. Dead ends run a little past their word.
+      const id = item.kind, kind = id === 'roadnet' ? 'road' : 'stream', ext = kind === 'road' ? .4 : .5;
       const segs = item.segs.map(([x0, y0, x1, y1]) => [...groundOf(x0 / UNIT, y0 / UNIT), ...groundOf(x1 / UNIT, y1 / UNIT)].map(v => quant(v, .05)));
       const ends = new Map(), keyOf = (x, z) => x.toFixed(2) + ',' + z.toFixed(2);
       for (const g of segs) for (const k of [keyOf(g[0], g[1]), keyOf(g[2], g[3])]) ends.set(k, (ends.get(k) || 0) + 1);
       for (const g of segs) {
         const L = Math.hypot(g[2] - g[0], g[3] - g[1]) || 1, ux = (g[2] - g[0]) / L, uz = (g[3] - g[1]) / L;
-        if (ends.get(keyOf(g[0], g[1])) === 1) { g[0] = quant(g[0] - ux * .4, .05); g[1] = quant(g[1] - uz * .4, .05); }
-        if (ends.get(keyOf(g[2], g[3])) === 1) { g[2] = quant(g[2] + ux * .4, .05); g[3] = quant(g[3] + uz * .4, .05); }
+        if (ends.get(keyOf(g[0], g[1])) === 1) { g[0] = quant(g[0] - ux * ext, .05); g[1] = quant(g[1] - uz * ext, .05); }
+        if (ends.get(keyOf(g[2], g[3])) === 1) { g[2] = quant(g[2] + ux * ext, .05); g[3] = quant(g[3] + uz * ext, .05); }
       }
       // Big networks are cut into screen tiles drawn from the same model; a
       // tile edge draws no line, so the pieces join without a seam.
-      const proj = (x, z) => [x * RIGHT[0] + z * RIGHT[2], x * UP[0] + z * UP[2]], pts = segs.flatMap(g => [proj(g[0], g[1]), proj(g[2], g[3])]), pad = RIBBON.road / 2 + .7;
+      const proj = (x, z) => [x * RIGHT[0] + z * RIGHT[2], x * UP[0] + z * UP[2]], pts = segs.flatMap(g => [proj(g[0], g[1]), proj(g[2], g[3])]), pad = RIBBON[kind] / 2 + .8;
       const X0 = Math.min(...pts.map(q => q[0])) - pad, X1 = Math.max(...pts.map(q => q[0])) + pad, U0 = Math.min(...pts.map(q => q[1])) - pad, U1 = Math.max(...pts.map(q => q[1])) + pad;
       const nx = Math.ceil((X1 - X0) / TILE), nu = Math.ceil((U1 - U0) / TILE), out = [];
       for (let i = 0; i < nx; i++) for (let j = 0; j < nu; j++) {
         const crop = nx * nu === 1 ? null : [X0 + i * TILE, Math.min(X1, X0 + (i + 1) * TILE), U0 + j * TILE, Math.min(U1, U0 + (j + 1) * TILE)];
         if (crop && !segs.some(g => near(g, crop, pad, proj))) continue;
-        out.push({ id: 'roadnet', variant, x: item.x, y: item.y, z: -1, size: 1, yaw: 0, shadow: false, opts: { segs, width: RIBBON.road }, crop,
+        out.push({ id, variant, x: item.x, y: item.y, z: item.z, size: 1, yaw: 0, shadow: false, opts: { segs, width: RIBBON[kind] }, crop,
           reach: Math.hypot(Math.max(-X0, X1), Math.max(-U0, U1)) * UNIT });
       }
       return out;

@@ -418,23 +418,17 @@ function road(seed, L = 3.4, Wd = .6) {
 }
 
 // ---------------------------------------------------------------- group pieces
-// A whole road network as one surface: a grid clipped to a smooth union of the
-// segments (a soft minimum of distances), so roads that meet flow into each
-// other with rounded corners and there is no seam or overlap at a junction.
-function roadnet(seed, { segs = [[-1.5, 0, 1.5, 0]], width = 1 } = {}) {
-  const m = new Model(seed), hw = width / 2, K = .22;
+// A network (roads, streams) as one surface: a grid clipped to a smooth union
+// of its segments (a soft minimum of distances), so pieces that meet flow into
+// each other with rounded corners and there is no seam or overlap at a junction.
+function netField(segs, K, seed, wobble = .08) {
   const dseg = (x, z, [ax, az, bx, bz]) => {
     const vx = bx - ax, vz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz || 1)));
     return Math.hypot(x - ax - vx * t, z - az - vz * t);
   };
-  // Exponential soft minimum: a fillet of about K where two roads meet.
+  // Exponential soft minimum: a fillet of about K where two segments meet.
   const field = (x, z) => { let sum = 0; for (const g of segs) sum += Math.exp(-dseg(x, z, g) / K * 4); return -Math.log(Math.max(sum, 1e-30)) * K / 4; };
-  const edgeNoise = (x, z) => (noise3(x * 2.2 + seed, z * 2.2, 3) - .5) * .08;
-  const inside = (x, z) => field(x, z) - edgeNoise(x, z) <= hw;
-  const xs = segs.flatMap(g => [g[0], g[2]]), zs = segs.flatMap(g => [g[1], g[3]]), pad = hw + .4, step = .16;
-  const x0 = Math.min(...xs) - pad, z0 = Math.min(...zs) - pad;
-  const nx = Math.ceil((Math.max(...xs) + pad - x0) / step), nz = Math.ceil((Math.max(...zs) + pad - z0) / step);
-  const pos = new Float32Array((nx + 1) * (nz + 1) * 3), mark = new Uint8Array((nx + 1) * (nz + 1)), crown = d => .02 + .03 * (1 - Math.min(1, (d / hw) ** 2));
+  const shaped = (x, z) => field(x, z) - (noise3(x * 2.2 + seed, z * 2.2, 3) - .5) * wobble;
   const nearest = (x, z) => {
     let best = null, bd = Infinity;
     for (const [ax, az, bx, bz] of segs) {
@@ -443,17 +437,25 @@ function roadnet(seed, { segs = [[-1.5, 0, 1.5, 0]], width = 1 } = {}) {
     }
     return best;
   };
+  return { field, shaped, nearest };
+}
+function netSurface(segs, net, limit, height, step = .16) {
+  const inside = (x, z) => net.shaped(x, z) <= limit;
+  const xs = segs.flatMap(g => [g[0], g[2]]), zs = segs.flatMap(g => [g[1], g[3]]), pad = limit + .4;
+  const x0 = Math.min(...xs) - pad, z0 = Math.min(...zs) - pad;
+  const nx = Math.ceil((Math.max(...xs) + pad - x0) / step), nz = Math.ceil((Math.max(...zs) + pad - z0) / step);
+  const pos = new Float32Array((nx + 1) * (nz + 1) * 3), mark = new Uint8Array((nx + 1) * (nz + 1));
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     let x = x0 + i * step, z = z0 + j * step;
     const k = j * (nx + 1) + i;
     if (inside(x, z)) mark[k] = 1;
     else {
-      // Pull an outside vertex onto the road's edge along the way to its centre line.
-      const [cx, cz] = nearest(x, z); let lo = 0, hi = 1;
+      // Pull an outside vertex onto the edge along the way to its centre line.
+      const [cx, cz] = net.nearest(x, z); let lo = 0, hi = 1;
       for (let n = 0; n < 12; n++) { const t = (lo + hi) / 2; inside(cx + (x - cx) * t, cz + (z - cz) * t) ? (lo = t) : (hi = t); }
       x = cx + (x - cx) * lo; z = cz + (z - cz) * lo;
     }
-    pos.set([x, crown(field(x, z)), z], k * 3);
+    pos.set([x, height(net.field(x, z)), z], k * 3);
   }
   const index = [];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -464,6 +466,11 @@ function roadnet(seed, { segs = [[-1.5, 0, 1.5, 0]], width = 1 } = {}) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(index);
   const normals = new Float32Array(pos.length); for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
   g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  return g;
+}
+function roadnet(seed, { segs = [[-1.5, 0, 1.5, 0]], width = 1 } = {}) {
+  const m = new Model(seed), hw = width / 2, net = netField(segs, .22, seed), field = net.field;
+  const g = netSurface(segs, net, hw, d => .02 + .03 * (1 - Math.min(1, (d / hw) ** 2)));
   m.add(g, q => {
     const z = Math.min(1, field(q.x, q.z) / hw), rut = Math.exp(-(((z - .45) / .14) ** 2));
     return mix3(mix3(rgb('#dcc29a'), rgb('#c9a97c'), z), rgb('#a88660'), rut * .5);
@@ -613,6 +620,27 @@ function lake(seed, { points = [[0, 0]] } = {}) {
     const [px, pz] = points[Math.floor(points.length / 2)], hull = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
     m.add(hull, '#b9824f', { matrix: compose(V(px + .2, .2, pz), [Math.PI, m.r(0, 6), 0], [.6, .2, .25]), vary: .1, freq: 8 });
     m.add(box(.9, .04, .32, .02), '#d7a874', { matrix: compose(V(px + .2, .2, pz)), vary: .08 });
+  }
+  return { geometry: m.build(), shadow: null };
+}
+
+// Streams that meet: one wet sandy bed and one body of water for the network.
+function streamnet(seed, { segs = [[-1.5, 0, 1.5, 0]], width = 1.25 } = {}) {
+  const m = new Model(seed), hw = width / 2, net = netField(segs, .26, seed, .06), field = net.field;
+  m.add(netSurface(segs, net, hw + .13, () => .015), '#dccdb0', { ao: .85, vary: .1, freq: 4 });
+  m.add(netSurface(segs, netField(segs, .26, seed, .02), hw, d => .05 + .012 * (1 - Math.min(1, (d / hw) ** 2))),
+    q => mix3(rgb('#3f97bf'), rgb('#bfeae6'), smooth(.15, 1, Math.min(1, field(q.x, q.z) / hw))), { gloss: 1, vary: .05 });
+  // Bank pebbles and tufts, only where the bank is not another stream's water.
+  for (const [ax, az, bx, bz] of segs) {
+    const L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / (L || 1), uz = (bz - az) / (L || 1);
+    for (let i = 0, n = Math.round(L * 2.2); i < n; i++) {
+      const t = m.r(.05, .95), side = (m.rand() < .5 ? -1 : 1) * (hw + m.r(.05, .16)), x = ax + (bx - ax) * t - uz * side, z = az + (bz - az) * t + ux * side;
+      if (field(x, z) > hw + .03) pebble(m, V(x, .03, z), m.r(.06, .13), m.rand() < .4 ? '#a9a497' : '#c6bca9');
+    }
+    if (L > 2 && m.rand() < .7) {
+      const t = m.r(.3, .7), s = m.rand() < .5 ? -1 : 1, x = ax + (bx - ax) * t - uz * s * (hw + .25), z = az + (bz - az) * t + ux * s * (hw + .25);
+      if (field(x, z) > hw + .15) grassTuft(m, V(x, .02, z), { count: 6, height: .3 });
+    }
   }
   return { geometry: m.build(), shadow: null };
 }
@@ -800,7 +828,7 @@ function hall(m, { floors, wide, T, seed }) {
 }
 
 // Pieces the map places one by one (not lab entries).
-export const PIECES = { fence, well, lamp, signpost, lake, building, roadnet };
+export const PIECES = { fence, well, lamp, signpost, lake, building, roadnet, streamnet };
 
 // ---------------------------------------------------------------- shader
 const vertexShader = /* glsl */`

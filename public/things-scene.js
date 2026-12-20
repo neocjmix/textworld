@@ -128,19 +128,22 @@ export function buildScene(cells, world, alpha = () => 1) {
       items.push({ kind: 'lamp', x: n.x + (hash(n.row, n.col) < .5 ? -14 : 14), y: n.y - 8, seed: Math.round(n.x * 7 + n.y * 13), alpha: n.alpha });
     }
   }
+  // Each connected road or stream is one network, drawn as one surface so junctions join smoothly.
+  const networks = (list, g, kind, z) => {
+    for (const part of components(list, g)) {
+      const set = new Set(part.map(i => list[i])), edges = g.edges.filter(e => set.has(e.a));
+      if (!edges.length) continue;
+      const own = [...new Set(edges.flatMap(e => [e.a, e.b]))];
+      const anchor = own.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
+      items.push({ kind, x: anchor.x, y: anchor.y, z, seed: Math.round(anchor.x * 5 + anchor.y * 11),
+        segs: edges.map(e => { const [x0, y0] = delta(anchor, e.a); return [x0, y0, x0 + e.x1 - e.x0, y0 + e.y1 - e.y0]; }),
+        alpha: Math.max(...own.map(n => n.alpha)) });
+    }
+  };
   const waterEdges = Wg.edges;
   Wg.edges = Wg.edges.filter(e => !inLake.has(e.a) || !inLake.has(e.b));
-  Wg.edges.forEach((e, k) => items.push({ kind: 'tape', tape: 'water', x: e.x0, y: e.y0, dx: e.x1 - e.x0, dy: e.y1 - e.y0, z: -2, seed: Math.round(e.x0 * 3 + e.y0 * 7 + e.x1), alpha: Math.min(e.a.alpha, e.b.alpha) }));
-  // Each connected road is one network, drawn as one surface so junctions join smoothly.
-  for (const part of components(path, Pg)) {
-    const set = new Set(part.map(i => path[i])), edges = Pg.edges.filter(e => set.has(e.a));
-    if (!edges.length) continue;
-    const anchor = part.map(i => path[i]).reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
-    const rel = (n, e) => delta(anchor, n === e.a ? e.a : e.b);
-    items.push({ kind: 'roadnet', x: anchor.x, y: anchor.y, z: -1, seed: Math.round(anchor.x * 5 + anchor.y * 11),
-      segs: edges.map(e => { const [x0, y0] = rel(e.a, e); return [x0, y0, x0 + e.x1 - e.x0, y0 + e.y1 - e.y0]; }),
-      alpha: Math.max(...part.map(i => path[i].alpha)) });
-  }
+  networks(water, Wg, 'streamnet', -2);
+  networks(path, Pg, 'roadnet', -1);
   water.forEach((n, i) => { if (!Wg.deg[i] && !inLake.has(n)) items.push({ kind: 'pond', x: n.x, y: n.y + 1, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha }); });
   path.forEach((n, i) => { if (!Pg.deg[i]) items.push({ kind: 'stones', x: n.x, y: n.y, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha }); });
   const crossed = [];
@@ -207,7 +210,7 @@ export function buildScene(cells, world, alpha = () => 1) {
     items.push({ kind: 'forest', x: anchor.x, y: anchor.y, members, seed: anchor.seed, alpha: Math.max(...g.map(t => t.alpha)) });
   }
   for (const t of standing) if (!t.forest) items.push(t);
-  // Lakes and tapes lie flat under everything; the rest overlap back to front.
+  // Lakes, streams and roads lie flat under everything; the rest overlap back to front.
   // The renderer re-sorts every placement for its own camera (orderedPlacements).
   items.sort((a, b) => (a.z || 0) - (b.z || 0) || a.y - b.y || a.x - b.x);
   return items;

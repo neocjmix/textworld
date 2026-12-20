@@ -282,7 +282,7 @@ function roadnet(p, { segs = [[-1.5, 0, 1.5, 0]], width = 1 } = {}) {
   }
   p.union(paths);
 }
-const DRAW = { tree: p => roundTree(p), fruitTree: p => roundTree(p, { fruit: true }), pine, house, flower, pond, stones, stream, road, bridge, lamp, signpost, well, fence, lake, building, roadnet, village: p => building(p, { floors: 4, wide: 2.8 }), crossroads: p => roadnet(p, { segs: [[-2.4, 0, 0, 0], [0, 0, 2.2, .3], [0, 0, -.2, -2.2], [0, 0, .5, 2.2]] }) };
+const DRAW = { tree: p => roundTree(p), fruitTree: p => roundTree(p, { fruit: true }), pine, house, flower, pond, stones, stream, road, bridge, lamp, signpost, well, fence, lake, building, roadnet, streamnet: (p, o) => roadnet(p, o), village: p => building(p, { floors: 4, wide: 2.8 }), crossroads: p => roadnet(p, { segs: [[-2.4, 0, 0, 0], [0, 0, 2.2, .3], [0, 0, -.2, -2.2], [0, 0, .5, 2.2]] }) };
 
 /** Draws one placement as a sprite: { canvas, ox, oy, ppu } with (ox, oy) on its ground origin. */
 export function drawSprite(p, ppu, scale, style, ink, seedOf = () => 1) {

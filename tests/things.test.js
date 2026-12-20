@@ -33,7 +33,8 @@ test('lone words become single things', () => {
 test('water words on neighbouring rows join into a stream instead of ponds', () => {
   const items = buildScene(field([['물', 10, 5], ['물', 14, 6], ['물', 18, 6]]), world);
   assert.equal(items.filter(i => i.kind === 'pond').length, 0);
-  assert.ok(items.filter(i => i.kind === 'tape' && i.tape === 'water').length >= 2);
+  const [net] = items.filter(i => i.kind === 'streamnet');
+  assert.equal(net.segs.length, 2);
 });
 
 test('a road across a stream gets one bridge', () => {
@@ -55,8 +56,8 @@ test('crowded trees are cut as one forest sheet', () => {
 test('streams join across the torus seam', () => {
   const items = buildScene(field([['물', 198, 5], ['물', 3, 5]]), world);
   assert.equal(items.filter(i => i.kind === 'pond').length, 0);
-  const tape = items.find(i => i.kind === 'tape');
-  assert.ok(Math.abs(tape.dx) < 60, `short edge across the seam, got ${tape.dx}`);
+  const [[x0, , x1]] = items.find(i => i.kind === 'streamnet').segs;
+  assert.ok(Math.abs(x1 - x0) < 60, `short edge across the seam, got ${x1 - x0}`);
 });
 
 test('things fade with their word', () => {
@@ -100,7 +101,7 @@ test('isometric depth: flat things first, then by ground line, the right of two 
   const lines = [['집', 10, 5], ['집', 14, 5], ['나무', 12, 3]];
   for (const x of [5, 9, 13, 17]) lines.push(['물', x, 8]);
   const order = orderedPlacements(buildScene(field(lines), world));
-  assert.equal(order[0].id, 'stream');
+  assert.equal(order[0].id, 'streamnet');
   const houses = order.filter(p => p.id === 'house');
   assert.ok(houses[0].x < houses[1].x);
   assert.ok(order.findIndex(p => p.id.includes('ree')) < order.indexOf(houses[0]));

@@ -41,7 +41,7 @@ try {
   await page.addInitScript(() => sessionStorage.setItem('textworld-intro-seen', '1'));
   await page.goto(`${url}/#x=${X + 4}&y=${Y}`);
   await page.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().fontReady);
-  await page.waitForFunction(() => window.textworld.inspect().things > 20, null, { timeout: 10000 });
+  await page.waitForFunction(() => window.textworld.inspect().things > 10, null, { timeout: 10000 });
   await page.waitForFunction(() => window.textworld.inspect().thingSprites > 8, null, { timeout: 20000 });
   await page.waitForTimeout(1500);
   const inked = await page.evaluate(() => { const c = document.querySelector('#things'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data;

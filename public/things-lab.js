@@ -29,6 +29,7 @@ const SAMPLES = {
   lake: { label: '물이 모이면(호수)', opts: { points: [[-1.3, -.5], [0, -.7], [1.3, -.4], [-.6, .7], [.8, .8], [2.2, .5]] } },
   stream: { label: '물길', opts: { length: 3.4, width: 1.25 }, start: 1.7 }, road: { label: '길', opts: { length: 3.4, width: 1 }, start: 1.7 },
   crossroads: { id: 'roadnet', label: '길이 만나면(교차로)', opts: { segs: [[-2.4, 0, 0, 0], [0, 0, 2.2, .3], [0, 0, -.2, -2.2], [0, 0, .5, 2.2]], width: 1 } },
+  confluence: { id: 'streamnet', label: '물길이 만나면', opts: { segs: [[-2.6, -.6, 0, 0], [0, 0, 2.4, -.4], [0, 0, .3, 2.4]], width: 1.25 } },
   stones: { label: '길(징검돌)' }, bridge: { label: '다리' }, lamp: { label: '가로등' }, signpost: { label: '표지판' },
 };
 let kind = SAMPLES[params.get('kind')] ? params.get('kind') : 'house';
