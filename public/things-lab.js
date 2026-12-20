@@ -84,6 +84,8 @@ const WORDS = [
   ['길', 14, 12], ['길', 18, 12], ['길', 26, 12], ['길', 30, 12],
   ['집', 3, 15], ['집', 8, 15], ['집', 5, 16], ['집', 11, 16], ['마을', 1, 18],
   ['돌다리', 30, 15], ['길', 37, 15], ['물', 33, 18],
+  // A bigger village: many houses make a city block.
+  ['큰', 1, 21], ['마을', 4, 21], ...[0, 1, 2].flatMap(r => [10, 16, 22, 28, 34].map(c => ['집', c + (r % 2) * 3, 21 + r])),
 ];
 const cells = new Map();
 for (const [text, x, y] of WORDS) for (const cell of writePlan(text, x, y, world).cells) cells.set(cellKey(cell.x, cell.y), cell);
@@ -95,7 +97,7 @@ function paintThings() {
   layer.draw({ world, camera: { x: 0, y: 0 }, zoom, width, height, pixelWidth: Math.round(width * dpr), pixelHeight: Math.round(height * dpr), dpr, cursor: null });
 }
 function drawMap() {
-  const text = $('map-text'), canvas = $('map'), width = text.clientWidth, zoom = $('zoom2').checked ? 2 : 1, rows = 20;
+  const text = $('map-text'), canvas = $('map'), width = text.clientWidth, zoom = $('zoom2').checked ? 2 : 1, rows = 26;
   const height = rows * 26 * zoom;
   text.width = width * dpr; text.height = height * dpr; text.style.height = height + 'px';
   const g = text.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);

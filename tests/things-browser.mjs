@@ -31,6 +31,7 @@ for (const [c, r] of [[6, -4], [10, -4], [7, -3], [11, -3], [14, -3], [9, -2]]) 
 for (let r = 0; r < 7; r++) put('길', -10, G + r);
 for (const c of [-18, -14, -6, -2]) put('길', c, G + 3);
 put('집', 6, G + 4); put('집', 10, G + 4);
+for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) put('집', -20 + c * 6 + (r % 2) * 3, G + 12 + r);
 const url = 'http://127.0.0.1:' + (await app.listen(0, '127.0.0.1')).port;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [];
@@ -52,7 +53,7 @@ try {
   const groups = await browser.newPage({ ...devices['iPhone 13'] });
   groups.on('pageerror', e => errors.push(e.message));
   await groups.addInitScript(() => sessionStorage.setItem('textworld-intro-seen', '1'));
-  await groups.goto(`${url}/#x=${X - 2}&y=${Y + 40 + 2}`);
+  await groups.goto(`${url}/#x=${X - 2}&y=${Y + 40 + 6}`);
   await groups.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().thingSprites > 10, null, { timeout: 30000 });
   await groups.waitForTimeout(2500);
   await groups.screenshot({ path: 'test-results/things-groups-iphone.png' });

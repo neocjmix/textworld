@@ -15,6 +15,8 @@ const FOOT = { tree: 1, house: 5, flower: -1 };
 // Ribbons are wider on the map than in the lab so they read under a line of text.
 const RIBBON = { stream: 1.25, road: 1 };
 const BUILDINGS = ['apartment', 'shops', 'tower', 'hall'], TILE = 12;
+// One lot is one diamond of the ground grid: 6 columns × 1 row of text (54 px across).
+const LOT = 54 / UNIT / Math.SQRT2, MAX_LOTS = 36, LOT_WIDE = { apartment: 2.4, shops: 2.4, tower: 2.6, hall: 1.9 };
 const VARIANTS = 4, SCALES = [1, 1.5, 2, 3, 4], MAX_SPRITES = 320, BUDGET_MS = 10;
 const quant = (v, step) => Math.round(v / step) * step;
 
@@ -37,11 +39,47 @@ export function placements(item) {
     case 'tree': case 'house': case 'flower': return [standing(item, item.x, item.y)];
     case 'forest': return item.members.map(t => standing(t, item.x + t.x, item.y + t.y));
     case 'village': {
-      // Houses that gathered become one bigger building, taller with more houses.
-      const floors = Math.min(7, Math.max(3, item.count + 1)), wide = Math.min(4, 2.6 + .3 * (item.count - 3));
-      // Which kind of building and wall tone come from the village's own seed.
-      const type = BUILDINGS[Math.floor(hash(item.seed ?? 0, 47) * BUILDINGS.length)], tone = Math.floor(hash(item.seed ?? 0, 53) * 4);
-      return [{ id: 'building', variant, x: item.x, y: item.y, size: 1.1, yaw: 0, shadow: true, opts: { floors, wide: quant(wide, .1), type, tone } }];
+      // Houses that gathered become a city block on the isometric ground grid:
+      // each house claims the lot under it, gaps between claimed lots fill in,
+      // and every lot raises its own building (more houses on a lot, more floors).
+      const L = LOT, base = groundOf(item.x / UNIT, item.y / UNIT), lots = new Map(), at = (i, j) => i + ',' + j;
+      for (const [dx, dy] of item.members ?? [[0, 0]]) {
+        const g = groundOf(dx / UNIT, dy / UNIT), i = Math.round((base[0] + g[0]) / L), j = Math.round((base[1] + g[1]) / L);
+        lots.set(at(i, j), { i, j, houses: (lots.get(at(i, j))?.houses ?? 0) + 1 });
+      }
+      for (let pass = 0; pass < 2 && lots.size < MAX_LOTS; pass++) {
+        const add = [];
+        for (const { i, j } of lots.values()) for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+          if (lots.has(at(a, b))) continue;
+          const n = [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]].filter(([c, d]) => lots.has(at(c, d))).length;
+          if (n >= 2) add.push({ i: a, j: b, houses: 0 });
+        }
+        for (const lot of add) if (lots.size < MAX_LOTS) lots.set(at(lot.i, lot.j), lot);
+      }
+      const list = [...lots.values()], seed = item.seed ?? 0, out = [];
+      const rel = lot => [quant(lot.i * L - base[0], .01), quant(lot.j * L - base[1], .01)];
+      const screen = ([gx, gz]) => [gx * RIGHT[0] + gz * RIGHT[2], -(gx * UP[0] + gz * UP[2])];
+      // The pavement under the block, one flat model (cut into tiles if large).
+      const centres = list.map(rel), pts = centres.map(screen), pad = L * .75 + .5;
+      const X0 = Math.min(...pts.map(q => q[0])) - pad, X1 = Math.max(...pts.map(q => q[0])) + pad, V0 = Math.min(...pts.map(q => q[1])) - pad, V1 = Math.max(...pts.map(q => q[1])) + pad;
+      const nx = Math.ceil((X1 - X0) / TILE), nu = Math.ceil((V1 - V0) / TILE);
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nu; j++) {
+        const crop = nx * nu === 1 ? null : [X0 + i * TILE, Math.min(X1, X0 + (i + 1) * TILE), -Math.min(V1, V0 + (j + 1) * TILE), -(V0 + j * TILE)];
+        out.push({ id: 'block', variant: 0, x: item.x, y: item.y, z: -.5, size: 1, yaw: 0, shadow: false, opts: { lots: centres, size: L }, crop,
+          reach: Math.hypot(Math.max(-X0, X1), Math.max(-V0, V1)) * UNIT });
+      }
+      for (const lot of list) {
+        const [gx, gz] = rel(lot), [sx, sy] = screen([gx, gz]), x = item.x + sx * UNIT, y = item.y + sy * UNIT, h = k => hash(seed + lot.i * 131 + lot.j * 37, k);
+        if (!lot.houses && h(3) < .4) {
+          // A small park: two round trees on an empty lot.
+          for (const [ox, oy] of [[-9, -2], [8, 3]]) out.push({ id: h(5) < .5 ? 'tree' : 'fruitTree', variant: Math.floor(h(7) * VARIANTS), x: x + ox, y: y + oy, size: .8, yaw: 0, shadow: true, opts: null });
+          continue;
+        }
+        const type = BUILDINGS[Math.floor(h(11) * BUILDINGS.length)], tone = Math.floor(h(13) * 4);
+        const floors = lot.houses ? Math.min(6, 1 + lot.houses + Math.floor(h(17) * 2) + (list.length >= 8 ? 1 : 0)) : 2;
+        out.push({ id: 'building', variant: 0, x, y, size: 1, yaw: 0, shadow: true, opts: { floors, wide: LOT_WIDE[type], type, tone } });
+      }
+      return out;
     }
     case 'lake': {
       const points = item.points.map(([dx, dy]) => groundOf(dx / UNIT, dy / UNIT).map(v => quant(v, .1)));

@@ -66,16 +66,25 @@ test('things fade with their word', () => {
   assert.equal(house.alpha, .4);
 });
 
-test('three neighbouring houses become one bigger building', async () => {
+test('gathered houses become a city block, more houses more buildings', async () => {
   const items = buildScene(field([['집', 10, 5], ['집', 16, 5], ['집', 13, 6], ['집', 120, 30]]), world);
   const villages = items.filter(i => i.kind === 'village');
   assert.equal(villages.length, 1);
   assert.equal(villages[0].count, 3);
   assert.equal(items.filter(i => i.kind === 'house').length, 1);
   const { placements } = await import('../public/things-layer.js');
-  const [building] = placements(villages[0]);
-  assert.equal(building.id, 'building');
-  assert.equal(placements({ ...villages[0], count: 6 })[0].opts.floors > building.opts.floors, true);
+  const small = placements(villages[0]);
+  assert.ok(small.some(p => p.id === 'block'));
+  const lots = small.filter(p => p.id === 'building').length;
+  assert.ok(lots >= 1);
+  const many = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) many.push(['집', 40 + c * 6, 10 + r]);
+  const [big] = buildScene(field(many), world).filter(i => i.kind === 'village');
+  assert.equal(big.count, 20);
+  const bigPlaced = placements(big);
+  assert.ok(bigPlaced.filter(p => p.id === 'building').length > lots + 6);
+  const xs = bigPlaced.filter(p => p.id === 'building').map(p => p.x);
+  assert.ok(Math.max(...xs) - Math.min(...xs) > 150, 'the block spreads under the words');
 });
 
 test('water gathered over two rows becomes a lake, a line stays a stream', () => {
@@ -125,10 +134,11 @@ test('a connected road is one network surface, cut into tiles when large', async
   assert.equal(new Set(tiles.map(p => JSON.stringify(p.opts))).size, 1); // one model, many tiles
 });
 
-test('villages vary: several building types and tones', async () => {
+test('a block mixes building types and tones', async () => {
   const { placements } = await import('../public/things-layer.js');
-  const seen = new Set(), tones = new Set();
-  for (let s = 0; s < 60; s++) { const [b] = placements({ kind: 'village', x: 0, y: 0, count: 3, seed: s * 37 + 5, alpha: 1 }); seen.add(b.opts.type); tones.add(b.opts.tone); }
-  assert.equal(seen.size, 4);
-  assert.ok(tones.size >= 3);
+  const members = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) members.push([c * 54, r * 26]);
+  const buildings = placements({ kind: 'village', x: 300, y: 200, count: members.length, members, seed: 9, alpha: 1 }).filter(p => p.id === 'building');
+  assert.ok(new Set(buildings.map(b => b.opts.type)).size >= 3);
+  assert.ok(new Set(buildings.map(b => b.opts.tone)).size >= 3);
 });

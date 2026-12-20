@@ -645,6 +645,13 @@ function streamnet(seed, { segs = [[-1.5, 0, 1.5, 0]], width = 1.25 } = {}) {
   return { geometry: m.build(), shadow: null };
 }
 
+// The pavement of a city block: one slab per lot, flush so they read as one.
+function block(seed, { lots = [[0, 0]], size = 3.47 } = {}) {
+  const m = new Model(seed), S = size + .02;
+  for (const [x, z] of lots) m.add(box(S, .14, S, .02), '#d9d2c4', { matrix: compose(V(x, .07, z)), ao: groundAO(.7, .12), vary: .05, freq: 3 });
+  return { geometry: m.build(), shadow: null };
+}
+
 export const KINDS = {
   tree: { label: '나무', make: seed => tree(seed) },
   fruitTree: { label: '열매 나무', make: seed => tree(seed, { fruit: '#e5533d' }) },
@@ -828,7 +835,7 @@ function hall(m, { floors, wide, T, seed }) {
 }
 
 // Pieces the map places one by one (not lab entries).
-export const PIECES = { fence, well, lamp, signpost, lake, building, roadnet, streamnet };
+export const PIECES = { fence, well, lamp, signpost, lake, building, roadnet, streamnet, block };
 
 // ---------------------------------------------------------------- shader
 const vertexShader = /* glsl */`

@@ -172,8 +172,8 @@ export function buildScene(cells, world, alpha = () => 1) {
     standing.push({ kind: 'tree', x: wrap(A.x + dx / 2 + (hash(B.row, A.col) - .5) * 10, W), y: wrap(A.row * CELL.height + dy / 2 - 12, H),
       s: .8 + k * .3, pine: hash(B.col, A.col + 7) > .4, forest: true, alpha: Math.min(A.alpha, B.alpha) });
   }
-  // Houses with two or more neighbours form a village, drawn as one bigger
-  // building standing where they gathered (not a row of copies).
+  // Houses with two or more neighbours form a village, drawn as a city block
+  // of buildings on the isometric ground grid (not a row of copies).
   const houses = nodes.filter(n => n.kind === 'house');
   const villager = houses.map(h => houses.filter(o => o !== h && near(h, o, VILLAGE)).length >= 2);
   const villages = [];
@@ -185,11 +185,9 @@ export function buildScene(cells, world, alpha = () => 1) {
   });
   const inVillage = new Set(villages.flat());
   for (const v of villages) {
-    const anchor = v[0], offsets = v.map(h => delta(anchor, h));
-    const cx = offsets.reduce((s, o) => s + o[0], 0) / v.length;
-    // Stand on the front row's foot line, so the building rises over the houses' words.
-    const front = Math.max(...offsets.map(o => o[1]));
-    items.push({ kind: 'village', x: wrap(anchor.x + cx, W), y: wrap(anchor.y + front - CELL.height / 2 - 2, H), count: v.length,
+    // The houses' own positions: the renderer lays them out as lots of a city block.
+    const anchor = v.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
+    items.push({ kind: 'village', x: anchor.x, y: wrap(anchor.row * CELL.height - 2, H), count: v.length, members: v.map(h => delta(anchor, h)),
       seed: Math.round(anchor.x * 7 + anchor.y * 13), alpha: Math.max(...v.map(h => h.alpha)) });
   }
   for (const n of nodes) {
