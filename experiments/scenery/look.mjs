@@ -10,7 +10,7 @@ await page.addInitScript(() => sessionStorage.setItem('textworld-intro-seen', '1
 await page.goto(`${url}/#x=${x}&y=${y}`);
 await page.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().fontReady, null, { timeout: 30000 });
 await page.waitForFunction(() => window.textworld.inspect().thingSprites > 20, null, { timeout: 90000 }).catch(() => console.log('few sprites'));
-await page.waitForTimeout(12000);
+await page.waitForTimeout(+(process.env.WAIT || 12000));
 const info = await page.evaluate(() => { const i = window.textworld.inspect(); return { things: i.things, sprites: i.thingSprites, cells: i.cells.length, zoom: i.zoom }; });
 console.log(JSON.stringify(info));
 await page.screenshot({ path: out });
