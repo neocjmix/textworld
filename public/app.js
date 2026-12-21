@@ -43,6 +43,7 @@ Promise.all([import('./things-layer.js'), thingStyle.mode === '2d' ? import('./t
   import('./things-store.js').then(({ openSpriteStore }) => openSpriteStore(thingAssets && thingAssets + ':' + JSON.stringify(thingStyle))).catch(() => null)])
   .then(([{ createThingLayer }, { createRenderer }, store]) => {
   things = createThingLayer($('things'), { renderer: createRenderer(thingStyle, ink), onPending: () => schedule(), store });
+  things.showGuide = latticeGuide;
   thingsDirty = true; schedule();
 }).catch(error => console.warn('things unavailable', error));
 let thingsDirty = true, thingsBuilt = -Infinity, thingsTimer = null, thingCount = 0;
@@ -1017,6 +1018,16 @@ function syncSelfAppearance() {
   $('profile-open').style.setProperty('--avatar-ink', me.color);
   input.style.setProperty('--author-color', me.color || ink);
 }
+// The lattice guide is a viewing option of this device, off unless turned on.
+const LATTICE_KEY = 'textworld-lattice-guide';
+let latticeGuide = false;
+try { latticeGuide = localStorage.getItem(LATTICE_KEY) === '1'; } catch { /* default off */ }
+$('option-lattice').checked = latticeGuide;
+$('option-lattice').onchange = event => {
+  latticeGuide = event.target.checked; things.showGuide = latticeGuide;
+  try { localStorage.setItem(LATTICE_KEY, latticeGuide ? '1' : '0'); } catch { /* this session only */ }
+  schedule();
+};
 const profilePanel = $('profile-panel'), profileButton = $('profile-open');
 function closeProfile(returnFocus = false) {
   profilePanel.hidden = true;

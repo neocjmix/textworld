@@ -211,6 +211,8 @@ export function createThingLayer(canvas, { renderer, onPending, store = null } =
   const listen = () => { unlisten?.(); unlisten = renderer?.subscribe?.(() => { layer.pending = true; onPending?.(); }) ?? null; };
   const layer = {
     pending: false,
+    /** Whether the lattice guide shows near paved ground (an option, off by default). */
+    showGuide: false,
     get available() { return renderer?.available !== false; },
     /** Swap how things are drawn (a new style); every sprite is drawn again. */
     setRenderer(next) { renderer = next; cache.clear(); signature = ''; listen(); },
@@ -226,7 +228,7 @@ export function createThingLayer(canvas, { renderer, onPending, store = null } =
     clear() { if (signature === 'clear') return; signature = 'clear'; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); },
     /** camera in cells; cursor in viewport CSS px (or null); pixel size of the field canvas. */
     draw({ world, camera, zoom, width, height, pixelWidth, pixelHeight, dpr, cursor }) {
-      const sig = [version, camera.x, camera.y, zoom, width, height, pixelWidth, pixelHeight, cursor?.x, cursor?.y].join(':');
+      const sig = [version, this.showGuide, camera.x, camera.y, zoom, width, height, pixelWidth, pixelHeight, cursor?.x, cursor?.y].join(':');
       if (sig === signature && !this.pending) return;
       signature = sig; this.pending = false;
       if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
@@ -268,7 +270,7 @@ export function createThingLayer(canvas, { renderer, onPending, store = null } =
       ctx.globalCompositeOperation = 'destination-over';
       for (let k = ground.length - 1; k >= 0; k--) blit(ground[k]);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-      if (cursor) this.guide(ctx, { W, H, cx, cy, zoom, cursor });
+      if (cursor && this.showGuide) this.guide(ctx, { W, H, cx, cy, zoom, cursor });
       if (again) onPending?.();
     },
     /**

@@ -344,4 +344,13 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 #profile-error { font-size: 12px; color: #a02929; margin: 8px 0; }
 .profile-save { width: 100%; padding: 12px; border-radius: 9px; background: #252525; color: white; font-size: 14px; font-weight: 700; }
 .profile-save:hover:not(:disabled) { background: #404040; }
+.profile-options { margin-top: 18px; padding-top: 14px; border-top: 1px solid #eee; }
+.profile-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; cursor: pointer; }
+.profile-toggle b { display: block; font-size: 13px; }
+.profile-toggle small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.45; color: #666; }
+.profile-toggle input { appearance: none; flex: none; position: relative; width: 42px; height: 26px; margin: 0; border-radius: 13px; background: #ccc; cursor: pointer; transition: background .15s; }
+.profile-toggle input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.profile-toggle input:checked { background: #252525; }
+.profile-toggle input:checked::after { transform: translateX(16px); }
+.profile-toggle input:focus-visible { outline: 2px solid #202020; outline-offset: 2px; }
 
