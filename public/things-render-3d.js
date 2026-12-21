@@ -136,9 +136,9 @@ function renderSprite(p, ppu, scale, style, rgb) {
 export function createRenderer(style, ink) {
   return {
     get available() { return !glFailed; },
-    render: (p, ppu, scale) => {
-      const rgb = lineRGB(style, p.ink || ink);
-      return GROUND_IDS.has(p.id) ? groundSprite(p, ppu, scale, style, rgb) : renderSprite(p, ppu, scale, style, rgb);
-    },
+    /** The line colour of a placement; render(p, …, rgb) draws in another (the layer tints black). */
+    colour: p => lineRGB(style, p.ink || ink),
+    render: (p, ppu, scale, rgb = lineRGB(style, p.ink || ink)) =>
+      (GROUND_IDS.has(p.id) ? groundSprite(p, ppu, scale, style, rgb) : renderSprite(p, ppu, scale, style, rgb)),
   };
 }

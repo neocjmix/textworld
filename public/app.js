@@ -37,8 +37,12 @@ const peerCursors = createPeerCursorLayer($('peer-cursors'));
 // renderer brings three.js.
 let things = { pending: false, setItems() {}, clear() {}, draw() {} };
 const thingStyle = loadThingStyle();
-Promise.all([import('./things-layer.js'), thingStyle.mode === '2d' ? import('./things-render-2d.js') : import('./things-render-3d.js')]).then(([{ createThingLayer }, { createRenderer }]) => {
-  things = createThingLayer($('things'), { renderer: createRenderer(thingStyle, ink), onPending: () => schedule() });
+// Rendered sprites are kept between visits, per deploy and style (things-store.js).
+const thingAssets = document.querySelector('meta[name="textworld-assets"]')?.content;
+Promise.all([import('./things-layer.js'), thingStyle.mode === '2d' ? import('./things-render-2d.js') : import('./things-render-3d.js'),
+  import('./things-store.js').then(({ openSpriteStore }) => openSpriteStore(thingAssets && thingAssets + ':' + JSON.stringify(thingStyle))).catch(() => null)])
+  .then(([{ createThingLayer }, { createRenderer }, store]) => {
+  things = createThingLayer($('things'), { renderer: createRenderer(thingStyle, ink), onPending: () => schedule(), store });
   thingsDirty = true; schedule();
 }).catch(error => console.warn('things unavailable', error));
 let thingsDirty = true, thingsBuilt = -Infinity, thingsTimer = null, thingCount = 0;
@@ -1380,7 +1384,7 @@ setInterval(() => { if (!document.hidden) clientUpdate.attempt(); }, 15_000);
 setInterval(() => { if (!document.hidden) checkForUpdate(); }, UPDATE_CHECK_MS);
 $('update-button').addEventListener('click', () => clientUpdate.attempt({ force: true }));
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ selfId, update: clientUpdate.state, regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, thingSprites: things.rendered ?? 0, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ selfId, update: clientUpdate.state, regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, thingSprites: (things.rendered ?? 0) + (things.restored ?? 0), thingsRestored: things.restored ?? 0, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
 if (new URLSearchParams(location.search).get('input-trace') === '1') {
   import('./input-trace.js').then(({ enableInputTrace }) => {
     inputTrace = enableInputTrace({ input, notice, state: () => ({ cursor, composing, pending: pending.size, nativeContext, lead: nativeInput.lead }) });

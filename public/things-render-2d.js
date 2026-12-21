@@ -333,8 +333,8 @@ export function drawSprite(p, ppu, scale, style, ink, seedOf = () => 1) {
 export function createRenderer(style, ink) {
   return {
     available: true,
-    render: (p, ppu, scale) => {
-      const rgb = lineRGB(style, p.ink || ink);
+    colour: p => lineRGB(style, p.ink || ink),
+    render: (p, ppu, scale, rgb = lineRGB(style, p.ink || ink)) => {
       if (GROUND_IDS.has(p.id)) return groundSprite(p, ppu, scale, style, rgb);
       return drawSprite(p, ppu, scale, style, `rgb(${rgb.join(',')})`, q => 101 + q.variant * 977 + q.id.length * 31);
     },

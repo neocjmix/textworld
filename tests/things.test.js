@@ -252,13 +252,13 @@ test('roads and streams are paved on the isometric lattice', async () => {
   assert.ok(ps.length > 1 && ps.every(p => p.id === 'tiles' && p.crop && p.opts.cells.length));
 });
 
-test('a block mixes building types and tones', async () => {
+test('a block mixes building types and heights', async () => {
   const { placements } = await import('../public/things-layer.js');
   const members = [];
   for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) members.push([c * 54, r * 26]);
   const buildings = placements({ kind: 'village', x: 300, y: 200, count: members.length, members, seed: 9, alpha: 1 }).filter(p => p.id === 'building');
   assert.ok(new Set(buildings.map(b => b.opts.type)).size >= 3);
-  assert.ok(new Set(buildings.map(b => b.opts.tone)).size >= 3);
+  assert.ok(new Set(buildings.map(b => b.opts.floors)).size >= 3);
 });
 
 test('a river leaving a lake stays a stream; only the body is lake', () => {

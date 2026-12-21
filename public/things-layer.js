@@ -19,7 +19,7 @@ const BUILDINGS = ['apartment', 'shops', 'tower', 'hall'], TILE = 12;
 const PER_COLUMN = { apartment: 1, shops: 1.05, tower: .85, hall: 1.1 }, FLOORS = { apartment: [3, 2], shops: [2, 1], tower: [4, 3], hall: [2, 1] };
 // The lattice guide: shown within GUIDE_NEAR px of paved cells, GUIDE_R cells around the cursor.
 const GUIDE_NEAR = 80, GUIDE_R = 3.2;
-const VARIANTS = 4, SCALES = [1, 1.5, 2, 3, 4], MAX_SPRITES = 320, BUDGET_MS = 10;
+const VARIANTS = 4, SCALES = [1, 1.5, 2, 3, 4], MAX_SPRITES = 480, BUDGET_MS = 10;
 const quant = (v, step) => Math.round(v / step) * step;
 
 /** What one scene item draws: a list of model placements in world px (y is the ground line). */
@@ -57,7 +57,9 @@ export function placements(item) {
         const floors = Math.min(7, f0 + Math.floor(h(17) * (fr + 1)) + (many ? 1 : 0));
         const wide = quant(Math.min(3.6, Math.max(1.6, span * PER_COLUMN[type])), .1);
         out.push({ id: 'building', variant: 0, x: item.x + dx, y: item.y + dy + 2, size: 1, yaw: 0, shadow: true, ink: ink || undefined,
-          opts: { floors, wide, type, tone: Math.floor(h(13) * 4) } });
+          // Tone only changes part colours, which line art barely shows (mean pixel
+          // difference under 0.1 of 255), so every building shares one: more reuse.
+          opts: { floors, wide, type, tone: 0 } });
       }
       return out;
     }
@@ -155,25 +157,62 @@ export function orderedPlacements(items) {
   return out.sort((a, b) => a.z - b.z || a.y - b.y || a.x - b.x);
 }
 
-export function createThingLayer(canvas, { renderer, onPending } = {}) {
+const BLACK = [0, 0, 0];
+/**
+ * Line art drawn in black over white, recoloured: screen with the line colour
+ * turns black into it and keeps white white (1 - (1 - g)(1 - c)); the
+ * sprite's own alpha is then put back.
+ */
+export function tint(sp, rgb) {
+  const c = document.createElement('canvas'); c.width = sp.canvas.width; c.height = sp.canvas.height;
+  const g = c.getContext('2d');
+  g.drawImage(sp.canvas, 0, 0);
+  g.globalCompositeOperation = 'screen'; g.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(sp.canvas, 0, 0);
+  return { ...sp, canvas: c };
+}
+
+export function createThingLayer(canvas, { renderer, onPending, store = null } = {}) {
   const ctx = canvas.getContext('2d');
   const cache = new Map();
-  let signature = '', list = [], version = 0, rendered = 0, paving = [], step = 0;
+  let signature = '', list = [], version = 0, rendered = 0, restored = 0, paving = [], step = 0;
+  const recall = id => { const hit = cache.get(id); if (hit) { cache.delete(id); cache.set(id, hit); } return hit; };
+  const remember = (id, hit) => { cache.set(id, hit); if (cache.size > MAX_SPRITES) cache.delete(cache.keys().next().value); return hit; };
+  // A sprite is drawn once with black lines; each word colour is a cheap tint
+  // of it, so the same building written by two people is rendered once.
+  // Sprites being read back from the store between visits (things-store.js).
+  const loading = new Set();
   const sprite = (p, scale, budget) => {
-    const id = keyOf(p) + '@' + scale; let hit = cache.get(id);
-    if (hit) { cache.delete(id); cache.set(id, hit); return hit; }
-    if (performance.now() > budget) return null;
-    hit = renderer?.render(p, UNIT * scale, scale); if (!hit) return null;
-    rendered++; cache.set(id, hit);
-    if (cache.size > MAX_SPRITES) cache.delete(cache.keys().next().value);
-    return hit;
+    const rgb = renderer?.colour?.(p), base = keyOf({ ...p, ink: undefined }) + '@' + scale, id = rgb ? base + '|' + rgb.join(',') : keyOf(p) + '@' + scale;
+    const hit = recall(id); if (hit) return hit;
+    let plain = rgb ? recall(base) : null;
+    if (!plain) {
+      // Ground is cheaper to draw than to read back; models are stored.
+      const kept = rgb && store && !p.ground && store.has(base);
+      if (kept) {
+        if (!loading.has(base)) {
+          loading.add(base);
+          store.get(base).then(sp => { loading.delete(base); if (sp) { remember(base, sp); restored++; } layer.pending = true; onPending?.(); });
+        }
+        return null;
+      }
+      if (performance.now() > budget) return null;
+      plain = renderer?.render(p, UNIT * scale, scale, rgb ? BLACK : undefined); if (!plain) return null;
+      rendered++;
+      if (!rgb) return remember(id, plain);
+      remember(base, plain);
+      if (store && !p.ground) store.put(base, plain);
+    }
+    return remember(id, tint(plain, rgb));
   };
-  return {
+  const layer = {
     pending: false,
     get available() { return renderer?.available !== false; },
     /** Swap how things are drawn (a new style); every sprite is drawn again. */
     setRenderer(next) { renderer = next; cache.clear(); signature = ''; },
     get rendered() { return rendered; },
+    /** Sprites read back from the store instead of rendered. */
+    get restored() { return restored; },
     setItems(next) {
       list = orderedPlacements(next); version++; signature = '';
       // Where paved cells lie (world px), so the lattice guide shows up near them.
@@ -250,4 +289,5 @@ export function createThingLayer(canvas, { renderer, onPending } = {}) {
       return true;
     },
   };
+  return layer;
 }
