@@ -110,7 +110,7 @@ test('production policy keeps a cold world explorable and grows an empty small w
     const r = c.decide({ now: 1000, occupied: 0, width: 128, height: 48, lastResize: -1e9 });
     console.log(JSON.stringify({ ...DENSITY, mode: r.mode, targetArea: r.targetArea }));`], { env, cwd: new URL('..', import.meta.url) });
   const p = JSON.parse(out);
-  assert.deepEqual([p.minWidth, p.minHeight, p.maxWidth, p.maxHeight], [1024, 512, 4096, 2048]);
+  assert.deepEqual([p.minWidth, p.minHeight, p.maxWidth, p.maxHeight], [4096, 2048, 16384, 8192]);
   assert.ok(p.lower < p.target && p.target < p.upper && p.target === .04);
-  assert.equal(p.mode, 'grow'); assert.equal(p.targetArea, 1024 * 512);
+  assert.equal(p.mode, 'grow'); assert.equal(p.targetArea, 4096 * 2048);
 });

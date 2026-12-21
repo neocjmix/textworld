@@ -4,8 +4,11 @@
 const PRODUCTION = { lower: .02, target: .04, upper: .065,
   intervalMs: 1000, shrinkDelayMs: 30000, shrinkIntervalMs: 5000,
   forecastSeconds: 10, smoothingSeconds: 5, stepFraction: 1 / 8,
-  minWidth: 1024, minHeight: 512,
-  maxWidth: Number(process.env.TEXTWORLD_MAX_WIDTH) || 4096, maxHeight: Number(process.env.TEXTWORLD_MAX_HEIGHT) || 2048 };
+  // 2026-12-21: 16x the area (owner). GPS places people by where they are, so
+  // a larger floor spreads one city over neighbourhoods (~10 km a column at
+  // the equator) instead of piling it onto one cell; empty land costs nothing.
+  minWidth: 4096, minHeight: 2048,
+  maxWidth: Number(process.env.TEXTWORLD_MAX_WIDTH) || 16384, maxHeight: Number(process.env.TEXTWORLD_MAX_HEIGHT) || 8192 };
 // Mechanism tests drive the same controller on small worlds; only numbers differ.
 const COMPACT = { lower: .04, target: .08, upper: .125, minWidth: 128, minHeight: 48, maxWidth: 1024, maxHeight: 512 };
 export const DENSITY = Object.freeze({ ...PRODUCTION,
