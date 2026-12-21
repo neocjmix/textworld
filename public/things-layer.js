@@ -158,6 +158,8 @@ export function orderedPlacements(items) {
 }
 
 const BLACK = [0, 0, 0];
+/** A renderer's answer for a sprite being made elsewhere: it will say when (subscribe). */
+export const WAITING = Object.freeze({ wait: true });
 /**
  * Line art drawn in black over white, recoloured: screen with the line colour
  * turns black into it and keeps white white (1 - (1 - g)(1 - c)); the
@@ -194,10 +196,10 @@ export function createThingLayer(canvas, { renderer, onPending, store = null } =
           loading.add(base);
           store.get(base).then(sp => { loading.delete(base); if (sp) { remember(base, sp); restored++; } layer.pending = true; onPending?.(); });
         }
-        return null;
+        return WAITING;
       }
       if (performance.now() > budget) return null;
-      plain = renderer?.render(p, UNIT * scale, scale, rgb ? BLACK : undefined); if (!plain) return null;
+      plain = renderer?.render(p, UNIT * scale, scale, rgb ? BLACK : undefined); if (!plain || plain.wait) return plain;
       rendered++;
       if (!rgb) return remember(id, plain);
       remember(base, plain);
@@ -205,11 +207,13 @@ export function createThingLayer(canvas, { renderer, onPending, store = null } =
     }
     return remember(id, tint(plain, rgb));
   };
+  let unlisten = null;
+  const listen = () => { unlisten?.(); unlisten = renderer?.subscribe?.(() => { layer.pending = true; onPending?.(); }) ?? null; };
   const layer = {
     pending: false,
     get available() { return renderer?.available !== false; },
     /** Swap how things are drawn (a new style); every sprite is drawn again. */
-    setRenderer(next) { renderer = next; cache.clear(); signature = ''; },
+    setRenderer(next) { renderer = next; cache.clear(); signature = ''; listen(); },
     get rendered() { return rendered; },
     /** Sprites read back from the store instead of rendered. */
     get restored() { return restored; },
@@ -232,6 +236,7 @@ export function createThingLayer(canvas, { renderer, onPending, store = null } =
       const need = zoom * Math.min(dpr, 3), scale = SCALES.find(s => s >= need - 1e-6) || SCALES[SCALES.length - 1];
       const W = world.width * CELL.width, H = world.height * CELL.height, cx = camera.x * CELL.width, cy = camera.y * CELL.height;
       const viewW = width / zoom, viewH = height / zoom, budget = performance.now() + BUDGET_MS;
+      let again = false;
       const blit = p => {
         ctx.globalAlpha = Math.min(1, p.alpha);
         const mx = Math.max(160, p.reach || 0), my = Math.max(160, p.reach || 0);
@@ -241,7 +246,9 @@ export function createThingLayer(canvas, { renderer, onPending, store = null } =
             if (tx > width || ty > height || tx + (p.crop[1] - p.crop[0]) * UNIT * zoom < 0 || ty + (p.crop[3] - p.crop[2]) * UNIT * zoom < 0) continue;
           }
           const sp = sprite(p, scale, budget);
-          if (!sp) { this.pending = renderer.available !== false; continue; }
+          // Out of time this frame: ask for another. Being made elsewhere: it calls back.
+          if (!sp) { this.pending = renderer.available !== false; again = true; continue; }
+          if (sp.wait) { this.pending = true; continue; }
           const k = zoom * UNIT / sp.ppu, sx = (X - cx) * zoom - sp.ox * k, sy = (Y - cy) * zoom - sp.oy * k, w = sp.canvas.width * k, h = sp.canvas.height * k;
           if (sx > width || sy > height || sx + w < 0 || sy + h < 0) continue;
           ctx.drawImage(sp.canvas, sx, sy, w, h);
@@ -262,7 +269,7 @@ export function createThingLayer(canvas, { renderer, onPending, store = null } =
       for (let k = ground.length - 1; k >= 0; k--) blit(ground[k]);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       if (cursor) this.guide(ctx, { W, H, cx, cy, zoom, cursor });
-      if (this.pending) onPending?.();
+      if (again) onPending?.();
     },
     /**
      * Near paved ground, the half-lot lattice shows faintly around the cursor,
@@ -289,5 +296,6 @@ export function createThingLayer(canvas, { renderer, onPending, store = null } =
       return true;
     },
   };
+  listen();
   return layer;
 }

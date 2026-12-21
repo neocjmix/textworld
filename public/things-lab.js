@@ -17,7 +17,14 @@ const params = new URLSearchParams(location.search);
 let style = loadStyle();
 if (params.get('mode') === '2d' || params.get('mode') === '3d') style.mode = params.get('mode');
 let renderer = null;
-const makeRenderer = () => (renderer = (style.mode === '2d' ? create2d : create3d)(style, TEXT_INK));
+// Models built off the main thread arrive later: draw the sheet and close-up again then.
+let unsubscribe = null, sheetFrame = null;
+const makeRenderer = () => {
+  renderer = (style.mode === '2d' ? create2d : create3d)(style, TEXT_INK);
+  unsubscribe?.();
+  unsubscribe = renderer.subscribe?.(() => { requestClose(); if (!sheetFrame) sheetFrame = requestAnimationFrame(() => { sheetFrame = null; drawSheet(); }); }) ?? null;
+  return renderer;
+};
 
 // ---------------------------------------------------------------- samples
 const SAMPLES = {
@@ -49,7 +56,7 @@ function drawClose() {
   canvas.width = width * dpr; canvas.height = height * dpr;
   const g = canvas.getContext('2d'); g.clearRect(0, 0, canvas.width, canvas.height);
   const sp = renderer.render(sample(kind, style.mode === '3d' ? spin : 0), UNIT * 6 * dpr, 6 * dpr);
-  if (sp) fit(sp, g, 0, 0, canvas.width, canvas.height);
+  if (sp && !sp.wait) fit(sp, g, 0, 0, canvas.width, canvas.height);
 }
 const requestClose = () => { if (!closeFrame) closeFrame = requestAnimationFrame(drawClose); };
 const closeCanvas = $('closeup');
@@ -65,14 +72,16 @@ function drawSheet() {
   canvas.width = width * dpr; canvas.height = rows * (tile + label) * dpr; canvas.style.height = rows * (tile + label) + 'px';
   const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = '#fff'; g.fillRect(0, 0, width, rows * (tile + label));
+  let waiting = false;
   ids.forEach((id, i) => {
     const x = (i % cols) * tile, y = Math.floor(i / cols) * (tile + label);
     const sp = renderer.render(sample(id), UNIT * scale, scale);
-    if (sp) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); fit(sp, g, (x + tile * .06) * dpr, (y + tile * .06) * dpr, tile * .88 * dpr, tile * .88 * dpr); g.restore(); }
+    if (sp?.wait) waiting = true;
+    else if (sp) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); fit(sp, g, (x + tile * .06) * dpr, (y + tile * .06) * dpr, tile * .88 * dpr, tile * .88 * dpr); g.restore(); }
     g.fillStyle = '#555'; g.font = '12px Arial, sans-serif'; g.textAlign = 'center';
     g.fillText(SAMPLES[id].label, x + tile / 2, y + tile + 12);
   });
-  sheetDone = true;
+  sheetDone = !waiting;
 }
 
 // ---------------------------------------------------------------- map preview (the real pipeline)

@@ -5,7 +5,7 @@
 // supersampled and scaled down. One WebGL context for every sprite.
 import { THREE, KINDS, PIECES } from './things-3d.js';
 import { DIR as dir, RIGHT as right, UP as up, lineRGB } from './things-style.js';
-import { modelKey } from './things-layer.js';
+import { modelKey, WAITING } from './things-layer.js';
 import { GROUND_IDS, groundSprite } from './things-ground.js';
 
 const SUPERSAMPLE = 2, MAX_MODELS = 96;
@@ -75,24 +75,61 @@ function renderer() {
 
 // Built models, least recently used first; geometry is freed when it falls out.
 const models = new Map();
+const keep = (key, built, p) => {
+  // Ribbons start at their first word: shift so x=0 is that word.
+  if (p.start != null) built.geometry.translate(p.opts.length / 2 - p.start, 0, 0), built.geometry.computeBoundingSphere();
+  built.geometry.computeBoundingBox();
+  models.set(key, built);
+  if (models.size > MAX_MODELS) { const [old, value] = models.entries().next().value; models.delete(old); value.geometry.dispose(); }
+  return built;
+};
+// Geometry is built in a worker (things-worker.js) where the page says where
+// it is; a model asked for meanwhile is WAITING, and listeners hear when it
+// lands. Without a worker, or if it fails, models are built in place.
+let worker, failed = false;
+const building = new Map(), listeners = new Set();
+const ready = () => { for (const fn of listeners) fn(); };
+function startWorker() {
+  if (worker !== undefined) return worker;
+  worker = null;
+  const url = typeof document !== 'undefined' && document.querySelector('meta[name="textworld-things-worker"]')?.content;
+  if (!url || typeof Worker === 'undefined') return null;
+  try {
+    worker = new Worker(url, { type: 'module' });
+    worker.onmessage = ({ data }) => {
+      const p = building.get(data.key); building.delete(data.key);
+      if (!p) return;
+      if (!data.error) {
+        const geometry = new THREE.BufferGeometry();
+        for (const [name, a] of Object.entries(data.attributes)) geometry.setAttribute(name, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized));
+        if (data.index) geometry.setIndex(new THREE.BufferAttribute(data.index, 1));
+        keep(data.key, { geometry }, p);
+      } else failed = true; // build it here next time and every time after
+      ready();
+    };
+    worker.onerror = event => { event.preventDefault?.(); failed = true; worker = null; building.clear(); ready(); };
+  } catch { worker = null; }
+  return worker;
+}
 function model(p) {
   const key = modelKey(p);
   let hit = models.get(key);
   if (hit) { models.delete(key); models.set(key, hit); return hit; }
   const seed = 101 + p.variant * 977 + (p.id.length * 31);
-  const built = (PIECES[p.id] ?? KINDS[p.id].make)(seed, p.opts ?? {});
-  // Ribbons start at their first word: shift so x=0 is that word.
-  if (p.start != null) built.geometry.translate(p.opts.length / 2 - p.start, 0, 0), built.geometry.computeBoundingSphere();
-  built.geometry.computeBoundingBox();
-  hit = built; models.set(key, hit);
-  if (models.size > MAX_MODELS) { const [old, value] = models.entries().next().value; models.delete(old); value.geometry.dispose(); }
-  return hit;
+  const w = failed ? null : startWorker();
+  if (w) {
+    if (!building.has(key)) { building.set(key, p); w.postMessage({ key, kind: p.id, seed, opts: p.opts ?? {} }); }
+    return null;
+  }
+  return keep(key, (PIECES[p.id] ?? KINDS[p.id].make)(seed, p.opts ?? {}), p);
 }
 
 /** Renders one placement as line art to a 2D canvas at `ppu` pixels per model unit. */
 function renderSprite(p, ppu, scale, style, rgb) {
   const r = renderer(); if (!r) return null;
-  const { geometry } = model(p), k = p.size;
+  const built = model(p);
+  if (!built) return WAITING;
+  const { geometry } = built, k = p.size;
   const group = new THREE.Group(), mesh = new THREE.Mesh(geometry, buffers.normal);
   group.add(mesh);
   const box = geometry.boundingBox, pts = [];
@@ -136,6 +173,8 @@ function renderSprite(p, ppu, scale, style, rgb) {
 export function createRenderer(style, ink) {
   return {
     get available() { return !glFailed; },
+    /** Calls fn whenever a model built off the main thread is ready to draw. */
+    subscribe: fn => { listeners.add(fn); return () => listeners.delete(fn); },
     /** The line colour of a placement; render(p, …, rgb) draws in another (the layer tints black). */
     colour: p => lineRGB(style, p.ink || ink),
     render: (p, ppu, scale, rgb = lineRGB(style, p.ink || ink)) =>
