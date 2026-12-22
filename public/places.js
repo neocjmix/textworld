@@ -119,11 +119,11 @@ export function placeLayout(atlas, state, people, holes) {
   if (size.width < 190 || size.height < 155) return [];
   const near = [], out = [];
   const detail=closeDetail(atlas,state);
-  const boxes = [...holes, ...people.map(p => p.box || footprint(p, 28, 21))];
+  const boxes = [...holes, ...(state.labels||[]), ...people.map(p => p.box || footprint(p, 28, 21))];
   for (const peer of peers.values()) {
     if (peer.id === selfId) continue;
     const q = project(peer, world, camera, cell, size);
-    if (q.inside) boxes.push({ left:q.x - 8, right:q.x + (peer.name?.length || 3) * 11 + 12, top:q.y - 33, bottom:q.y + 16 });
+    if (q.inside) boxes.push(footprint(q,cell.width/2+3,cell.height/2+2));
   }
   const limit = Math.min(760, size.height * .9);
   const shownDetail=detail && project(detail,world,camera,cell,size);

@@ -17,9 +17,11 @@ export function sharedMargin(state, heads, holes) {
     {left:x-14*scale,right:x+13*scale,top:y-23*scale,bottom:y+h+8*scale};
   if (box.left<3 || box.top<3 || box.bottom>size.height-3 ||
       holes.some(b=>b.left<box.right && b.right>box.left && b.top<box.bottom && b.bottom>box.top)) return;
+  // Use the painted labels, including names that had to move under a line.
   for (const peer of peers?.values() || []) {
     const p=page(peer);
-    if(p.x+7>box.left && p.x-7<box.right && p.y-28<box.bottom && p.y+14>box.top) return;
+    if (p.x+cell.width/2>box.left && p.x-cell.width/2<box.right &&
+        p.y-cell.height/2<box.bottom && p.y+cell.height/2>box.top) return;
   }
   for (let i=1;i<=(pair?3:4);i++) for(let j=pair?0:-1;j<heads.length;j++) {
     const X=wrap(heads[left].x-i,world.width), Y=wrap(heads[0].y+j,world.height);

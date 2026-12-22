@@ -558,7 +558,6 @@ function draw(cameraFrame = false) {
   const d = dimensions(), v = visible();
   peerCursors.draw(peers, selfId, world, camera, v, d);
   drawThings(d, dpr);
-  wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor, scenery: thingItems, zoom });
   const startX = Math.floor(camera.x), startY = Math.floor(camera.y);
   const fonts = { normal: `${18 * zoom}px ${mapFont}`, compact: `${9 * zoom}px ${mapFont}`, current: null };
   const glyphs = [], cursors = [];
@@ -607,6 +606,8 @@ function draw(cameraFrame = false) {
       }
     }
   }
+  const labels=names.taken.map(b=>({left:b.x,top:b.y,right:b.x+b.width,bottom:b.y+b.height}));
+  wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor, scenery: thingItems, zoom, labels });
   const halos = fetchHalo.sample({ world, camera, cell: d, baseCell, size, origin: dotOrigin,
     view: observedView, now: drawStarted, reduced: reducedMotion() });
   if (halos.fading) schedule();

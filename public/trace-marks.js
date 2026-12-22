@@ -62,13 +62,14 @@ export function traceMarks(state, data, people, holes, memory) {
   const { world, camera, size, cell, regions, cursor } = state;
   const [visible, distant, groups=[]] = data;
   const marks = [], bearings = [];
+  const obstacles=state.labels?.length ? [...holes,...state.labels] : holes;
   const onPage = c => project(c, world, camera, cell, size);
   const color = c => hue(regions.versions.get(c.version)?.palette);
   const linked=new Map();
   for (const [rows,flower] of groups) {
     const heads=rows.map(p=>find(state,p));
     if (heads.some(c=>!c)) continue;
-    const room=sharedMargin(state,heads,holes);
+    const room=sharedMargin(state,heads,obstacles);
     if (!room || marks.some(m=>Math.abs(m.x-room.x)<34 && m.y<room.y+room.h+28 && room.y<m.y+m.h+28)) continue;
     const colors=heads.map(color);
     const mark={...room,key:'leaf/'+heads.map(traceKey).join('/'),colors,flower:!!flower,first:colors[0],second:colors[1],paired:true};
@@ -88,7 +89,7 @@ export function traceMarks(state, data, people, holes, memory) {
     }
     const guide=!b && !own || b && !resident && (unseen || !own);
     if (guide && !marks.length && people.length<3 && p.inside!==q.inside) {
-      const cut=clippedLine(p,q,e,state,holes,people);
+      const cut=clippedLine(p,q,e,state,obstacles,people);
       if (cut) {
         marks.push({...cut,edge:true,cut:true,key:'cut/'+traceKey(e),first:color(e),second:b?color(b):null,paired:!!b,unseen});
         continue;
@@ -108,7 +109,8 @@ export function traceMarks(state, data, people, holes, memory) {
     const x = Math.max(5.8, offset - cell.width * 1.18);
     const h = lateral ? 0 : r ? r.y - p.y : cell.height;
     if (offset - cell.width / 2 < 9 || p.y < 8 || p.y + h >= size.height - 7) continue;
-    let busy = false;
+    let busy=obstacles.some(rect=>x+5>rect.left && x-6<rect.right &&
+      p.y-5<rect.bottom && p.y+Math.max(5,h)>rect.top);
     for (let i = 0; i <= Math.round(h / cell.height); i++) {
       const mx = wrap(margin.x - 1, world.width), my = wrap(a.y + i,world.height);
       if (occupied(state, mx, my) || (cursor.x === mx && cursor.y === my)) busy = true;

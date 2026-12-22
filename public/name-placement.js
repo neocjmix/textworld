@@ -7,7 +7,7 @@ export function namePlacement(peer, x, y, width, { cells, world, cell, size, cur
   if (taken.length >= 36) return null;
   const left = Math.max(1, Math.min(size.width - width - 1, x));
   const reverse = Math.max(1, Math.min(size.width - width - 1, x + cell.width - width));
-  for (const [px,py] of [[left,y-15],[reverse,y-15],[left,y+cell.height+1],[reverse,y+cell.height+1]]) {
+  for (const [px,py] of [[left,y-15],[left,y+cell.height+1],[reverse,y-15],[reverse,y+cell.height+1]]) {
     if (py < 0 || py + 14 > size.height) continue;
     const rect = { x:px-1, y:py-1, width:width+2, height:16 };
     if (taken.some(box => intersects(rect,box))) continue;

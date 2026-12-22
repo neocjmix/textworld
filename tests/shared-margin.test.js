@@ -111,6 +111,10 @@ test('two quiet lines can meet without punctuation, a third advances the same dr
   const [mark]=traceMarks(state,packet,[],[]);
   assert.equal(mark.colors.length,2);
   assert.ok(mark.paired && !mark.flower);
+  const withPeer={...state,peers:new Map([['c',{x:1022,y:1}]]),labels:[]};
+  assert.equal(traceMarks(withPeer,packet,[],[]).length,1);
+  withPeer.labels=[mark.box];
+  assert.equal(traceMarks(withPeer,packet,[],[]).length,0);
   write('third',0,1,'발자국 두 개');
   const after=traceMarks(state,sample(),[],[]);
   assert.equal(after.length,1);
