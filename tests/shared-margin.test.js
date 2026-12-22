@@ -163,3 +163,38 @@ test('a plain pair, two alternating people and questions get different priority'
   write('d',59,0,'지금 몇 시?');
   assert.equal(sample(none)[1][0].length,2);
 });
+
+test('a clipped verse keeps the short cue even where its last line runs under the controls',t=>{
+  const {write,sample,state}=setup(t);
+  write('a',17,0,'굿모닝');
+  write('b',17,1,'내일 또 만나');
+  write('c',17,2,'같은 곳에서');
+  const data=sample();
+  state.camera.x=-21;
+  const box={left:328,right:381,top:220,bottom:385};
+  const cut=traceMarks(state,data,[],[box]).find(p=>p.cut);
+  assert.ok(cut && cut.x+11<box.left && cut.angle===0 && cut.paired);
+  state.camera.x=0;
+  assert.equal(traceMarks(state,data,[],[box]).find(p=>p.cut),undefined);
+});
+
+test('a distant bearing hands off to its newly observed ink without blinking or surviving an erasure',t=>{
+  const {w,write,state}=setup(t);
+  const a=write('a',71,0,'어디?')[0];
+  const k=chunkOf(a.x,a.y,w.width);
+  state.camera.x=0;
+  const chunk={seq:-1,cells:new Set()};
+  state.regions.chunks=new Map([[k,chunk]]);
+  const edge=()=>traceMarks(state,[[],[[k,6]]],[],[]).some(p=>p.edge);
+  assert.equal(edge(),true);
+  chunk.seq=0;
+  assert.equal(edge(),false);
+  chunk.cells.add(a.x+','+a.y);
+  state.regions.versions.set(a.version,{palette:6});
+  assert.equal(edge(),true);
+  state.camera.x=29;
+  assert.equal(edge(),false);
+  state.camera.x=0;
+  write('b',71,0,'   ');
+  assert.equal(edge(),false);
+});

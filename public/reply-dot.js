@@ -9,7 +9,8 @@ export function freeRow({world,cells,regions,peers,selfId,cursor},to) {
   if (cursor.x===to.x && cursor.y===to.y) return false;
   for(let i=-2;i<12;i++) {
     const x=wrap(to.x+i,world.width);
-    if(!regions.chunks.has(chunkOf(x,to.y,world.width)) || occupiedCell(cells.get(cellKey(x,to.y))))return false;
+    const chunk=regions.chunks.get(chunkOf(x,to.y,world.width));
+    if(!chunk || chunk.seq<0 || occupiedCell(cells.get(cellKey(x,to.y))))return false;
   }
   for(const p of peers.values()) {
     if(p.id===selfId || p.y!==to.y) continue;

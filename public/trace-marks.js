@@ -50,13 +50,65 @@ export function answerShift(opening,cursor,width,cols) {
 function clippedLine(p,q,end,state,holes,avoid) {
   const {size,cell}=state;
   if (p.inside===q.inside || q.x<p.x || q.x-p.x+cell.width*end.width>size.width-12) return;
-  const left=q.inside, x=left?13:size.width-13;
+  const left=q.inside, edge=left?13:size.width-13;
   for (const dir of [1,-1]) {
     const y=p.y+dir*Math.max(15,.83*cell.height);
+    if (y<10 || y>size.height-10) continue;
+    const blocked=x=>holes.find(r=>x+11>r.left && x-11<r.right && y+7>r.top && y-7<r.bottom);
+    const bar=blocked(edge);
+    let x=edge;
+    // When a line slips behind the stack of round controls, its tail
+    // can still sit just inside them on that same line of paper.
+    if(bar) {
+      if(bar.bottom-bar.top>size.height*.6)continue;
+      x=left?bar.right+14:bar.left-14;
+      if(Math.abs(x-edge)>76 || blocked(x))continue;
+    }
     const at={x,y};
-    if (y<10 || y>size.height-10 || avoid.some(a=>closeTo(at,a))) continue;
-    if (holes.some(r=>x+11>r.left && x-11<r.right && y+7>r.top && y-7<r.bottom)) continue;
+    if (avoid.some(a=>closeTo(at,a)))continue;
     if (clearPaper(at,10,6,state)) return {...at,angle:left?Math.PI:0};
+  }
+}
+
+// A subscription may arrive between two horizon samples. Keep the coarse
+// direction until the next sample only while the incoming ink is still off
+// the glass. The first readable matching glyph or an empty frame cancels it.
+function approaching(chunk,state,onPage,palette,other) {
+  if(!chunk?.cells)return false;
+  if(chunk.seq<0)return true;
+  let matches=false;
+  for(const key of chunk.cells) {
+    const c=state.cells.get(key);
+    if(!c?.width || !c.text.trim())continue;
+    const ink=state.regions.versions.get(c.version)?.palette;
+    if(ink!==palette && (other==null || ink!==other))continue;
+    if(onPage(c).inside)return false;
+    matches=true;
+  }
+  return matches;
+}
+
+// A pair or a verse only carries the beginnings of its rows. Read a few
+// already-subscribed cells from each start so a clipped second line still
+// gets the same short sideways cue as a question.
+function groupCut(state,heads,onPage,obstacles,avoid) {
+  const {size,world,cell,cells}=state;
+  for(const head of heads.slice().reverse()) {
+    const p=onPage(head);
+    if(!p.inside || p.x+cell.width*44<size.width)continue;
+    let gap=0,last=head;
+    for(let i=0;i<44;) {
+      const c=cells.get(cellKey(wrap(head.x+i,world.width),head.y));
+      if(!c?.width || !c.text.trim()) {
+        if(++gap>1)break;
+        i++;continue;
+      }
+      gap=0;last=c;i+=c.width;
+    }
+    const q=onPage(last);
+    if(q.x+(last.width-.5)*cell.width<=size.width)continue;
+    const cut=clippedLine(p,{...q,inside:false},last,state,obstacles,avoid);
+    if(cut)return cut;
   }
 }
 
@@ -77,6 +129,11 @@ export function traceMarks(state, data, people, holes, memory) {
     if (note || invite && !contact) {
       const off=heads.map(onPage).find(p=>!p.inside);
       if (off) bearings.push({...off,color:color(heads.at(-2)),second:color(heads.at(-1)),unseen:!!note});
+      else if (people.length<3 && !marks.length) {
+        const cut=groupCut(state,heads,onPage,obstacles,people);
+        if(cut)marks.push({...cut,key:'row-cut/'+traceKey(heads.at(-1)),first:color(heads.at(-2)),
+          second:color(heads.at(-1)),paired:true,edge:true,cut:true,unseen:!!note});
+      }
     }
     const room=sharedMargin(state,heads,obstacles);
     if (!room || marks.some(m=>Math.abs(m.x-room.x)<34 && m.y<room.y+room.h+28 && room.y<m.y+m.h+28)) continue;
@@ -149,7 +206,7 @@ export function traceMarks(state, data, people, holes, memory) {
   }
   const cols = chunkColumns(world.width);
   if (!marks.length && people.length < 3) for (const [index,palette,other] of distant) {
-    if (regions.chunks.has(index)) continue;
+    if (regions.chunks.has(index) && !approaching(regions.chunks.get?.(index),state,onPage,palette,other)) continue;
     const x = index % cols * REGION.cols, y = Math.floor(index / cols) * REGION.rows;
     const p = onPage({ x:x + (Math.min(REGION.cols,world.width-x)-1)/2, y:y + (Math.min(REGION.rows,world.height-y)-1)/2 });
     if (!p.inside) bearings.push({ ...p, color:hue(palette), second:other!=null?hue(other):null });
