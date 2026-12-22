@@ -336,7 +336,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   @keyframes notice-in { from { opacity: 0; } }
 }
 
-#intro { position: absolute; z-index: 4; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; background: var(--paper); font-size: clamp(44px, 13vw, 96px); animation: intro-fade .6s ease 3s forwards; }
+#intro { position: absolute; z-index: 4; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; background: var(--paper); font-size: clamp(44px, 13vw, 96px); }
 /* Wordmark "Literally.": the two l's are two people's cursors, the period is
    your own point as the torus overview draws it. The carets are fixed hot pink
    and mint; the period takes your own color when it is known. */
@@ -345,13 +345,14 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .wordmark .caret + .caret { background: var(--caret-b); }
 .wordmark .me { display: inline-block; width: .135em; height: .135em; margin-left: .07em; border-radius: 50%; vertical-align: baseline; background: var(--me);
   box-shadow: 0 0 0 .028em var(--paper), 0 0 0 .075em color-mix(in srgb, var(--me) 22%, transparent); }
-#intro .caret { animation: caret-blink 1.05s steps(1, end) .35s 2; }
-#intro .caret + .caret { animation-delay: .9s; }
+#intro .caret { animation: caret-blink .42s steps(1, end) .04s 1; }
+#intro .caret + .caret { animation-delay: .31s; }
+/* Tapping the logo cannot accidentally share a link or open a hidden menu. */
+#app:has(#intro:not([hidden])) :is(.top-controls,.action-dock) button { pointer-events:none; }
 @keyframes caret-blink { 50% { opacity: 0; } }
 #overview-mark { position: absolute; z-index: 3; right: max(var(--edge), env(safe-area-inset-right)); bottom: max(var(--edge), env(safe-area-inset-bottom)); font-size: 24px; pointer-events: none; opacity: 0; transition: opacity .16s ease-in; }
 #overview-mark.shown { opacity: 1; transition: opacity 2s ease-in-out; }
-@keyframes intro-fade { to { opacity: 0; visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { #intro { animation-duration: .001s; } #intro .caret { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #intro .caret { animation: none; } }
 
 .profile-panel { position: absolute; z-index: 5; top: max(var(--edge), env(safe-area-inset-top)); right: max(var(--edge), env(safe-area-inset-right)); width: min(320px, calc(100% - 24px)); max-height: calc(var(--controls-height, 100dvh) - max(var(--edge), env(safe-area-inset-top)) - max(var(--edge), env(safe-area-inset-bottom))); overflow-y: auto; padding: 18px; border-radius: 16px; background: #fff; }
 .profile-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }

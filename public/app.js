@@ -26,6 +26,7 @@ import { answerShift, readingRoom } from './trace-marks.js';
 import { createWayfinding } from './wayfinding.js';
 import { createOverview, progressForZoom } from './overview.js';
 import { haptic } from './haptic.js';
+import { openPaper } from './opening.js';
 import { buildScene } from './things-scene.js';
 import { loadStyle as loadThingStyle } from './things-style.js';
 import { createClientUpdate, UPDATE_CHECK_MS } from './client-update.js';
@@ -65,17 +66,9 @@ let thingsDirty = true, thingsBuilt = -Infinity, thingsTimer = null, thingCount 
 const input = $('input');
 const nativeSurface = createNativeSurface(input);
 const baseCell = { width: 9, height: 26 };
-try {
-  if (!sessionStorage.getItem('textworld-intro-seen')) {
-    sessionStorage.setItem('textworld-intro-seen', '1');
-    const intro = $('intro'); intro.hidden = false;
-    // The two carets are fixed (hot pink and mint); the period takes your own color.
-    let own = null; try { own = profileColor(JSON.parse(localStorage.getItem('textworld-profile'))?.palette)?.ink; } catch { /* default */ }
-    if (own) intro.querySelector('.wordmark').style.setProperty('--me', own);
-    // The carets blink too; only the intro's own fade ends it.
-    intro.addEventListener('animationend', event => { if (event.target === intro) intro.hidden = true; });
-  }
-} catch { /* Storage can be unavailable in private contexts. */ }
+let ownInk;
+try { ownInk = profileColor(JSON.parse(localStorage.getItem('textworld-profile'))?.palette)?.ink; } catch {}
+const opening=openPaper($('intro'),$('cursor'),ownInk);
 const theme = getComputedStyle(app);
 const ink = theme.getPropertyValue('--ink').trim(), paper = theme.getPropertyValue('--paper').trim();
 const dots = theme.getPropertyValue('--dots').trim();
@@ -1039,6 +1032,7 @@ async function locate(initial = false) {
   if (!world) return;
   const request = ++gpsRequest, revision = navigationRevision;
   const stayNearby = () => {
+    if (initial) opening.ready();
     if (!initial || request!==gpsRequest || revision!==navigationRevision || id!==0 || !world) return;
     const head = cells.get(cellKey(cursor.x,cursor.y));
     if (head?.text || head?.width===0 || [...peers.values()].some(p=>p.id!==selfId && p.x===cursor.x && p.y===cursor.y)) {
@@ -1051,6 +1045,7 @@ async function locate(initial = false) {
     if (request !== gpsRequest || (initial && revision !== navigationRevision)) return;
     const point = gpsToCell(result.coords.latitude, result.coords.longitude, world);
     move(point.x, point.y, { manual: false, cameraImmediate: true, nearby: initial });
+    if (initial) opening.ready();
   }, () => {
     if (request === gpsRequest && !initial) notice('GPS 위치를 얻지 못했습니다. 지도에서 이동해 주세요.');
     else stayNearby();
@@ -1060,6 +1055,7 @@ function syncSelfAppearance() {
   const me = peers.get(selfId);
   if (!me) return;
   const fill = cursorFill(me.color);
+  opening.color(me.color);
   $('cursor').style.setProperty('--cursor-fill', fill);
   $('profile-open').style.setProperty('--avatar-fill', fill);
   $('profile-open').style.setProperty('--avatar-ink', me.color);
@@ -1322,6 +1318,7 @@ function connect() {
       if (firstSnapshot) {
         firstSnapshot = false;
         if (!goToHash()) locate(true);
+        else opening.ready();
       } else if (resumed) {
         notice('다시 연결했습니다.');
       } else if (!wasConnected) {

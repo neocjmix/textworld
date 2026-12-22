@@ -34,6 +34,7 @@
     "test:freshness": "node tests/freshness-browser.mjs",
     "test:exploration": "node tests/exploration-browser.mjs",
     "test:landmarks": "node tests/landmarks-browser.mjs",
+    "test:opening": "node tests/opening-browser.mjs",
     "test:ensemble": "node tests/ensemble-browser.mjs",
     "test:revisit": "node tests/revisit-browser.mjs",
     "test:notes": "node tests/field-notes.mjs",
