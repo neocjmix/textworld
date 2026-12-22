@@ -1,6 +1,7 @@
 import { CHART, cellChart, geography } from '../shared/geography.js';
 import { DENSITY, inkArea } from './density.js';
-import { browserInk } from './traces.js';
+import { browserInk, TraceIndex } from './traces.js';
+import { cellKey, wrap } from '../shared/world.js';
 
 const minute = 60_000, hour = 60 * minute, {side} = CHART, half = side/2;
 const grid = CHART.width/side;
@@ -97,8 +98,9 @@ export function sampleDistrict({ now, area, extra, ink, authors, before = {} }, 
 
 const saveSQL = "INSERT OR REPLACE INTO meta(key,value) VALUES('regional_clocks',?)";
 export class RegionalDensity {
-  constructor(world, policy = {}) {
+  constructor(world, policy = {}, traces = null) {
     this.world = world;
+    this.traces = traces;
     this.policy = {...REGIONAL, maxWidth:DENSITY.maxWidth, maxHeight:DENSITY.maxHeight, ...policy};
     this.ink = new RegionalInk(world);
     this.nextAt = -Infinity;
@@ -106,6 +108,34 @@ export class RegionalDensity {
     const saved = raw && JSON.parse(raw.value);
     this.clocks = saved?.epoch === world.epoch ? new Map(saved.list) : new Map();
     this.lastPublish = saved?.published ?? -Infinity;
+  }
+  // Build replacement indexes from the unpublished layout. Visibility and
+  // density must keep consulting the live cells throughout staging.
+  prepareIndexes(to, cells) {
+    const world = this.world;
+    const view = { ...to, cells:new Map(), epoch:world.epoch+1,
+      getCell(x,y) { return cells.get(cellKey(wrap(x,to.width),wrap(y,to.height))); } };
+    const ink = new RegionalInk(view), traces = this.traces && new TraceIndex(view);
+    view.cells = cells;
+    return {
+      add(batch) {
+        ink.changed(batch);
+        traces?.changed(batch,true);
+      },
+      revise({removals,put}) {
+        const final = new Map(put);
+        for (const [id,c] of removals) {
+          if (!final.has(id)) final.set(id,{x:c.x,y:c.y,width:1,text:''});
+        }
+        ink.changed(final.values());
+        traces?.changed(final.values());
+      },
+      publish: () => {
+        if (world.epoch !== view.epoch || world.cells !== cells || this.ink.epoch === world.epoch) return;
+        Object.assign(this.ink,ink,{world});
+        if (traces) Object.assign(this.traces,traces,{world});
+      },
+    };
   }
   observe(now = this.world.now()) {
     const {world,policy} = this;

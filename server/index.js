@@ -105,7 +105,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     publishCells: cells => hub.cells(cells), record: (name, value) => measurements.record(name, value) });
   const traces = new TraceIndex(world);
   const regional = DENSITY.minWidth >= 4096 && process.env.TEXTWORLD_REGIONAL !== 'off'
-    ? new RegionalDensity(world) : null;
+    ? new RegionalDensity(world, {}, traces) : null;
   const commit = world.commit.bind(world);
   // Every committed change reaches the region hub, whatever path produced it.
   world.commit = (...args) => {const started=performance.now();try {const result=commit(...args);hub.cells(result.cells);traces.changed(result.cells);regional?.ink.changed(result.cells);measurements.record('commit.count');measurements.record('commit.cells',result.cells.length);return result;}finally {measurements.record('commit.ms',performance.now()-started);}};
@@ -117,8 +117,9 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         view: viewRectangle(world, actor.peer, actor.observer.view) }]));
       const result=resizeWorld(width,height,[...new Set([...participants,...peers()])],options);
       if(result.changed){
-        traces.reset();
-        regional?.ink.reset();
+        options?.regionalIndexes?.publish();
+        if(traces.epoch!==world.epoch) traces.reset();
+        if(regional && regional.ink.epoch!==world.epoch) regional.ink.reset();
         gm?.remap(result);
         measurements.record('topology.changed');measurements.record('topology.lost_text_cells',result.lostTextCells);measurements.record('topology.broken_adjacencies',result.brokenAdjacencies);measurements.record('topology.destroyed_cells',result.destroyedCells);measurements.record('topology.surviving_cells',result.survivingCells);
         const relocations = new Map();

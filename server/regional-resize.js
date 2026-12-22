@@ -204,7 +204,8 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
       }
       if (!plan || plan.ink !== initialInk) return {changed:false,reason:'protected'};
       staging = new ResizeStaging(world.db);
-      const pending = plan.cells.values();
+      const indexes=controller.prepareIndexes(to,plan.cells);
+      const pending = plan.cells.values(), batch=[];
       while (true) {
         const started=performance.now();
         let done=false;
@@ -214,10 +215,12 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
             const next = pending.next();
             if (next.done) { done=true; break; }
             staging.put(next.value);
+            batch.push(next.value);
+            if (batch.length===128) { indexes.add(batch); batch.length=0; }
           } while (performance.now()-started < sliceMs);
           world.db.exec('COMMIT');
         } catch (error) { world.db.exec('ROLLBACK'); throw error; }
-        if (done) break;
+        if (done) { if (batch.length) indexes.add(batch); break; }
         await pause();
         if (stale()) return deferred;
       }
@@ -225,6 +228,7 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
       // No yield between replay, proof of the final occupancy and SQL swap.
       const patch=dirty.size ? plan.revise(dirty) : null;
       if ((dirty.size && !patch) || plan.ink!==world.ink) return deferred;
+      if (patch) indexes.revise(patch);
       const clocks = controller.transaction(decision.key,world.now(),to);
       plan.install = () => {
         if (patch) {
@@ -234,7 +238,8 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
         staging.install();
         clocks.install();
       };
-      const result = world.resize(to.width,to.height,getPeers(),{ prepared:plan,seed:0 });
+      const result = world.resize(to.width,to.height,getPeers(),{ prepared:plan,seed:0,regionalIndexes:indexes });
+      indexes.publish();
       plan.settle();
       clocks.published();
       await releaseRetired(world.db,job,pause);

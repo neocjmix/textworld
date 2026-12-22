@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { reproject } from '../shared/geography.js';
 import { World } from '../server/world.js';
 import { wrap, cellKey, gpsToCell } from '../shared/world.js';
-import { RegionalDensity, district } from '../server/regional-density.js';
+import { TraceIndex } from '../server/traces.js';
+import { RegionalDensity, RegionalInk, district } from '../server/regional-density.js';
 import { layout, reshapeRegion } from '../server/regional-resize.js';
 import { attachWeathering } from '../server/weathering/runtime.js';
 
@@ -183,4 +184,34 @@ test('new seam tails, edits to existing glyphs and tombstones survive a contract
   const saved=w.cells;
   w.close();w=new World({...box,storagePath});
   assert.deepEqual(w.cells,saved);
+});
+
+test('private indexes switch to the new chart together with changed punctuation and CJK tails', async t=>{
+  const w=new World(box);t.after(()=>w.close());
+  write(w,3488,400,'비가 올까?');
+  write(w,4090,2010,'먼 곳...');
+  write(w,4094,0,'시');
+  const traces=new TraceIndex(w), old=traces.bins;
+  const controller=new RegionalDensity(w,{},traces), current=controller.ink;
+  let swapped=false,edited=false;
+  const result=await reshapeRegion(w,()=>[],controller,{key,delta:8},{sliceMs:0,pause:async()=>{
+    if (w.epoch!==traces.epoch) assert.fail('partial publication');
+    if(traces.bins!==old){swapped=true;return;}
+    if(edited)return;
+    edited=true;
+    for (const cells of [write(w,3497,400,'!'),write(w,4095,2010,'-'),write(w,4095,0,'달?','b')]) {
+      current.changed(cells.cells);
+      traces.changed(cells.cells);
+    }
+    assert.equal(traces.bins,old);
+  }});
+  assert.ok(result.changed && swapped && edited);
+  assert.equal(current,controller.ink);
+  const ref=new TraceIndex(w);
+  for(const field of ['bins','starts','headCount','epoch'])assert.deepEqual(traces[field],ref[field]);
+  assert.equal(traces.world,w);
+  const expected=new RegionalInk(w);
+  assert.deepEqual(current.heads,expected.heads);
+  assert.deepEqual(current.bins,expected.bins);
+  assert.equal(current.world,w);
 });
