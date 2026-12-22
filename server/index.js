@@ -627,7 +627,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           actor.input.restore(plan.next.snapshot());
           if (actor.horizon) {
             actor.settledAt = world.now();
-            if (result.cells?.length) actor.lastInkAt = actor.settledAt;
+            if (result.cells?.length) {
+              actor.lastInkAt = actor.settledAt;
+              actor.lastInkSequence = result.seq;
+            }
           }
           measurements.record('input.cursor_actions');
           measurements.record('input.context_entries', actor.input.native.entries.length);

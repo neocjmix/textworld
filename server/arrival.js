@@ -1,5 +1,5 @@
 import { wrap, occupiedCell } from '../shared/world.js';
-import { browserInk } from './traces.js';
+import { browserInk, residentInk } from './traces.js';
 
 // Only an initial imprecise arrival may look for breathing room. Explicit
 // addresses, edits and the return button never use this function. No claim
@@ -18,11 +18,15 @@ export function arrival(world, target, nearby) {
   const line=y=>{
     for(let dx=-3;dx<=3;dx++) {
       const c=world.getCell(target.x+dx,y);
-      if (c?.width && c.text?.trim() && browserInk(c)) return true;
+      if (!c?.width || !c.text?.trim()) continue;
+      if (browserInk(c)) return 'visitor';
+      if (residentInk(c)) return 'invitation';
     }
     return false;
   };
-  const continuing=blocked.has(target.y) && blocked.has(below) || line(target.y) && line(below);
+  const a=line(target.y), b=line(below);
+  const continuing=blocked.has(target.y) && blocked.has(below) ||
+    a && b && (a==='visitor' || b==='visitor');
   const order=continuing ? [0,1,2,3,4,-1,-2,-3,-4] : [0,1,-1,2,-2,3,-3,4,-4];
   let best=target, score=0;
   for (const d of order) {

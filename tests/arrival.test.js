@@ -59,3 +59,13 @@ test('first placement continues two real lines even after both authors left and 
   const far={x:24,y:63};
   assert.equal(arrival(w,far,[]),far);
 });
+
+test('a visitor and a resident leave an open row for a second visitor, ordinary decorations do not',t=>{
+  for (const kind of ['invitation','background']) {
+    const w=new World({width:128,height:64}), target={x:32,y:30};
+    t.after(()=>w.close());
+    w.applyWrite({...target,text:'안녕',author:'a',id:'a:input:1',epoch:1});
+    w.applyWrite({x:32,y:31,text:kind==='invitation'?'봇·안녕. 다음 역은…':'꽃',author:'gm',id:'gm:'+kind+':1',epoch:1});
+    assert.deepEqual(arrival(w,target,[]),{x:32,y:kind==='invitation'?32:29});
+  }
+});

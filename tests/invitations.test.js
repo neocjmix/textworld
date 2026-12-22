@@ -80,3 +80,55 @@ test('neither old spaces nor a new wide continuation can be overwritten by an in
   assert.equal(invitations.leave(gm,offer,assert.fail,assert.fail),false);
   assert.equal(w.getCell(x,y).leadX,x-1);
 });
+
+test('a short unanswered call in an empty room gets one labelled line with space beneath it',t=>{
+  const {invitations,set,put,gm,w}=fixture(t);
+  put('안');set(101000);put('녕',3494);
+  const a={peer:{x:3496,y:399,id:'a'},settledAt:101000,lastInkAt:101000};
+  set(110999);
+  assert.equal(invitations.choose([a],area),undefined);
+  set(111000);
+  const offer=invitations.choose([a],area);
+  assert.equal(offer.spot.x,3492);
+  assert.equal(offer.spot.y,400);
+  assert.ok(offer.spot.text.startsWith('봇·안녕'));
+  let end;
+  assert.ok(invitations.leave(gm,offer,r=>{end=r.cells.find(terminal);},assert.fail));
+  assert.equal(w.getCell(3494,399).text,'녕');
+  assert.equal(w.getCell(3492,401),undefined);
+  assert.equal(readTrace(w,end).reply,null);
+  w.applyWrite({author:'b',id:'b:input:1',x:3492,y:401,text:'은하수역',epoch:w.epoch});
+  assert.equal(readTrace(w,end).reply.author,'b');
+  set(1250000);
+  assert.equal(invitations.choose([a],area),undefined);
+});
+
+test('other voices, new typing, changed cells, movements and words inside sentences never solicit a bot',t=>{
+  const cases=['안녕하','안녕하세요 친구','안녕 세계','하이킹','도시에 누가','하늘','편지에 안녕','저기 안녕'];
+  for (const s of [...cases,'안녕하세요!','여기 누구 있어요?','ㅎㅇ','hi','여기 사람 있나요','반가워요']) {
+    const {put,invitations,set,w,gm}=fixture(t);
+    put(s);
+    const a={peer:{...writePlan(s,3492,399,w).cursor,id:'a'},lastInkAt:100000,settledAt:100000};
+    set(111000);
+    assert.equal(invitations.choose([a,reader(3440,382)],area),undefined);
+    set(118000);
+    assert.equal(invitations.choose([{...a,settledAt:102000}],area),undefined);
+    const offer=invitations.choose([a],area);
+    assert.equal(!!offer,!cases.includes(s),s);
+    if (offer) {
+      w.applyWrite({text:'반가워',x:3492,y:401,id:'b:input:1',author:'b',epoch:w.epoch});
+      assert.equal(invitations.leave(gm,offer,assert.fail,assert.fail),false);
+    }
+  }
+});
+
+test('room under a greeting is left alone if it would cover an old space or a third line',t=>{
+  const {put,invitations,set}=fixture(t);
+  put(' ',3494,401);
+  set(220000);put('안녕');
+  set(235000);
+  const a={peer:{x:3496,y:399,id:'a'},lastInkAt:220000,settledAt:220000};
+  assert.equal(invitations.choose([a],area),undefined);
+  set(265000);
+  assert.equal(invitations.choose([a],area),undefined);
+});

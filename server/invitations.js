@@ -1,3 +1,4 @@
+import { loneCall, underneath } from './lone-call.js';
 import { randomUUID } from 'node:crypto';
 import { occupiedCell, writePlan } from '../shared/world.js';
 import { browserInk, readTrace, residentInk, ending } from './traces.js';
@@ -7,20 +8,21 @@ import { browserInk, readTrace, residentInk, ending } from './traces.js';
 export const fragments = Object.freeze([
   '다음 역은…', '문 너머엔…', '여기 이름은?', '무슨 소리야?',
   '어제 잃어버린 건…', '오늘을 한 글자로?', '이 길의 끝엔…', '저쪽은 몇 시야?',
-  '암호의 첫 글자는?', '빈칸 속에는…', '새벽 세 시에…', '오늘의 행운은…',
+  '우주선 이름은?', '빈칸 속에는…', '새벽 세 시에…', '오늘의 행운은…',
   '파도→도시→시…', '서울→울산→산…', '약속→속도→도…',
 ].map(line=>'봇·'+line));
 const QUIET = 8500, PAUSE = 90000, DISTRICT = 15*60000;
 const near = (a,b,x,y) => Math.abs(a.x-b.x)<=x && Math.abs(a.y-b.y)<=y;
 const inside = (p,r) => r.has ? r.has(p) : p.x>=r.x0 && p.x<=r.x1 && p.y>=r.y0 && p.y<=r.y1;
 
-function occupiedConversation(world, p, now) {
+function occupiedConversation(world, p, now, call) {
   for (let j=-10;j<=10;j++) for (let i=-26;i<=26;i++) {
     const c = world.getCell(p.x+i,p.y+j);
     if (!c || !c.width || !c.text?.trim()) continue;
     if (residentInk(c)) return true;
+    if (call && c.author===p.id && c.y===p.y && c.x>=call.x && c.x<p.x) continue;
     // A fresh line, an existing call or an exchange has priority.
-    if (browserInk(c) && (now-c.updatedAt<45000 || (ending(c,world) && readTrace(world,c)))) return true;
+    if (browserInk(c) && (c.author===p.id || now-c.updatedAt<45000 || (ending(c,world) && readTrace(world,c)))) return true;
   }
   return false;
 }
@@ -71,14 +73,26 @@ export class Invitations {
     // At most one bounded neighbourhood scan per decision even at capacity.
     for (const a of visitors) {
       if (this.met.has(a) || !inside(a.peer,area) || a.settledAt==null || now-a.settledAt<QUIET ||
-          now-(a.lastInkAt??-Infinity)<45000 || now<(a.nextListen??0)) continue;
+          now<(a.nextListen??0)) continue;
+      const since=now-(a.lastInkAt??-Infinity);
+      if (since<45000 && (since<10000 || since>30000 || a.settledAt!==a.lastInkAt)) continue;
       if (!best || best.settledAt>a.settledAt) best=a;
     }
     if (!best) return;
     best.nextListen=now+6000;
     const p=best.peer;
-    if (visitors.some(a=>a!==best && near(a.peer,p,40,19))) return;
-    if (this.recent.some(q=>near(q,p,31,14)) || occupiedConversation(this.world,p,now)) return;
+    // Give a real traveller a couple of sweeps to arrive. Only an
+    // explicit, still-unanswered hello can interrupt the writer's pause.
+    if (visitors.some(a=>a!==best && near(a.peer,p,72,36))) return;
+    if (this.recent.some(q=>near(q,p,31,14))) return;
+    const call=loneCall(this.world,best,now);
+    if (!call && now-(best.lastInkAt??-Infinity)<45000) return;
+    if (occupiedConversation(this.world,p,now,call)) return;
+    if (call) {
+      const spot=underneath(this.world,call,area,inside,this.random);
+      if (spot) return {best,spot,call};
+      return;
+    }
     const text=fragments[Math.floor(this.random()*fragments.length)];
     const spot=space(this.world,p,area,text);
     if (spot) return {best,spot};
@@ -87,7 +101,12 @@ export class Invitations {
     const {world}=this, {spot,best}=offer;
     const {x,y,text}=spot;
     // Revalidate immediately before the normal movement and write budgets.
-    if (best.closed || best.detached || !near(best.peer,spot,10,2)) return false;
+    if (best.closed || best.detached || !near(best.peer,spot,offer.call?21:10,2)) return false;
+    if (offer.call) {
+      const check=loneCall(world,best,world.now());
+      if (check?.x!==offer.call.x || check.y!==offer.call.y ||
+          occupiedConversation(world,best.peer,world.now(),check)) return false;
+    }
     if (writePlan(text,x,y,world).cells.some(c=>occupiedCell(world.getCell(c.x,c.y)))) return false;
     actor.policy.acceptMove({x,y,epoch:world.epoch});
     // Give the bot a contrasting ink when both picked the same colour.
