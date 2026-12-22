@@ -21,6 +21,7 @@
     "experiment:space": "node experiments/ambient-space.mjs",
     "experiment:touch": "REQUIRE_CLEAN=1 node experiments/answer-by-touch.mjs",
     "experiment:doorstep": "node experiments/doorstep.mjs",
+    "experiment:sight": "node experiments/sight.mjs",
     "experiment:walks": "node experiments/walks.mjs",
     "experiment:districts": "node experiments/districts.mjs",
     "experiment:land": "node experiments/overview-land.mjs",
