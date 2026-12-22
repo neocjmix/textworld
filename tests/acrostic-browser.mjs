@@ -72,6 +72,28 @@ try {
   await go(e,2314,700);
   await e.locator('.reply-dot:not([hidden])').waitFor({timeout:4500});
   assert.equal(await e.locator('.trace-mark.edge').count(),0);
+  // A little lower on glass the thread itself fits too. Keep both.
+  await go(e,2302,700);
+  await trace(e,{verse:'000'});
+  await trace(e,{edge:true,cut:true});
+  await snap(e,'47-6-thread');
+  await e.context().close();
+
+  // The last syllable of the lower sentence fits in the subscription.
+  // The twelfth cell of the middle opening does not. Read before writing.
+  const ink=(x,y,text,author)=>world.applyWrite({x,y,text,author,
+    id:author+':input:'+world.seq,epoch:world.epoch});
+  ink(3635,390,'소\n나\n기','maker');
+  ink(3637,390,words[0],'rain');
+  ink(3637,392,words[2],'dawn');
+  const f=await arrive(await context('인천',3),3621,393);
+  await trace(f,{verse:'101'});
+  await trace(f,{edge:true,cut:true});
+  assert.equal(await f.locator('.reply-dot:not([hidden])').count(),0);
+  await snap(f,'47-7-broken');
+  await go(f,3635,393);
+  await f.locator('.reply-dot:not([hidden])').waitFor({timeout:4200});
+  assert.equal(await f.locator('.trace-mark.edge').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS Enter, three original syllables, three completions, a small kite, return and overwrite');
 } finally {await close();}

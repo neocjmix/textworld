@@ -134,15 +134,24 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     // continuation is covered. Point along the row, without offering a
     // tap on the initial itself or panning on somebody else's behalf.
     if (state.readyForReply && cell.height>=20 && page.heads.every(h=>centre(h).inside)) {
+      // A sentence can end on the last subscribed cell. Give a reader
+      // the rest of that sentence, even when we cannot yet verify the
+      // next twelve cells for typing. This mark never accepts a tap.
+      if (next && !out) {
+        const joined=page.heads.filter((_,i)=>page.rows[i]);
+        cut=groupCut(state,joined,centre,obstacles,people);
+        if (cut) marks.push({...cut,key:'verse-tail/'+traceKey(joined[0]),
+          first:color(next[0]),edge:true,cut:true});
+      }
       for (const [i,h] of page.heads.entries()) {
-        if (page.rows[i]) continue;
+        if (cut || page.rows[i]) continue;
         const p=centre(h), x=p.x+2.5*cell.width;
         if (x+22<=size.width && !holes.some(b=>x+22>b.left && x-22<b.right &&
             p.y+13>b.top && p.y-13<b.bottom)) continue;
         if (!freeRow(state,{x:wrap(h.x+2,world.width),y:h.y},h)) continue;
         // Stop before the glyph. A chevron one row higher can look
         // like a pointer to the share button.
-        const hint={x:p.x-cell.width/2-12,y:p.y,angle:0};
+        const hint={x:(poem?.box.left ?? p.x-cell.width/2)-12,y:p.y,angle:0};
         const clear=hint.x>13 && !obstacles.some(b=>hint.x+10>b.left && hint.x-10<b.right &&
           hint.y+7>b.top && hint.y-7<b.bottom) && clearPaper(hint,10,6,state);
         if (clear && !marks.some(m=>m.box && hint.x+10>m.box.left && hint.x-10<m.box.right &&
