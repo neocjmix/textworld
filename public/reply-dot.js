@@ -62,6 +62,7 @@ export function nextDot(state,data,memory,holes,find,color) {
     const [a,z]=solo.map(c=>find(state,c));
     if(z && readable(z))offer(a,a,0);
   }
+  if(best) best.holes=holes;
   return best;
 }
 
@@ -77,5 +78,17 @@ export function confirmDot(touched,now,state) {
     state.world.epoch!==now.epoch) return;
   const {from,to}=now;
   const source=state.cells.get(cellKey(from.x,from.y));
-  if(source?.version===from.version && freeRow(state,to))return to;
+  if(source?.version!==from.version || !freeRow(state,to))return;
+  // Offer only consecutive rows the reader already saw empty. No list of
+  // destinations leaves the phone. A normal drag has no such preference.
+  const {world,cell,size}=state;
+  let room=0;
+  for(const step of [1,2]) {
+    const y=now.y+step*cell.height;
+    const {x,rx,ry,holes}=now;
+    if(y+ry>size.height || holes.some(r=>x+rx>r.left && x-rx<r.right && y+ry>r.top && y-ry<r.bottom))break;
+    if(!freeRow(state,{x:to.x,y:wrap(to.y+step,world.height)}))break;
+    room=step;
+  }
+  return {...to,reply:room?{version:source.version,room}:undefined};
 }

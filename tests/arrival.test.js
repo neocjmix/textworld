@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrival } from '../server/arrival.js';
+import { chunksIn } from '../shared/regions.js';
+import { arrival, replyArrival } from '../server/arrival.js';
 import { World } from '../server/world.js';
 import { connect } from './ws-client.js';
 import { createTextworld } from '../server/index.js';
@@ -68,4 +69,27 @@ test('a visitor and a resident leave an open row for a second visitor, ordinary 
     w.applyWrite({x:32,y:31,text:kind==='invitation'?'봇·안녕. 다음 역은…':'꽃',author:'gm',id:'gm:'+kind+':1',epoch:1});
     assert.deepEqual(arrival(w,target,[]),{x:32,y:kind==='invitation'?32:29});
   }
+});
+
+test('only a verified on-paper reply can offer up to two adjacent and subscribed empty rows',t=>{
+  const w=new World({width:128,height:64}),target={x:127,y:0};
+  t.after(()=>w.close());
+  const put=(x,y,text,id)=>w.applyWrite({x,y,text,author:id,id:id+':input:1',epoch:1});
+  put(127,63,'누구 있어?', 'a');
+  const version=w.getCell(127,63).version;
+  const chunks=chunksIn({x:123,y:60,cols:18,rows:9},128,64);
+  const ask=(people,room=2,area=chunks,v=version)=>replyArrival(w,target,{version:v,room},people,area);
+  assert.equal(ask([]),target);
+  assert.equal(ask([target],3),target);
+  assert.equal(ask([target],1,chunks,version+1),target);
+  assert.equal(ask([target],1,new Set()),target);
+  assert.equal(ask([target],1,new Set([...chunks].filter(k=>k!==0))),target);
+  assert.deepEqual(ask([target]),{x:127,y:1});
+  put(127,0,'여기','b');
+  assert.deepEqual(ask([{x:0,y:1}]),{x:127,y:2});
+  put(8,1,'강','c');
+  assert.equal(ask([],1),target);
+  assert.deepEqual(ask([]),{x:127,y:2});
+  put(127,2,'건너','d');
+  assert.equal(ask([]),target);
 });

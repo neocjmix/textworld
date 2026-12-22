@@ -1,4 +1,5 @@
 import { wrap, occupiedCell } from '../shared/world.js';
+import { chunkOf } from '../shared/regions.js';
 import { browserInk, residentInk } from './traces.js';
 
 // Only an initial imprecise arrival may look for breathing room. Explicit
@@ -42,4 +43,32 @@ export function arrival(world, target, nearby) {
     }
   }
   return best;
+}
+
+// Only applies during an explicit tap on a visible reply dot. By the time
+// this move reaches us another hand can have taken that exact start or
+// already begun to write. Use only extra rows both ends can see as free.
+// No locks or text operations. The active cursor is the sole occupant.
+export function replyArrival(world,target,reply,nearby,chunks) {
+  const {width,height}=world, {x,y}=target;
+  const visible=(i,j)=>chunks?.has(chunkOf(wrap(i,width),wrap(j,height),width));
+  if (![1,2].includes(reply?.room) || !Number.isSafeInteger(reply.version) || !visible(x,y-1)) return target;
+  const from=world.getCell(x,y-1);
+  if (from?.version!==reply.version || !from.width || !from.text.trim() ||
+      !browserInk(from) && !residentInk(from)) return target;
+  const taken=new Set();
+  for(const p of nearby) {
+    const dx=wrap(p.x-x+width/2,width)-width/2;
+    if(dx>=-3 && dx<12 && visible(p.x,p.y))taken.add(p.y);
+  }
+  for(let i=0;i<=reply.room;i++) {
+    const row=wrap(y+i,height);
+    let busy=taken.has(row);
+    for(let j=-2;j<12;j++) {
+      if (!visible(x+j,row))return target;
+      if (occupiedCell(world.getCell(x+j,row)))busy=true;
+    }
+    if(!busy)return i?{x,y:row}:target;
+  }
+  return target;
 }

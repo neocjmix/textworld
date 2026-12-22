@@ -10,7 +10,7 @@ import { gpsToCell } from '../shared/world.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
 import { Budget, LIMITS, NetworkBudgets, ParticipantPolicy, PolicyError } from './participant-policy.js';
 import { Observer, contains, viewRectangle, validateView } from './visibility.js';
-import { arrival } from './arrival.js';
+import { arrival, replyArrival } from './arrival.js';
 import { SpatialSubscriptions } from './spatial-subscriptions.js';
 import { RegionHub } from './regions.js';
 import { WIRE_VERSION } from '../shared/wire.js';
@@ -614,9 +614,13 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           measurements.record('input.plan_ms', performance.now() - plannedAt);
           const landing = actor.source === 'public_ws' && actor.hello && message.sequence === 1 && message.action.kind === 'goto';
           let placement;
-          if (landing && message.action.nearby===true) {
+          const reply=actor.horizon && message.epoch===world.epoch && message.action.kind==='move' &&
+            message.action.newOrigin===true && message.action.reply;
+          if (landing && message.action.nearby===true || reply) {
             const at=plan.next.cursor;
-            const clear=arrival(world,at,spatial.nearArrival(at,actor));
+            const clear=reply
+              ? replyArrival(world,at,reply,spatial.nearArrival(at,actor,11),hub.subs.get(socket)?.chunks)
+              : arrival(world,at,spatial.nearArrival(at,actor));
             if (clear!==at) {
               plan=actor.input.plan({kind:'goto',...clear},world,world.cells);
               placement=plan.next.snapshot();

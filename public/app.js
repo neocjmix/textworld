@@ -423,7 +423,7 @@ function cancelComposition() {
   preedit = ''; preeditRange = null;
   schedule();
 }
-function move(x, y, { nearby = false, manual = true, resetPan = true, newOrigin = true, preserveMotion = false, cameraImmediate = false, panView = false, relative = false, home = false } = {}) {
+function move(x, y, { nearby = false, reply, manual = true, resetPan = true, newOrigin = true, preserveMotion = false, cameraImmediate = false, panView = false, relative = false, home = false } = {}) {
   if (!world) return;
   if (!preserveMotion) motion.cancel();
   const next = { x: wrap(x, world.width), y: wrap(y, world.height) };
@@ -431,9 +431,10 @@ function move(x, y, { nearby = false, manual = true, resetPan = true, newOrigin 
   // even when a hash/GPS target wraps back onto the current address.
   cancelComposition();
   const action = home ? { kind: 'home', newOrigin: false } : relative
-    ? { kind: 'move', dx: x - cursor.x, dy: y - cursor.y, newOrigin }
+    ? { kind: 'move', dx: x - cursor.x, dy: y - cursor.y, newOrigin, ...(reply ? {reply} : {}) }
     : { kind: 'goto', ...next, ...(nearby ? {nearby:true} : {}) };
-  if (!perform(action, { defer: true })) return;
+  // A tap below ink is its own movement. Never coalesce it with a drag.
+  if (!perform(action, { defer: !reply })) return;
   if (manual) navigationRevision++;
   if (resetPan) panRemainder = { x: 0, y: 0 };
   center({ immediate: cameraImmediate, residual: panView, direct: panView && cameraImmediate, timeConstant: panView ? 50 : 80 });
@@ -1014,9 +1015,9 @@ function endPointer(event, cancelled = false) {
   if (pinch && pointers.size < 2) { overview.release(); if (!overview.active) bounceBack(); }
   if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) {
     const seat=drag.dot && !composing && !pending.size && wayfinding.confirm(drag.dot,event,
-      {world,cells:localCells,regions,peers,selfId,cursor});
+      {world,cells:localCells,regions,peers,selfId,cursor,cell:dimensions(),size});
     if(seat && connected) {
-      move(cursor.x+shortest(seat.x-cursor.x,world.width),cursor.y+shortest(seat.y-cursor.y,world.height),{relative:true});
+      move(cursor.x+shortest(seat.x-cursor.x,world.width),cursor.y+shortest(seat.y-cursor.y,world.height),{relative:true,reply:seat.reply});
       haptic();
     }
     // If the row was filled under a finger, don't open a fresh keyboard
@@ -1391,11 +1392,13 @@ function connect() {
       const predicted = actions.get(message.inputSequence)?.prediction;
       if (message.epoch === world.epoch && predicted && message.cursor
         && (predicted.x !== message.cursor.x || predicted.y !== message.cursor.y)) {
-        if (message.placement && actions.get(message.inputSequence)?.action.nearby) {
+        const action=actions.get(message.inputSequence)?.action;
+        if (message.placement && (action?.nearby || action?.reply)) {
           // A keystroke can beat the landing receipt. Rebase its local
           // prediction on the accepted seat without sending the key twice.
           try {
             reconcileInput({state:message.placement,sequence:message.inputSequence});
+            if (replyOrigin && action.reply) replyOrigin=undefined;
             refreshLocalCells();
             center({timeConstant:60});
           } catch { send({type:'sync'}); }
