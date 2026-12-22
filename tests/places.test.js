@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { atlas, placeLayout } from '../public/places.js';
+import { atlas, placeLayout, orientation } from '../public/places.js';
 import { gpsToCell, cellKey } from '../shared/world.js';
 import { CITIES } from '../public/place-points.js';
 
@@ -51,4 +51,15 @@ test('the other writer’s name moves below the cursor when it would cover a que
   assert.ok(next().bounds.y > 180);
   for (let i = -9; i <= 9; i++) cells.set(cellKey((base.width+i)%base.width,1),{ text:'글' });
   assert.equal(next(),null);
+});
+
+test('the overview names the same place through a change of scale',()=>{
+  const growth={width:4290,height:2242,geography:[[3488,416,98,98],[2080,288,96,96]]};
+  for (const world of [base,growth]) {
+    const names=orientation(world);
+    assert.equal(names.nearby(gpsToCell(37.5665,126.978,world)),'서울');
+    assert.equal(names.nearby(gpsToCell(35.1796,129.0756,world)),'부산');
+    assert.equal(names.nearby(gpsToCell(0,-140,world)),'');
+    assert.equal(names.continents.length,7);
+  }
 });

@@ -177,9 +177,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const limits = { ...LIMITS, view: VIEW_LIMITS, turn: { maxActions: 16, maxGraphemes: 256, maxUtf16: 4096,
     maxDurationMs: 30000, typingPerSecond: 10, movementPerSecond: 160 }, sessionIdleMs: 120000, maxWaitMs: 25000 };
   const peers = () => [...actors].filter(actor => !actor.closed).map(actor => actor.peer);
-  const overview = createOverview({ world, peers, now });
+  const visitors = () => [...actors].filter(a => !a.closed && !a.detached && a.source==='public_ws').map(a=>a.peer);
+  const overview = createOverview({ world, peers:visitors, now });
   // People on the public map only: bots (GM, agents, playtests) are not company.
-  const presenceSummary = createPresence({ world, peers: () => [...actors].filter(actor => !actor.closed && actor.source === 'public_ws').map(actor => actor.peer), now });
+  const presenceSummary = createPresence({ world, peers:visitors, now });
   const wireCounters = new WeakMap();
   function sampleWire(socket) {
     const counter = wireCounters.get(socket);

@@ -161,6 +161,14 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   const gl = glCanvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
   const g2 = overlay.getContext('2d'), sky = skyCanvas.getContext('2d');
   let skyLayers = null;
+  let orientation, captions=[], locality='';
+  function chartNames(world) {
+    import('./places.js').then(module=>{
+      if (world.epoch !== chartEpoch) return;
+      orientation=module.orientation(world);
+      if (p>0) schedule();
+    }).catch(()=>{});
+  }
   let chartEpoch = null, surfaceLand = land, sampling = 0;
   // Resample coastlines once per topology. The activity grid is already in
   // the new coordinates and must never be warped a second time. Bound each
@@ -168,6 +176,8 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   function setWorld(world) {
     if (world.epoch === chartEpoch) return;
     chartEpoch = world.epoch;
+    orientation = null; captions=[]; locality='';
+    chartNames(world);
     summary = null;
     clearTimeout(sampling);
     surfaceLand = land;
@@ -239,8 +249,8 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
       const d = ink ? bilinear(ink, summary.cols, summary.rows, u, v) : 0;
       const f = fresh && d > .01 ? bilinear(fresh, summary.cols, summary.rows, u, v) : 0;
       const inked = smooth(.02, .55, d);
-      grid.size[k] = spacing * ((.19 + .38 * l) + inked * .53);
-      const base = .89 - .43 * l;
+      grid.size[k] = spacing * ((.18 + .54 * l) + inked * .53);
+      const base = .91 - .53 * l;
       // Pointillism: each point takes one writing colour in proportion to its bin's ink.
       let paint = NEUTRAL;
       if (inked > 0 && summary) {
@@ -340,6 +350,30 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     // The own cursor is always marked, through the surface when it faces away.
     const me = project(info, ...planeOf((cursor.x + .5) / world.width, (cursor.y + .5) / world.height, ou, ov, info));
     lastCursor = me;
+    captions=[];
+    locality=orientation?.nearby(cursor) || '';
+    // Name only a few front-facing places. Ink, readers and the home
+    // position keep the foreground, even on a narrow phone.
+    if (orientation && info.t>.24) {
+      const wide=info.t>.76;
+      const fade=wide ? smooth(.76,.91,info.t) : smooth(.24,.36,info.t)*(1-smooth(.63,.76,info.t));
+      g2.save(); g2.textAlign='center'; g2.textBaseline='middle';
+      g2.lineJoin='round';g2.font='500 '+(wide?10:11)+'px "Textworld Sarasa", sans-serif';
+      g2.fillStyle='#384f52';g2.strokeStyle='#fff';g2.lineWidth=3;
+      for (const a of wide ? orientation.continents : orientation.cities) {
+        const loc=project(info,...planeOf((a.x+.5)/world.width,(a.y+.5)/world.height,ou,ov,info));
+        if (!loc.visible || loc.facing < .36 || loc.x<36 || loc.x>cssSize.width-36 ||
+            loc.y<58 || loc.y>cssSize.height-48 || (loc.x>cssSize.width-82 && loc.y<220)) continue;
+        const close=(q,dx,dy)=>Math.abs(loc.x-q.x)<dx && Math.abs(loc.y-q.y)<dy;
+        if (close(me,78,35) || clusters.some(c=>close(c,44,23)) || captions.some(c=>close(c,78,30))) continue;
+        g2.globalAlpha=fade*smooth(.36,.74,loc.facing)*.88;
+        g2.strokeText(a.label,loc.x,loc.y);
+        g2.fillText(a.label,loc.x,loc.y);
+        captions.push({label:a.label,x:loc.x,y:loc.y});
+        if (captions.length>=4) break;
+      }
+      g2.restore();
+    }
     if (me.visible) {
       const color = selfColor || '#235a9c';
       if (me.facing > .02) {
@@ -349,7 +383,13 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
         g2.setLineDash([2, 2]); g2.strokeStyle = color; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(me.x, me.y, 6.5, 0, 7); g2.stroke(); g2.setLineDash([]);
       }
       g2.font = 'bold 11px "Textworld Sarasa", sans-serif'; g2.textAlign = 'left'; g2.fillStyle = color;
-      if (info.s1 > .2) g2.fillText(me.facing > .02 ? '나' : '나 (뒤편)', me.x + 9, me.y - 9);
+      if (info.s1 > .2) {
+        const label=me.facing<=.02 ? '나 (뒤편)' : locality ? '나 · '+locality : '나';
+        const w=g2.measureText(label).width;
+        const x=me.x+w+14>cssSize.width ? me.x-w-9 : me.x+9;
+        g2.lineJoin='round'; g2.lineWidth=3.5; g2.strokeStyle='#fff';
+        g2.strokeText(label,x,me.y-10); g2.fillText(label,x,me.y-10);
+      }
     }
   }
   // The bodies turn with the view: a full turn around the world is a full turn
@@ -532,7 +572,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
       driven = true; p = progress; target = progress; follow(); schedule();
     },
     release() { if (driven) release(); },
-    inspect: () => ({ progress: p, chartEpoch, mappedLand: surfaceLand !== land, cursor: lastCursor && { x: lastCursor.x, y: lastCursor.y }, sky: skyShift(1) }),
+    inspect: () => ({ progress: p, chartEpoch, locality, captions, mappedLand: surfaceLand !== land, cursor: lastCursor && { x: lastCursor.x, y: lastCursor.y }, sky: skyShift(1) }),
   };
   return api;
 }

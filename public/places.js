@@ -1,9 +1,10 @@
+import { CHART,cellChart } from '../shared/geography.js';
 import { CITIES } from './place-points.js';
 import { placeDrawing } from './place-art.js';
 import { gpsToCell, wrap, cellKey } from '../shared/world.js';
 import { edgePosition, project } from './paper-projection.js';
 
-const CONTINENTS = [
+export const CONTINENTS = [
   ['아시아', 39, 97, 0], ['유럽', 50, 15, 0], ['아프리카', 6, 20, 0],
   ['북아메리카', 43, -102, 0], ['남아메리카', -14, -59, 0], ['오세아니아', -24, 137, 0], ['남극', -80, 10, 0],
 ];
@@ -36,7 +37,10 @@ const gap = (a, b, span) => Math.min(Math.abs(a - b), span - Math.abs(a - b));
 
 // Tier selection uses local tiles per degree, not a global zoom level. A small
 // cluster of cities cannot squeeze out a whole country's capital on a pan.
+const cachedAtlas = new WeakMap();
 export function atlas(world) {
+  const cached=cachedAtlas.get(world);
+  if (cached && cached.width===world.width && cached.height===world.height && cached.areas===world.geography) return cached.list;
   const list = [], points = world.width < 720 ? CONTINENTS : [...CITIES, ...DETAILS];
   for (const [label, lat, lon, tier, art] of points) {
     const scale = latitudeScale(lat, lon, world);
@@ -46,7 +50,24 @@ export function atlas(world) {
     if (list.some(p => (gap(p.x, at.x, world.width) * 9) ** 2 + (gap(p.y, at.y, world.height) * 26) ** 2 < radius ** 2)) continue;
     list.push({ ...at, label, tier, art: art || symbols[label] || (tier === 1 ? 'skyline' : tier === 0 ? 'ridge' : 'river') });
   }
+  cachedAtlas.set(world,{width:world.width,height:world.height,areas:world.geography,list});
   return list;
+}
+
+const largeCities=new Set('서울 도쿄 베이징 타이베이 싱가포르 방콕 델리 두바이 런던 파리 로마 모스크바 카이로 나이로비 케이프타운 시드니 뉴욕 멕시코시티 로스앤젤레스 토론토 상파울루 부에노스아이레스'.split(' '));
+export function orientation(world) {
+  const list=atlas(world);
+  const chart=list.filter(p=>p.tier>0).map(p=>({...cellChart(p.x,p.y,world),label:p.label}));
+  const continents=CONTINENTS.map(([label,lat,lon])=>({label,...gpsToCell(lat,lon,world)}));
+  return {continents, cities:list.filter(c=>largeCities.has(c.label)), nearby(cursor) {
+    const q=cellChart(cursor.x,cursor.y,world);
+    let name='',best=12;
+    for (const p of chart) {
+      const d=Math.hypot(gap(q.x,p.x,CHART.width),gap(q.y,p.y,CHART.height));
+      if (d<best) { name=p.label+(d>3?' 근처':''); best=d; }
+    }
+    return name;
+  }};
 }
 
 const blocked = (p, boxes, rx, ry) => boxes.some(box => p.x + rx > box.left && p.x - rx < box.right && p.y + ry > box.top && p.y - ry < box.bottom);
