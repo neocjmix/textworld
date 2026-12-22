@@ -5,26 +5,13 @@ import { abortableDelay } from './agent-turns.js';
 import { createSprite, createTrail, frameAt, chargeEffect } from './gm-sprite.js';
 import { decoration, occupiedPatch } from './ambient-space.js';
 import { Invitations, givesRoom } from './invitations.js';
-import { occupiedCell, graphemes, writePlan, gpsToCell, wrap } from '../shared/world.js';
+import { occupiedCell, graphemes, writePlan } from '../shared/world.js';
+
+import { homeShape, territoryPace } from './gm-territory.js';
+export { KOREA, PACE_REFERENCE, territoryCells, territoryPace } from './gm-territory.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const problem = (message, status = 400) => Object.assign(new Error(message), { status });
-// 대한민국(제주 포함) 위경도 상자. 세계 크기가 바뀌어도 매번 셀로 다시 계산한다.
-export const KOREA = Object.freeze({ south: 33.0, north: 38.7, west: 124.5, east: 131.0 });
-/** A GPS box as a cell rectangle of the current world. */
-export function territoryCells(box, world) {
-  const nw = gpsToCell(box.north, box.west, world), se = gpsToCell(box.south, box.east, world);
-  return { x0: nw.x, x1: se.x, y0: nw.y, y1: se.y };
-}
-/** The GPS box is the home; its cells grow with the world. Activity grows with
- *  the box's linear size (not its area), so a larger home keeps a similar gap
- *  between stickers without turning the resident into a flood. Never slower
- *  than at the 1024×512 floor. */
-export const PACE_REFERENCE = Object.freeze({ width: 1024, height: 512 });
-export function territoryPace(box, world) {
-  const size = r => (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
-  return Math.max(1, Math.sqrt(size(territoryCells(box, world)) / size(territoryCells(box, PACE_REFERENCE))));
-}
 const shortest = (delta, size) => ((delta % size) + size + size / 2) % size - size / 2;
 
 export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null, visitors, onInvitation }) {
@@ -49,19 +36,16 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
     eventDue = new Map(current.config.events.map(event => [event.action, Date.now() + interval(event)]));
   }
   resetRhythm();
-  const area = () => territory && territoryCells(territory, world);
-  const within = (point, r) => wrap(point.x - r.x0, world.width) <= wrap(r.x1 - r.x0, world.width)
-    && point.y >= r.y0 && point.y <= r.y1;
-  const homePoint = r => ({ x: wrap(r.x0 + between([0, wrap(r.x1 - r.x0, world.width)]), world.width), y: between([r.y0, r.y1]) });
+  const area = () => territory && homeShape(territory,world);
   // A stray step is walked back. A far displacement (a world resize moves the
   // GPS box but not the resident) uses the same absolute relocation as the
   // browser GPS button, which charges a whole movement burst.
   async function returnHome() {
     const r = area();
-    if (!r || within(actor.peer, r)) return false;
-    const target = homePoint(r);
+    if (!r || r.has(actor.peer)) return false;
+    const target = r.point(random);
     const dx = shortest(target.x - actor.peer.x, world.width), dy = shortest(target.y - actor.peer.y, world.height);
-    const span = Math.max(wrap(r.x1 - r.x0, world.width), r.y1 - r.y0) + 1;
+    const span = r.span;
     if (Math.hypot(dx, dy) > 2 * span && actor.policy) {
       last = 'GPS 위치로 이동';
       actor.policy.acceptMove({ ...target, epoch: world.epoch });
@@ -79,7 +63,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   };
   const status = () => ({ online: !!actor && !actor.closed, mode, busy: active, activity: last,
     cursor: actor && { x: actor.peer.x, y: actor.peer.y }, world: { width: world.width, height: world.height },
-    territory: territory && { ...territory, cells: area(), pace: territoryPace(territory, world), inside: !!actor && within(actor.peer, area()) },
+    territory: territory && { ...territory, cells: area().bounds, pace: territoryPace(territory, world), inside: !!actor && area().has(actor.peer) },
     name: current.config.identity.name, identity: current.config.identity.id, revision: current.revision,
     creature:organism && {...organism}, observation: observation && {...observation}, creatures:Object.keys(current.config.creatures),
     events:current.config.events.map(e=>({action:e.action,condition:e.condition,matches:!!actor && conditionMatches(e.condition),dueAt:eventDue.get(e.action)})),
@@ -266,7 +250,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
     try {
       if (!actor || actor.closed) {
         const r = area();
-        actor = createActor(current.config.identity.name, resumePosition ?? (r ? homePoint(r) : undefined));
+        actor = createActor(current.config.identity.name, resumePosition ?? (r ? r.point(random) : undefined));
         resumePosition = undefined;
       }
       if (mode === 'auto' && !active && !applying && !observing && !(await returnHome())) {

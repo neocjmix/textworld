@@ -12,7 +12,7 @@ export const fragments = Object.freeze([
 ].map(line=>'봇·'+line));
 const QUIET = 8500, PAUSE = 90000, DISTRICT = 15*60000;
 const near = (a,b,x,y) => Math.abs(a.x-b.x)<=x && Math.abs(a.y-b.y)<=y;
-const inside = (p,r) => p.x>=r.x0 && p.x<=r.x1 && p.y>=r.y0 && p.y<=r.y1;
+const inside = (p,r) => r.has ? r.has(p) : p.x>=r.x0 && p.x<=r.x1 && p.y>=r.y0 && p.y<=r.y1;
 
 function occupiedConversation(world, p, now) {
   for (let j=-10;j<=10;j++) for (let i=-26;i<=26;i++) {
@@ -33,7 +33,9 @@ function space(world, p, area, text) {
     const x=p.x+dx,y=p.y+dy;
     if (!inside({x,y},area) || !inside({x:x+cols,y},area)) continue;
     let clear=true;
-    for (let i=-2;i<=cols;i++) if (occupiedCell(world.getCell(x+i,y))) { clear=false;break; }
+    for (let i=-2;i<=cols;i++) {
+      if (i>=0 && !inside({x:x+i,y},area) || occupiedCell(world.getCell(x+i,y))) { clear=false;break; }
+    }
     if (clear) return {x,y,text};
   }
   return null;

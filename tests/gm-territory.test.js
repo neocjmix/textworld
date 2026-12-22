@@ -90,3 +90,31 @@ test('far from home after a resize, the GM relocates like the GPS button instead
     assert.equal(bot.state().territory.inside, true);
   } finally { await bot.close(); world.close(); }
 });
+
+test('a bent coastline keeps the whole GPS range even when NW lies east of SE',async()=>{
+  const {homeShape}=await import('../server/gm-territory.js');
+  const {gpsToCell}=await import('../shared/world.js');
+  let before=0,after=0;
+  for (const geography of [
+    [],[[3488,416,17,17],[3552,416,30,30]],[[3488,416,98,98]],[[3488,416,192,192]],
+    [[3424,352,192,192]],[[3488,352,192,192],[3552,480,192,192]],
+  ]) {
+    const n=geography.reduce((s,g)=>s+g[2],0);
+    const world={width:4096+n,height:2048+n,geography};
+    const shape=homeShape(KOREA,world);
+    assert.equal(homeShape(KOREA,world),shape);
+    const start=gpsToCell(KOREA.north,KOREA.west,world);
+    const end=gpsToCell(KOREA.south,KOREA.east,world);
+    for(let i=0;i<=60;i++) for(let j=0;j<=60;j++) {
+      const p=gpsToCell(33+5.7*j/60,124.5+6.5*i/60,world);
+      if(!inside(p,{x0:start.x,y0:start.y,x1:end.x,y1:end.y})) before++;
+      if(!shape.has(p)) after++;
+    }
+    assert.equal(shape.has(gpsToCell(35.68,139.76,world)),false);
+    assert.equal(shape.has(gpsToCell(48.85,2.35,world)),false);
+    for(let i=0;i<60;i++) assert.ok(shape.has(shape.point(()=>i/60)));
+    assert.ok(territoryPace(KOREA,world)>=1);
+  }
+  assert.ok(before>3721);
+  assert.equal(after,0);
+});
