@@ -389,11 +389,13 @@ export function createTraceLayer(host, repaint) {
         if (!svg) { svg = createMark(); host.append(svg); active.set(key,svg); }
         svg.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
         dwell(svg,p.note);
-        const sig = [first,second,h,p.angle,p.cut,p.unseen,p.scale,p.gap,p.colors,p.flower,p.thread,p.verse,p.kite].join(':');
+        // Keep the same strokes when a returning reader finishes reading.
+        // Recreating the SVG would play the opening a second time.
+        svg.classList.toggle('fresh-reply',!!p.unseen);
+        const sig = [first,second,h,p.angle,p.cut,p.scale,p.gap,p.colors,p.flower,p.thread,p.verse,p.kite].join(':');
         if (svg.dataset.signature === sig) continue;
         svg.dataset.signature = sig;
         svg.classList.toggle('edge', !!p.edge);
-        svg.classList.toggle('fresh-reply',!!p.unseen);
         svg.classList.toggle('paired',p.paired === true);
         if (p.thread) { drawThread(svg,p); continue; }
         if (p.verse) { drawVerse(svg,p); continue; }

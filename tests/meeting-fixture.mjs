@@ -36,6 +36,7 @@ async function snap(p,name,selector='.trace-mark'){
     await p.screenshot({path:shots+'/'+name+'.png'});
   }
   if (colors<5) throw new Error(name+' did not actually paint a trace ('+colors+' coloured pixels)');
+  return colors;
 }
 async function context(name,palette,width=390) {
   const ctx=await browser.newContext({...devices[process.env.ENGINE==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width,height:844},screen:{width,height:844},deviceScaleFactor:2,
