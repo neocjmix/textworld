@@ -47,7 +47,10 @@ export function offscreenPeople({ world, peers, selfId, regions, camera, cell, s
   const points = [];
   const add = p => {
     const q = project(p, world, camera, cell, size);
-    if (!q.inside) points.push({ ...p, ...q });
+    // An edge cursor behind a round control has not actually appeared yet.
+    const covered=q.inside && !p.approximate && holes?.some(r=>
+      q.x>r.left && q.x<r.right && q.y>r.top && q.y<r.bottom);
+    if (!q.inside || covered) points.push({ ...p, ...q, inside:false });
   };
   for (const peer of peers.values()) if (peer.id !== selfId && !agents.has(peer.id)) add(peer);
   // A chunk's exact, live cursors supersede the coarse count immediately, even
@@ -64,6 +67,31 @@ export function offscreenPeople({ world, peers, selfId, regions, camera, cell, s
   return groupBearings(points, size, holes);
 }
 
+// Only shorten freely coasting motion towards the single bearing that
+// was showing at touch-down. No change to a held drag, wheel, heading or
+// cell position. A nearby player can move independently the whole time.
+export function meetingDecay(start,vx,vy,normal,{world,camera,cell,size,peers,selfId,agents}) {
+  const speed=Math.hypot(vx,vy);
+  if (!start || !agents || speed<.09 || (start.dx*vx+start.dy*vy)<.88*start.d*speed) return normal;
+  let sole;
+  for (const peer of peers.values()) {
+    if (peer.id===selfId || agents.has(peer.id)) continue;
+    if (sole) return normal;
+    sole=peer;
+  }
+  if (!sole) return normal;
+  const p=project(sole,world,camera,cell,size);
+  if (!p.inside) return normal;
+  const along=(p.dx*vx+p.dy*vy)/speed;
+  // Ease out without seeking a location. An approaching hand that
+  // already passed the middle should have very little momentum left.
+  const remaining=Math.max(0,along-.22*Math.min(size.width,size.height));
+  return Math.min(normal,Math.max(15,remaining/speed));
+}
+
+export const nearScale=(p,size)=>p.approximate || p.count!==1 || p.crowded ? 1 :
+  1+.65*Math.max(0,Math.min(1,(1.8-Math.max(Math.abs(p.dx)*2/size.width,Math.abs(p.dy)*2/size.height))/.6));
+
 export function createWayfinding(host, repaint) {
   let bins = [], handles = null, holes = [], dirty = true, last = [];
   const controls = ['.identity', '.map-actions', '.action-dock'].map(s => document.querySelector(s));
@@ -74,7 +102,7 @@ export function createWayfinding(host, repaint) {
   import('./places.js').then(({ createPlaces }) => {
     places = createPlaces(host); repaint();
   }).catch(error => console.warn('places unavailable', error));
-  function paint(groups) {
+  function paint(groups,size) {
     for (let i = 0; i < groups.length; i++) {
       const p = groups[i];
       let node = pool[i];
@@ -89,6 +117,7 @@ export function createWayfinding(host, repaint) {
       node.classList.toggle('over-ink', !!p.crowded);
       node.style.transform = 'translate3d(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px,0)';
       node.style.color = p.color;
+      node.firstChild.style.transform='translate(-50%,-50%) scale('+nearScale(p,size).toFixed(2)+')';
       const text = p.count > 1 ? (p.count > 99 ? '99+' : String(p.count)) : '';
       if (node.firstChild.textContent !== text) node.firstChild.textContent = text;
       node.lastChild.style.transform = 'rotate(' + p.angle.toFixed(3) + 'rad)';
@@ -98,6 +127,7 @@ export function createWayfinding(host, repaint) {
   }
   return {
     remember:traces.remember,
+    single:()=>last.length===1 && last[0].count===1 ? last[0] : null,
     openingAt: state => traces.openingAt(state),
     agents(regions) { return handles && new Set(handles.map(h => regions?.labels.get(h)?.id)); },
     reset() { bins = []; handles = null; paint([]); places?.clear(); traces.clear(); },
@@ -114,7 +144,7 @@ export function createWayfinding(host, repaint) {
       const people = agents ? offscreenPeople({ ...state, holes, bins, agents }) : [];
       for (let i=0;i<people.length;i++)
         people[i]=clearBearing(people[i],state,holes,21,18,people.slice(0,i));
-      paint(people);
+      paint(people,state.size);
       const marks = traces.draw(state, people, holes);
       places?.draw(state, marks.length ? [...people, ...marks] : people, holes);
     },

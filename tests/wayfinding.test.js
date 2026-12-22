@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { project, edgePosition, groupBearings, offscreenPeople } from '../public/wayfinding.js';
+import { project, edgePosition, groupBearings, offscreenPeople, meetingDecay, nearScale } from '../public/wayfinding.js';
 import { horizonPackets } from '../server/horizon.js';
 import { chunkOf } from '../shared/regions.js';
 
@@ -85,4 +85,29 @@ test('the same ray can rest beside a word without changing direction or losing i
   for(let j=-3;j<=3;j++) cells.set('19,'+((j+2048)%2048),{width:1,text:'!'});
   assert.ok(clearBearing(p,state,[],21,18).crowded);
   assert.equal(clearPaper({x:186,y:396},3,3,{...state,cells:new Map([['4095,2047',{width:2,text:'덮'}]])}),false);
+});
+
+test('a single nearby hand is larger and a covered one still has a direction',()=>{
+  const other={x:21,y:0,id:'other'};
+  const s={world,size,cell,camera,peers:new Map([['other',other]]),selfId:'me',agents:new Set(),bins:[],
+    holes:[{left:360,right:390,top:400,bottom:450}]};
+  const [p]=offscreenPeople(s);
+  assert.ok(p.x<350 && p.angle===0);
+  assert.ok(nearScale(p,size)>1.5);
+  for(const extra of [{count:2},{crowded:true},{approximate:true},{dx:550}]) assert.equal(nearScale({...p,...extra},size),1);
+  assert.equal(offscreenPeople({...s,holes:[]}).length,0);
+});
+
+test('a single matching release may lose momentum without targeting another hand',()=>{
+  const other={x:7,y:0,id:'other'};
+  const s={world,size,cell,camera,peers:new Map([['other',other]]),selfId:'me',agents:new Set()};
+  const ray={dx:220,dy:0,d:220};
+  const coast=(a=ray,vx=1,vy=0)=>meetingDecay(a,vx,vy,220,s);
+  assert.ok(coast()<30);
+  assert.equal(coast(null),220);
+  assert.equal(coast(ray,-1),220);
+  assert.equal(coast(ray,0,1),220);
+  other.x=28;assert.equal(coast(),220);
+  other.x=11;s.agents.add(other.id);assert.equal(coast(),220);
+  s.agents.clear();s.peers.set('two',{id:'two',x:3,y:4});assert.equal(coast(),220);
 });

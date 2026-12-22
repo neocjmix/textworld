@@ -3,6 +3,7 @@
 export function createPanMotion({
   pan,
   onRest = () => {},
+  releaseDecay = null,
   reducedMotion = () => false,
   now = () => performance.now(),
   requestFrame = callback => requestAnimationFrame(callback),
@@ -11,6 +12,7 @@ export function createPanMotion({
   if (typeof pan !== 'function') throw new TypeError('pan callback is required');
   const dragWindow = 80, decayTime = 220, wheelTime = 45;
   const startSpeed = .09, stopSpeed = .02, maxSpeed = 3;
+  let coast=decayTime;
   let frame = null, mode = null, lastFrame = 0, started = 0;
   let vx = 0, vy = 0, pendingX = 0, pendingY = 0;
   let dragging = false, samples = [], position = { x: 0, y: 0 };
@@ -49,9 +51,9 @@ export function createPanMotion({
       if (dx || dy) pan(dx, dy);
     } else if (mode === 'fling') {
       if (reducedMotion() || time - started > 1400) { cancel(); return; }
-      const decay = Math.exp(-dt / decayTime);
+      const decay = Math.exp(-dt / coast);
       // Analytic displacement makes 60 Hz and 120 Hz travel the same distance.
-      const duration = decayTime * (1 - decay);
+      const duration = coast * (1 - decay);
       const dx = vx * duration, dy = vy * duration;
       vx *= decay; vy *= decay;
       if (Math.hypot(vx, vy) < stopSpeed) mode = null;
@@ -88,6 +90,8 @@ export function createPanMotion({
     const speed = Math.hypot(vx, vy);
     if (speed < startSpeed) { onRest(); return; }
     if (speed > maxSpeed) { vx *= maxSpeed / speed; vy *= maxSpeed / speed; }
+    const requested=releaseDecay?.(vx,vy,decayTime);
+    coast=Number.isFinite(requested) && requested>0 ? Math.min(requested,decayTime) : decayTime;
     mode = 'fling'; started = lastFrame = time; schedule();
   }
   function wheel(dx, dy) {

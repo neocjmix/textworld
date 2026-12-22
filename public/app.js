@@ -23,7 +23,7 @@ import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
 import { RegionStore, decodeBinary } from '/shared/regions.js';
 import { answerShift, readingRoom } from './trace-marks.js';
-import { createWayfinding } from './wayfinding.js';
+import { createWayfinding, meetingDecay } from './wayfinding.js';
 import { createOverview, progressForZoom } from './overview.js';
 import { haptic } from './haptic.js';
 import { openPaper } from './opening.js';
@@ -184,7 +184,11 @@ const cameraMotion = createCameraMotion({ reducedMotion, onUpdate(position) {
   if (frame) { cancelAnimationFrame(frame); frame = null; }
   draw(true);
 } });
-const motion = createPanMotion({ pan, reducedMotion, onRest: () => center() });
+const motion = createPanMotion({ pan, reducedMotion, onRest: () => center(),
+  releaseDecay:(vx,vy,normal)=>drag?.bearing && world && connected
+    ? meetingDecay(drag.bearing,vx,vy,normal,{world,camera,cell:dimensions(),size,peers,selfId,agents:wayfinding.agents(regions)})
+    : normal,
+});
 let cursorPositionReady = false;
 const cursorMotion = createCameraMotion({ reducedMotion, onUpdate(position) {
   $('cursor').style.left = `${position.x}px`;
@@ -957,7 +961,7 @@ canvas.addEventListener('pointerdown', event => {
   }
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   try { canvas.setPointerCapture(event.pointerId); } catch {}
-  if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false };
+  if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, bearing:wayfinding.single() };
   else {
     // Resistance: only a pinch that begins at the minimum zoom may continue into
     // the overview; one long pinch from the normal view stops at the minimum.
