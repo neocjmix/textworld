@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#f8f8f3">
+  <title>글이 쌓인 동네의 45일 · Literally.</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/field-notes.css">
+  <script type="module" src="/field-notes.js"></script>
+</head>
+<body>
+<header>
+  <a href="/" class="brand" aria-label="Literally 지도 열기">Litera<i>l</i><b>l</b>y<span>.</span></a>
+  <span class="edition">관찰 기록 &nbsp; 01</span>
+  <a class="enter" href="/">지도 열기 ↗</a>
+</header>
+<main>
+  <section class="atlas" aria-labelledby="title">
+    <div class="intro">
+      <div>
+        <div class="kicker"><i></i> 45일 가속 실험</div>
+        <h1 id="title">글이 쌓이면<br>땅이 얼마나 커질까?</h1>
+      </div>
+      <p>글을 쓸 자리가 모자라면 그 동네에 칸이 늘어난다. 한동안 조용하면 천천히 돌아온다. 두 곳을 번갈아 채우고 비운 45일을 한 장씩 넘겨 보자.</p>
+    </div>
+    <div class="paper">
+      <div class="maps">
+        <article>
+          <div class="map-title"><h2>한반도</h2><span id="k-extra"></span></div>
+          <canvas id="k-map" aria-label="기준도와 현재 한반도의 윤곽 및 서울과 부산 위치"></canvas>
+          <div class="measure"><span>서울에서 부산까지</span><strong id="distance"></strong></div>
+        </article>
+        <article>
+          <div class="map-title"><h2>서유럽</h2><span id="e-extra"></span></div>
+          <canvas id="e-map" aria-label="기준도와 현재 서유럽의 윤곽 및 도시 위치"></canvas>
+          <div class="measure"><span>전체 세계의 가로 × 세로</span><strong id="world"></strong></div>
+        </article>
+      </div>
+      <div class="legend"><span>점선은 원래 해안선</span><span>격자 한 변은 20칸</span></div>
+      <div class="timeline">
+        <div class="scrub">
+          <button id="play" aria-label="재생" type="button">▶</button>
+          <div class="bar">
+            <input type="range" value="3" min="0" max="9" step="1" aria-label="실험 장면" id="frame" list="ticks">
+            <datalist id="ticks"></datalist>
+            <div class="ends"><span>시작</span><span>45일</span></div>
+          </div>
+          <button id="prev" type="button" aria-label="이전 장면">←</button>
+          <button id="next" type="button" aria-label="다음 장면">→</button>
+        </div>
+        <div class="annotation" aria-live="polite" aria-atomic="true">
+          <div><span id="clock"></span><h2 id="scene"></h2></div>
+          <p id="observation"></p>
+        </div>
+      </div>
+    </div>
+    <details>
+      <summary>무엇을 어떻게 측정했나</summary>
+      <p>같은 지리 좌표를 각 단계의 게임 칸으로 변환했다. 해안선은 한 칸을 정사각형으로 그린 비교도다. 거리는 두 칸 중심 간의 직선거리로, 실제 지도에서 손가락이 움직이는 거리와 다르다. 각 장면 사이의 시간 간격도 다르다.</p>
+      <p>두 구역에서 각각 4명의 가상 작성자가 한글로 896칸을 채우는 조건을 사용했다. 실제 서비스와 같은 밀도 조절·저장 코드를 실행했다. 땅의 변화만 보려고 자연 풍화는 분리하고 정해진 시점에 글을 비웠다.</p>
+      <p id="checks"></p>
+      <p>해안선 자료는 <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>에서 가져왔다.</p>
+    </details>
+  </section>
+  <section class="encounter" id="voices" aria-labelledby="echo-title">
+    <div class="kicker"><i></i> 네 브라우저의 재현</div>
+    <div class="intro">
+      <h2 id="echo-title">두 번 밀었더니<br>그곳에 사람이 있었다.</h2>
+      <p>화면 오른쪽에 겹친 두 사람을 향해 종이를 밀었다. 질문이 남고, 그 아래 다른 손이 글을 썼다. 두 사람이 떠난 자리로 다시 가봤다.</p>
+    </div>
+    <div class="sequence">
+      <div class="steps">
+        <button type="button" data-shot="0" aria-pressed="false"><span>01</span>동쪽의 두 사람</button>
+        <button type="button" data-shot="1" aria-pressed="false"><span>02</span>지금 어디로 가요?</button>
+        <button type="button" data-shot="2" aria-pressed="true"><span>03</span>바다가 보이는 쪽으로</button>
+        <button type="button" data-shot="3" aria-pressed="false"><span>04</span>다시 찾은 자리</button>
+        <button type="button" data-shot="4" aria-pressed="false"><span>05</span>다른 날의 첫 줄</button>
+        <p id="caption" aria-live="polite"></p>
+      </div>
+      <figure><img id="photo" width="390" height="844" src="/images/field/02c-answer.png" loading="lazy" alt="두 사람이 다른 색으로 이은 질문과 답" /></figure>
+    </div>
+    <p class="footnote">위 장면은 입력과 이동 경로를 정해 재현했다. 괄호는 서로 다른 참여자의 글이 이웃했음을 나타낸다. 실제 방문자가 대화를 시작하거나 다시 올지는 별도로 확인해야 한다.</p>
+  </section>
+</main>
+<footer><span>Literally. &nbsp; 2026.12</span><a href="/">지도로 돌아가기 ↗</a></footer>
+</body>
+</html>

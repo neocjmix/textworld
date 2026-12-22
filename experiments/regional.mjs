@@ -120,6 +120,12 @@ try {
   await mkdir(dir,{recursive:true});
   const schedule={result,snapshots,path};
   await writeFile(dir+'/regional.json',JSON.stringify(schedule,null,2)+'\n');
+  if (process.argv.includes('--publish')) {
+    // Keep machine-dependent execution time and live data out of the diagram.
+    const {days,sampled,changes,checks}=result;
+    await writeFile('public/field-timeline.js','// Rebuild with npm run experiment:regional -- --publish\nexport const run = '+
+      JSON.stringify({days,sampled,changes,checks,snapshots,path})+';\n');
+  }
   console.table(snapshots);
   console.log(result);
 } finally { w.close(); }

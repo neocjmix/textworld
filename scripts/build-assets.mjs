@@ -13,7 +13,7 @@ export async function buildAssets(root, directory = resolve(root, '.build')) {
   // The worker that builds keyword-thing models; pages learn its hashed URL from a meta tag.
   if (existsSync(resolve(root, 'public/things-worker.js'))) entries.thingsworker = 'public/things-worker.js';
   // Design labs are optional pages: built when present, never required.
-  for (const [name, path] of [['thingslab', 'public/things-lab.js'], ['thingslabstyle', 'public/things-lab.css']]) if (existsSync(resolve(root, path))) entries[name] = path;
+  for (const [name, path] of [['notes', 'public/field-notes.js'], ['notesstyle', 'public/field-notes.css'], ['thingslab', 'public/things-lab.js'], ['thingslabstyle', 'public/things-lab.css']]) if (existsSync(resolve(root, path))) entries[name] = path;
   const result = await build({ absWorkingDir: root, entryPoints: entries,
     outdir: resolve(directory, 'assets'), entryNames: '[name]-[hash]', chunkNames: 'chunk-[hash]',
     bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022',

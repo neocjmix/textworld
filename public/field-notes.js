@@ -1,0 +1,158 @@
+// This read-only diagram uses the same map projection and the discrete output
+// of the accelerated engine run. It has no world connection or visitor data.
+import { CHART, geography } from '../shared/geography.js';
+import { gpsToCell } from '../shared/world.js';
+import { coastlines } from './field-coasts.js';
+import { run } from './field-timeline.js';
+
+const $ = id=>document.getElementById(id);
+const stages=[
+  ['출발','서울에서 부산까지 42.44칸이다. 한반도와 서유럽의 두 기준 구역은 각각 64칸 × 64칸에서 출발했다.'],
+  ['글이 몰린 첫 2분','네 사람이 한반도 구역에 한글로 896칸을 채웠다. 잠깐 붐볐을 때 지도가 흔들리지 않도록 3분을 기다린다.'],
+  ['한반도가 커지다','글은 같은 크기로 읽히고 주변에 새 여백이 생겼다. 같은 두 도시 사이를 가려면 이제 처음보다 약 2.5배 많은 칸을 지나야 한다.'],
+  ['서유럽도 커지다','서유럽에도 같은 양의 글을 놓았다. 한반도에 늘어난 98칸은 그대로다. 다른 곳에 필요한 만큼 세계의 둘레가 늘어났다.'],
+  ['하루가 되기 전','한반도 구역에서 글을 치운 지 23시간이 지났다. 유예 기간에 들어간 이곳도, 여전히 글이 가득한 서유럽도 줄어들지 않았다.'],
+  ['돌아온 글','하루를 채우기 직전 한반도에 글이 다시 모였다. 앞서 조용했던 23시간은 여기서 잊는다.'],
+  ['다시 빈 지 하루','한반도에서 두 번째로 글을 치우고 온전히 24시간을 기다렸다. 이제부터 조금씩 빈칸을 돌려준다.'],
+  ['사흘에 걸쳐 절반으로','유예가 끝난 뒤 72시간이 더 지났다. 한반도에 늘어난 98칸 중 50칸이 남았다. 글이 머무는 서유럽은 그대로다.'],
+  ['한반도만 원래 크기로','한반도에 더한 칸은 모두 돌아갔다. 서유럽이 넓어진 영향으로 세계 전체는 처음보다 조금 크다. 여기서 서유럽도 비운다.'],
+  ['한 바퀴 돌아서','두 구역의 추가분을 모두 거뒀다. 멀리 머문 독자의 커서, 지도의 양끝을 가로지르는 한글과 도시 간 거리가 처음 자리로 돌아왔다.']
+];
+const chapters=[
+  ['01-bearings','오른쪽 두 명, 위쪽 한 명을 가리키는 작은 표시','오른쪽 숫자 2는 같은 방향에 있는 두 커서다. 이 장면에서는 한 번에 270px씩 두 번 밀어 60칸을 갔다.'],
+  ['02b-open','윗줄에 적힌 지금 어디로 가요와 열린 괄호','두 사람을 발견한 뒤 짧게 한 번 더 밀었다. 오른쪽에 걸려 있던 질문의 끝이 보였다.'],
+  ['02c-answer','지금 어디로 가요 아래 다른 색으로 쓴 바다가 보이는 쪽으로','첫 문장 바로 아래에 다른 사람이 글을 썼다. 두 가지 색으로 이어진 괄호가 줄 사이에 남았다.'],
+  ['02d-return','두 사람이 자리를 옮긴 뒤에도 남은 두 줄','쓰던 두 사람은 다른 곳으로 갔다. 돌아온 독자의 화면에는 두 줄과 그 사이의 흔적이 여전히 남았다.'],
+  ['10-landing','다음 역은 아래에 달맞이역이라고 쓰인 지도','별도 실험이다. 도착한 곳의 첫 줄이 차 있었다. 자리 확인 응답이 늦는 사이에 쓴 달맞이역이 바로 아래 한 번만 남았다.']
+];
+const panels=[
+  {el:$('k-map'),x:3500,y:416,color:'#087962',light:'#bfe2d5',cities:[['서울',37.5665,126.978,-1],['부산',35.1796,129.0756,-1]]},
+  {el:$('e-map'),x:2080,y:274,color:'#b04662',light:'#f2ced4',cities:[['파리',48.8566,2.3522,1],['리옹',45.764,4.8357,-1]]}
+];
+const world=(k,e)=>({width:CHART.width+k+e,height:CHART.height+k+e,
+  geography:[[3488,416,k,k],[2080,288,e,e]].filter(a=>a[2])});
+const original=geography(world(0,0));
+function paint(panel,index,map,w) {
+  const {el,color,cities}=panel;
+  const width=el.clientWidth, height=el.clientHeight,ratio=Math.min(devicePixelRatio||1,3);
+  if (!width || !height) return;
+  if (el.width!==Math.round(width*ratio) || el.height!==Math.round(height*ratio)) {
+    el.width=Math.round(width*ratio);el.height=Math.round(height*ratio);
+  }
+  const g=el.getContext('2d');
+  g.setTransform(ratio,0,0,ratio,0,0);
+  g.clearRect(0,0,width,height);
+  const s=Math.min(width/188,height/203);
+  const cx=width/2,cy=height/2;
+  const center=map.forward(panel.x,panel.y);
+  function shore(model) {
+    const outline=new Path2D();
+    const c=model.forward(panel.x,panel.y);
+    for (const ring of coastlines[index]) {
+      for (let i=0;i<ring.length;i+=2) {
+        const q=model.forward(ring[i]*.1,ring[i+1]*.1);
+        const x=cx+(q.x-c.x)*s,y=cy+(q.y-c.y)*s;
+        if (!i) outline.moveTo(x,y); else outline.lineTo(x,y);
+      }
+      outline.closePath();
+    }
+    return outline;
+  }
+  const land=shore(map);
+  const tint=g.createRadialGradient(cx,cy,20*s,cx,cy,151*s);
+  tint.addColorStop(0,panel.light);tint.addColorStop(1,'#eaece4');
+  g.fillStyle=tint;g.fill(land,'evenodd');
+  g.lineWidth=.62;g.strokeStyle='#64827c43';
+  g.beginPath();
+  for(let x=cx%(20*s);x<width;x+=20*s){ g.moveTo(x,0);g.lineTo(x,height); }
+  for(let y=cy%(20*s);y<height;y+=20*s){ g.moveTo(0,y);g.lineTo(width,y); }
+  g.stroke();
+  g.lineJoin='round';g.lineWidth=1;g.strokeStyle=color+'bb';g.stroke(land);
+  g.setLineDash([2.6,3.5]);g.strokeStyle='#354c517e';
+  g.stroke(shore(original));g.setLineDash([]);
+  const points=cities.map(([name,lat,lon,dir])=>{
+    const q=gpsToCell(lat,lon,w);
+    return {name,dir,x:cx+(q.x+.5-center.x)*s,y:cy+(q.y+.5-center.y)*s};
+  });
+  const [a,b]=points;
+  g.lineWidth=1.8;g.strokeStyle=color;
+  g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();
+  g.font='650 '+(width<240?11:13)+'px -apple-system,system-ui,sans-serif';g.textBaseline='middle';
+  for(const {name,x,y,dir} of points) {
+    g.fillStyle=color;g.lineWidth=1.5;g.strokeStyle='white';
+    g.beginPath();g.arc(x,y,4.3,0,Math.PI*2);g.fill();g.stroke();
+    const right=x<42 || dir===1 && x<width-45;
+    g.textAlign=right?'left':'right';
+    const tx=x+(right?9:-9);
+    g.lineWidth=3.8;g.strokeText(name,tx,y);g.fillStyle='#1d3331';g.fillText(name,tx,y);
+  }
+}
+
+const finish=run.snapshots.length-1;
+const trajectory=[[0,0,0],...run.path];
+const offset=stage=>trajectory.findLastIndex(d=>d[0]<=run.snapshots[stage].hours*3600);
+let current=3,position=offset(3),timer,anim;
+const reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+const pretty=n=>n.toLocaleString('ko-KR');
+function draw(i) {
+  position=i;
+  const [,k,e]=trajectory[i];
+  const w=world(k,e),map=geography(w);
+  panels.forEach((p,j)=>paint(p,j,map,w));
+  const [a,b]=panels[0].cities.map(([,lat,lon])=>gpsToCell(lat,lon,w));
+  $('distance').textContent=Math.hypot(a.x-b.x,a.y-b.y).toFixed(2)+'칸';
+  $('world').textContent=pretty(w.width)+' × '+pretty(w.height);
+  for (const [id,n] of [['k-extra',k],['e-extra',e]]) $(id).textContent=n?'가로·세로 +'+n+'칸':'기본 크기';
+}
+function stage(n,instant=false) {
+  cancelAnimationFrame(anim);
+  current=n;
+  const at=run.snapshots[n],h=at.hours;
+  const time=h<1 ? Math.round(h*60)+'분' : (h>=24?Math.floor(h/24)+'일 ':'')+(h%24?h%24+'시간':'');
+  $('clock').textContent=(n===0?'처음':time.trim()+' 뒤')+'　'+(n+1)+' / '+(finish+1);
+  $('scene').textContent=stages[n][0];
+  $('observation').textContent=stages[n][1];
+  $('frame').value=n;
+  $('frame').setAttribute('aria-valuetext',$('clock').textContent+' '+stages[n][0]);
+  $('prev').disabled=n===0;
+  $('next').disabled=n===finish;
+  const goal=offset(n);
+  if (instant || reduced() || goal===position) return draw(goal);
+  const start=performance.now(),from=position;
+  function step() {
+    const t=Math.min(1,(performance.now()-start)/620);
+    const dest=Math.round(from+(goal-from)*t*t*(3-2*t));
+    if (dest!==position) draw(dest);
+    if (t<1) anim=requestAnimationFrame(step);
+  }
+  step();
+}
+function stop() {
+  clearInterval(timer);timer=null;
+  $('play').textContent='▶';$('play').setAttribute('aria-label','재생');
+}
+$('play').onclick=()=>{
+  if (timer) return stop();
+  if (current===finish) stage(0,true); else stage(current+1);
+  $('play').textContent='Ⅱ';$('play').setAttribute('aria-label','일시 정지');
+  timer=setInterval(()=>{if(current===finish)stop();else stage(current+1);},3400);
+};
+$('prev').onclick=()=>{stop();stage(Math.max(0,current-1));};
+$('next').onclick=()=>{stop();stage(Math.min(finish,current+1));};
+$('frame').oninput=e=>{stop();stage(Number(e.target.value),true);};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+$('checks').textContent=pretty(run.sampled)+'번 밀도를 관측했다. 지도가 '+run.changes+'번 변하는 동안 한글 뒷칸을 포함해 '+pretty(run.checks)+'칸의 내용과 위치 대응을 대조했다. 이번 실험에서 지도를 바꾸느라 잃은 글자는 없었다.';
+for(let i=0;i<=finish;i++) $('ticks').append(new Option('',i));
+const observer=new ResizeObserver(()=>draw(position));
+observer.observe(panels[0].el);
+stage(current,true);
+const buttons=[...document.querySelectorAll('[data-shot]')];
+function shot(i) {
+  buttons.forEach((btn,n)=>btn.setAttribute('aria-pressed',String(i===n)));
+  const [path,alt,caption]=chapters[i];
+  $('photo').src='/images/field/'+path+'.png';
+  $('photo').alt=alt;
+  $('caption').textContent=caption;
+}
+for(const [i,btn] of buttons.entries()) btn.onclick=()=>shot(i);
+shot(2);
