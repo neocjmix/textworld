@@ -231,3 +231,27 @@ nav+.enter { margin-left:14px; color:var(--teal) }
 }
 @media(max-width:400px) { nav a:last-child {display:none} }
 @media(max-width:345px) { .rounds button {padding:8px 9px; font-size:12px} }
+
+.shelf button { scroll-margin-top:62px; white-space:nowrap }
+.reel .train { height:auto; aspect-ratio:32/29 }
+.reel .train img { width:100% }
+.reel .train::after { display:none }
+.reel .address img { width:128%; left:42% }
+#towns { margin:20px 0 18px; border-top:1px solid var(--line); padding-top:17px }
+#towns h3 { margin:0 0 6px; font-size:19px; letter-spacing:-.05em }
+#towns p { font-size:14px; color:var(--mute); line-height:1.6 }
+.towns { margin-top:14px; border:1px solid var(--line); background:white; border-radius:5px;
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); overflow:hidden }
+.towns button { font-size:14px; font-weight:600; padding:5px 0 16px; cursor:zoom-in }
+.towns button:hover { color:var(--teal); text-decoration:underline }
+.towns button:focus-visible { outline-offset:-4px }
+.towns svg { display:block; width:82px; height:76px; margin:0 auto 4px; color:#506368; stroke:currentColor; fill:none; stroke-width:.63; stroke-linecap:round; stroke-linejoin:round }
+.towns button:hover svg { color:var(--teal) }
+@media(max-width:760px) {
+  .towns { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .towns button { font-size:13px; padding-bottom:12px }
+  .towns svg { width:min(73px,22vw); height:70px }
+  .shelf { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .shelf button { min-width:0; padding:11px 0 }
+  .reel .train { max-width:430px; margin:0 auto }
+}

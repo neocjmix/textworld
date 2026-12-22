@@ -19,7 +19,8 @@ const state = p => p.evaluate(()=>window.textworld.inspect());
 const snap = async (p, id) => {
   if (!shots) return;
   await mkdir(shots,{recursive:true});
-  await p.screenshot({path:shots+'/'+id+'.png',scale:'css'});
+  if (process.env.ORIGINALS) await p.waitForTimeout(400);
+  await p.screenshot({path:shots+'/'+id+'.png',scale:process.env.ORIGINALS?'device':'css'});
 };
 const here = [37.5665,126.978], south = [35.1796,129.0756];
 const client = async ([latitude,longitude],hash='') => {
@@ -79,6 +80,7 @@ try {
   assert.ok(hint.get('ink'));
   await b.click('#overview-toggle');
   await b.waitForFunction(()=>{const s=window.textworld.inspect().overview;return s.progress>.95 && s.mappedLand;});
+  await snap(a,'06-saved');
   const start = w.width;
   for (let i=0; i<3; i++) {
     const epoch = w.epoch;
@@ -134,6 +136,7 @@ try {
   write('B',end.x-2,end.y,'봄');
   const e=await client(south,saved.hash);
   await reached(e,place);
+  await snap(e,'07-erased');
   console.log('shared, then overwritten',{end,place});
   assert.deepEqual(errors,[]);
   console.log({ epoch:w.epoch, from:at, originalLink:target, ink:[list('한')[0].x,list('한')[0].y], map:w.geography, errors });

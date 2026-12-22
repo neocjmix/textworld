@@ -1609,3 +1609,8 @@ GM의 공개 이름을 bot-0001로 변경했다. 사람은 우상단 메뉴에�
 - 기본 도시 표식은 54px를 유지했다. 두 손가락으로 확대해 들어간 곳에서, 글·커서·조작부와 겹치지 않는 한 곳에만 82px 그림을 허용한다. 여백이 부족하면 원래 크기, 글자, 빈 마름모 순으로 줄인다. 키보드가 차지한 짧은 화면에는 큰 그림을 놓지 않는다.
 - 같은 건물을 쓰던 경복궁과 일반 한옥의 지붕을 나눴다. 추가한 12곳은 모두 Wikidata의 공개 좌표를 쓰고 그림은 직접 선을 그었다. 위치 자료는 [인천대교](https://www.wikidata.org/wiki/Q483949), [보통문](https://www.wikidata.org/wiki/Q717009), [한빛탑](https://www.wikidata.org/wiki/Q16100566), [경포대](https://www.wikidata.org/wiki/Q12583922), [울산바위](https://www.wikidata.org/wiki/Q56063386), [남이섬](https://www.wikidata.org/wiki/Q27308542), [83타워](https://www.wikidata.org/wiki/Q2472610), [간절곶](https://www.wikidata.org/wiki/Q10855091), [전동성당](https://www.wikidata.org/wiki/Q2942222), [무등산](https://www.wikidata.org/wiki/Q6931712), [갓바위](https://www.wikidata.org/wiki/Q5526958), [오동도](https://www.wikidata.org/wiki/Q16181364)에서 확인했다. [엑스포 기념광장 사진](https://www.haeahn.com/upload/prjctmain/20221114112539961124.jpg)으로 한빛탑의 비례를 참고했다. 사진은 앱에 포함하지 않았다.
 - 기본·12월·98칸 확장 지형에서 12개 지점에 각각 2배로 접근해 좌표와 그림을 대조했다. 같은 칸으로 뭉치는 실제 건물은 하나만 대표하고, 도시나 표식을 눌러 위치를 이동하는 동작은 없다.
+
+### 83. 같은 장면을 내 손으로 확인하는 기록
+
+- 공개 기록에서 [막차](https://textworld-production-987c.up.railway.app/field-notes.html#train), [북적일 때](https://textworld-production-987c.up.railway.app/field-notes.html#busy), [공유한 곳](https://textworld-production-987c.up.railway.app/field-notes.html#address)으로 바로 들어갈 수 있다. 이전 동작은 b1ba1b7과 ffff93a를 각각 따로 열고 같은 대사와 위치에서 다시 찍었다. 휴대폰 320×290px는 키보드가 차지하는 높이만 재현한 시험이다. 지도 내부에는 실험 버튼이나 조작 설명을 넣지 않았다.
+- [지명](https://textworld-production-987c.up.railway.app/field-notes.html#city)에서 열두 곳의 선 그림을 선택하면 당시 휴대폰 화면이 열린다. 축소 사진에서 지명이 겹치고 건물 바닥이 잘려 첫 화면은 실제 지도의 벡터를 사용했다. 원본은 선택할 때만 받는다. 사진은 전부 임시 재현에서 촬영했고 이 페이지는 실시간 접속이나 위치 공유를 하지 않는다.

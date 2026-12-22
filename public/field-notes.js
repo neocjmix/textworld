@@ -1,5 +1,6 @@
 // This read-only diagram uses the same map projection and the discrete output
 // of the accelerated engine run. It has no world connection or visitor data.
+import { placeDrawing } from './place-art.js';
 import { showComparison } from './field-stress.js';
 import { CHART, geography } from '../shared/geography.js';
 import { gpsToCell } from '../shared/world.js';
@@ -215,6 +216,21 @@ const reels={
     ['52-another-line',100,44,'답했던 사람도 돌아왔다','두 사람이 떠나 있던 동안 세 번째 손이 왔다. 국수를 제안한 사람의 오른쪽 가장자리에 초록과 주황 점이 생겼다.'],
     ['44-on-return',43,31,'뒤늦게 온 주문','두 사람이 다시 글 근처로 오자 ‘두 그릇 주세요’가 보였다. 새 줄을 읽고 나면 다음 방문 때 다시 빛나지 않았다.'],
   ],
+  train:[
+    ['train-before',50,50,'“뭐가 들리는데요”','예전 화면에서 두 번째 줄이 버튼에 가렸다. 첫 사람이 키보드를 열어 둔 채 기다렸다. 그 아래에 답할 자리가 나오지 않았다.'],
+    ['train-after',50,50,'한 줄 더 들어갈 틈','같은 글, 같은 화면이다. 왼쪽 아래 버튼 옆에 초록색 원이 나타났다. 이 자리에서 첫 사람이 “멀리 기차 소리요”라고 썼다.'],
+    ['train-end',50,50,'열여덟 번째 말은 “기다려”','아홉 번째 줄부터 세 번째 손이 끼어들었다. 세 창 모두 화면을 밀지 않고 끝까지 썼다. 키보드를 열면 320×290px가 남는 조건만 재현했다.'],
+  ],
+  busy:[
+    ['busy-before',37,34,'“벌써 막차래”','네 창을 따로 열었다. 오른쪽 멀리에서 누군가 “잠깐만”을 쓰자 막차 아래의 파란 원이 사라졌다.'],
+    ['busy-after',37,34,'같은 순간에 다시 서니','다시 그곳에서 같은 순서로 썼다. 이번에는 가장 가까이 보이는 말 아래 원이 남아 있다. 초록색 손으로 그 원을 짚었다.'],
+    ['busy-response',37,44,'“뛰어갈게”','첫 사람에게서 보이는 화면이다. 아래의 “문 닫아”가 더 최근에 쓰였어도, 먼저 주고받던 말에 한 줄을 이을 수 있다.'],
+  ],
+  address:[
+    ['06-saved',34,43,'글을 다 쓰고 보낸 주소','한 사람이 “한글이 여기까지 들리나요” 끝에 커서를 두고 공유를 눌렀다. 이후 이 동네의 땅이 세 차례 더 늘어났다.'],
+    ['07-follow',32,43,'글줄과 땅이 조금씩 벌어졌다','새 창으로 주소를 열었다. 땅이 늘어난 칸과 끝 글자의 차이는 가로 세 칸, 세로 한 칸. 글이 남아 있어 원래 쓰던 칸으로 왔다.'],
+    ['07-erased',34,41,'누군가 ‘요’를 ‘봄’으로 바꿨다','다음 방문자에게는 원래 땅의 위치가 열렸다. 주소에 문장을 담지 않아서 사라진 글은 살리지 않는다.'],
+  ],
   chain:[
     ['24-wave',43,44,'도와 도','서로 다른 두 사람이 같은 글자로 단어를 잇자 ‘도’와 ‘도’ 밑에 짧은 선이 생겼다.'],
     ['25-clock',43,40,'시와 시','세 번째 사람이 ‘시계’를 보탰다. 가운데 ‘도시’를 ‘편지’로 덮었더니 두 곳의 밑줄이 모두 사라졌다.'],
@@ -246,9 +262,27 @@ const reels={
     ['21-stars',50,38,'경주 · 첨성대','작은 표식에는 이동 버튼이 없다. 그 위에서도 그대로 종이를 밀거나 글을 쓸 수 있다.'],
   ],
 };
+const headings={
+  race:['같은 빈 줄을','두 사람이 짚었다.','첫 줄을 읽은 두 사람이 동시에 답을 적었다. 앞사람의 글이 내 화면에 도착하기 전에 써 버리면 어떻게 될까?'],
+  home:['국수를 먹자고 쓴 뒤','다시 와 보니','누군가 답을 남겼다. 첫마디를 쓴 사람과 대답한 사람은 나중에 같은 소식을 발견할 수 있을까?'],
+  train:['“그쪽도 들리나요”','“멀리 기차 소리요”','키보드를 펼친 채 손가락으로 종이를 한 번도 밀지 않았다. 세 창에서 한 줄씩 말을 주고받으면 몇 번째 줄까지 이어질까?'],
+  busy:['“벌써 막차래”','“뛰어갈게”','내 앞에서 말을 걸었다. 대답하기 전 옆에서 두 사람이 다른 말을 썼다. 이때 내 손가락은 어디를 향할까?'],
+  address:['땅이 더 커져도','그 글을 찾을 수 있을까?','한 번 복사한 주소를 지형이 바뀐 뒤에도 열어 봤다. 마지막 글자마저 달라지면 어떻게 될까?'],
+  city:['도시가 보인다.','한 번 더 들여다본다.','작은 지도에서 도시와 건물은 같은 칸에 겹치기도 한다. 한 장소를 가까이 당겨 보고, 그 자리에 글이 가득 차면 표식이 어디까지 물러나는지 살폈다.'],
+  later:['두 사람이 떠난 뒤','한 단어가 더 생겼다.','대답을 남기고 떠난 사람도 다음에 돌아와 새 글을 알아볼 수 있을까?'],
+  verse:['누군가 한 줄을 보태자','잎사귀가 돋았다.','서로 다른 세 손이 같은 열에 말을 이었다. 중간 한 줄이 지워졌을 때도 표식은 남아 있을까?'],
+  together:['내가 서 있는 칸에','한 사람이 더 왔다.','자리를 피하지 않고 그대로 서 있어 봤다. 두 사람이 같은 색을 고른 경우도 살폈다.'],
+  call:['“안녕” 하고','한동안 기다려 봤다.','사람이 없는 동네에서 쓴 첫마디. 다른 사람이 오기 전에 봇이 한 줄을 남기면 다음에는 누가 잇게 될까?'],
+};
 function shelf(section) {
+ const title=section.querySelector('h2'),intro=section.querySelector('.intro p');
+ const original=[title.firstChild.textContent,title.lastChild.textContent,intro.textContent];
  const reelButtons=[...section.querySelectorAll('[data-reel]')];
  function selectReel(id) {
+  const [one,two,lead]=headings[id] || original;
+  title.replaceChildren(one,document.createElement('br'),two);
+  intro.textContent=lead;
+  if(section.id==='links') $('towns').hidden=id!=='city';
   for (const btn of reelButtons) btn.setAttribute('aria-pressed',String(btn.dataset.reel===id));
   const frames=reels[id].map(([file,x,y,title,caption])=>{
     const frame=document.createElement('div'), label=document.createElement('h3');
@@ -262,7 +296,8 @@ function shelf(section) {
     img.style.transform='translate(-'+x+'%,-'+y+'%)';
     if (x===100) img.style.left='100%';
     if (id==='together') btn.className='hands';
-    if (['verse','call','hello','home','race'].includes(id)) btn.className='long';
+    if (id==='train' || id==='address') btn.className=id;
+    if (['verse','call','hello','home','race','busy'].includes(id)) btn.className='long';
     btn.append(img);
     btn.onclick=()=>enlarge(img);
     label.textContent=title;
@@ -272,11 +307,31 @@ function shelf(section) {
   });
   section.querySelector('.reel').replaceChildren(...frames);
  }
- for (const btn of reelButtons) btn.onclick=()=>selectReel(btn.dataset.reel);
- selectReel(reelButtons[0].dataset.reel);
+ const jump=()=>reelButtons.find(btn=>'#'+btn.id===location.hash);
+ for (const btn of reelButtons) btn.onclick=()=>{
+   selectReel(btn.dataset.reel);
+   history.replaceState(null,'','#'+btn.id);
+ };
+ const first=reelButtons[0].dataset.reel;
+ function fromAddress() {
+   const btn=jump();
+   if (btn) {
+     selectReel(btn.dataset.reel);
+     section.scrollIntoView({block:'start'});
+   } else if (location.hash==='#'+section.id) selectReel(first);
+ }
+ selectReel(jump()?.dataset.reel || first);
+ if(jump()) window.addEventListener('load',fromAddress,{once:true});
+ window.addEventListener('hashchange',fromAddress);
 }
 shelf($('live'));
 shelf($('links'));
+for (const btn of $('towns').querySelectorAll('button')) {
+  const svg=placeDrawing(btn.dataset.art);
+  svg.setAttribute('aria-hidden','true');
+  btn.prepend(svg);
+  btn.onclick=()=>enlarge({src:'/images/field/detail-'+btn.dataset.art+'.png',alt:btn.getAttribute('aria-label')});
+}
 showComparison();
 
 const pairSteps=[

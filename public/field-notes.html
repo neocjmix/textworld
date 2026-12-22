@@ -13,7 +13,7 @@
 <body>
 <header>
   <a href="/" class="brand" aria-label="Literally 지도 열기">Litera<i>l</i><b>l</b>y<span>.</span></a>
-  <span class="edition">관찰 기록 &nbsp; 05</span>
+  <span class="edition">관찰 기록 &nbsp; 06</span>
   <nav aria-label="기록 목차"><a href="#street">시 한 편</a><a href="#sight">두 그릇</a><a href="#live">함께</a><a href="#atlas">45일</a><a href="#links">이어서</a></nav>
   <a class="enter" href="/">지도 열기 ↗</a>
 </header>
@@ -122,10 +122,13 @@
       </div>
       <p>‘안녕’이라고 쓴 창을 그대로 뒀다. 한 사람이 답하면 첫 사람이 또 한 줄을 보탤 수 있을까? 두 사람이 동시에 대답하면 어느 쪽 말이 남을까?</p>
     </div>
-    <div class="shelf" role="group" aria-label="세 가지 대화 실험">
-      <button type="button" data-reel="hello" aria-pressed="true">인사 한마디</button>
-      <button type="button" data-reel="race" aria-pressed="false">동시에 답하면</button>
-      <button type="button" data-reel="home" aria-pressed="false">돌아와 보면</button>
+    <div class="shelf" role="group" aria-label="다른 사람이 쓰고 있을 때">
+      <button type="button" id="hello" data-reel="hello" aria-pressed="true">인사 한마디</button>
+      <button type="button" id="race" data-reel="race" aria-pressed="false">동시에 답하면</button>
+      <button type="button" id="home" data-reel="home" aria-pressed="false">돌아와 보면</button>
+      <button type="button" id="train" data-reel="train" aria-pressed="false">막차</button>
+      <button type="button" id="busy" data-reel="busy" aria-pressed="false">북적일 때</button>
+      <button type="button" id="address" data-reel="address" aria-pressed="false">공유한 곳</button>
     </div>
     <div class="reel" aria-live="polite"></div>
     <p class="footnote">각 장면을 누르면 전체 화면이 열린다. 같은 좌표와 미리 쓴 대사로 브라우저를 움직여 본 기록이다. 셋이 말할 자리를 만들 수 있는지 확인했다. 실제로 누가 먼저 말할지는 아직 모른다. <a href="#voices">두 사람이 서로 찾아가는 과정 보기 ↓</a></p>
@@ -139,14 +142,32 @@
       <p>‘파도’라고 썼다. 한 줄 아래에 누군가 ‘도시’를 적자 두 글자 밑에 가는 선이 그어졌다. 둘이 시작한 놀이를 세 번째 사람이 발견하면 어떻게 될까?</p>
     </div>
     <div class="shelf" role="group" aria-label="확대해서 볼 장면">
-      <button type="button" data-reel="chain" aria-pressed="true">끝말잇기</button>
-      <button type="button" data-reel="later" aria-pressed="false">다시 온 날</button>
-      <button type="button" data-reel="verse" aria-pressed="false">한 줄씩</button>
-      <button type="button" data-reel="together" aria-pressed="false">같은 칸</button>
-      <button type="button" data-reel="call" aria-pressed="false">봇의 인사</button>
-      <button type="button" data-reel="city" aria-pressed="false">지명</button>
+      <button type="button" id="chain" data-reel="chain" aria-pressed="true">끝말잇기</button>
+      <button type="button" id="later" data-reel="later" aria-pressed="false">다시 온 날</button>
+      <button type="button" id="verse" data-reel="verse" aria-pressed="false">한 줄씩</button>
+      <button type="button" id="together" data-reel="together" aria-pressed="false">같은 칸</button>
+      <button type="button" id="call" data-reel="call" aria-pressed="false">봇의 인사</button>
+      <button type="button" id="city" data-reel="city" aria-pressed="false">지명</button>
     </div>
     <div class="reel" aria-live="polite"></div>
+    <div id="towns" hidden>
+      <h3>손가락을 벌려 본 열두 곳</h3>
+      <p>글과 커서 사이에 여백이 있으면 그림이 조금 더 커진다. 아래에서 지명을 누르면 그곳을 확대했던 휴대폰 화면이 열린다.</p>
+      <div class="towns">
+        <button type="button" aria-haspopup="dialog" data-art="cables" aria-label="인천 · 인천대교 확대 화면">인천대교</button>
+        <button type="button" aria-haspopup="dialog" data-art="gate" aria-label="평양 · 보통문 확대 화면">보통문</button>
+        <button type="button" aria-haspopup="dialog" data-art="hanbit" aria-label="대전 · 한빛탑 확대 화면">한빛탑</button>
+        <button type="button" aria-haspopup="dialog" data-art="pavilion" aria-label="강릉 · 경포대 확대 화면">경포대</button>
+        <button type="button" aria-haspopup="dialog" data-art="crags" aria-label="설악산 · 울산바위 확대 화면">울산바위</button>
+        <button type="button" aria-haspopup="dialog" data-art="poplars" aria-label="춘천 · 남이섬 확대 화면">남이섬</button>
+        <button type="button" aria-haspopup="dialog" data-art="tower83" aria-label="대구 · 83타워 확대 화면">83타워</button>
+        <button type="button" aria-haspopup="dialog" data-art="cape" aria-label="울산 · 간절곶 확대 화면">간절곶</button>
+        <button type="button" aria-haspopup="dialog" data-art="brick" aria-label="전주 · 전동성당 확대 화면">전동성당</button>
+        <button type="button" aria-haspopup="dialog" data-art="columns" aria-label="광주 · 무등산 확대 화면">무등산</button>
+        <button type="button" aria-haspopup="dialog" data-art="rocks" aria-label="목포 · 갓바위 확대 화면">갓바위</button>
+        <button type="button" aria-haspopup="dialog" data-art="wooded" aria-label="여수 · 오동도 확대 화면">오동도</button>
+      </div>
+    </div>
     <p class="footnote">확대된 장면을 누르면 휴대폰 화면 전체가 열린다. 임시 지도에서 브라우저별로 시작 위치와 쓸 말을 정했다. 봇의 첫 인사만 자동으로 도착할 때까지 기다렸다. 같은 장소에 실제 사람들이 모였다는 뜻은 아니다.</p>
   </section>
   <section class="atlas" id="atlas" aria-labelledby="title">
