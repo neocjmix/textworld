@@ -317,7 +317,7 @@ export function createTraceLayer(host, repaint) {
       if (!data) return last;
       last = traceMarks(state, data, people, holes,memory);
       const color=c=>hue(state.regions.versions.get(c.version)?.palette);
-      dot=nextDot(state,data,memory,[...holes,...(state.labels||[])],find,color);
+      dot=nextDot(state,data,memory,[...holes,...(state.labels||[])],find,color,dot);
       if(dot) {
         hollow.style.transform='translate('+dot.x.toFixed(1)+'px,'+dot.y.toFixed(1)+'px)';
         hollow.style.color=dot.ink;

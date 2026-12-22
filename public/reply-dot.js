@@ -20,15 +20,15 @@ export function freeRow({world,cells,regions,peers,selfId,cursor},to) {
   return true;
 }
 
-export function nextDot(state,data,memory,holes,find,color) {
+export function nextDot(state,data,memory,holes,find,color,previous) {
   const {world,cell,size,camera,cursor}=state;
   if(!data || !state.readyForReply || cell.height<20) return;
-  const [questions,,groups=[],,solo]=data;
+  const [questions,,groups=[],,solo,others=[]]=data;
   const page=c=>project(c,world,camera,cell,size);
   const readable=c=>inkPoint(c,state,holes).inside;
   const hand=page(cursor);
   let best;
-  function offer(first,last,rank) {
+  function offer(first,last,priority=0) {
     if(!first || !last || memory.writtenHere(last.version))return;
     const line=page(last);
     if(!readable(first) || !readable(last) || Math.abs(near(last.x,first.x,world.width))>3)return;
@@ -41,7 +41,11 @@ export function nextDot(state,data,memory,holes,find,color) {
     if(x<rx || x>size.width-rx || y<ry || y>size.height-ry ||
         Math.abs(x-hand.x)<rx && Math.abs(y-hand.y)<ry ||
         holes.some(box=>x+rx>box.left && x-rx<box.right && y+ry>box.top && y-ry<box.bottom))return;
-    const score=Math.hypot(x-size.width/2,y-size.height/2)+rank*size.height;
+    // A nearby answer to a line I wrote gets four rows of preference.
+    // Moving a little further can still put a different line in reach.
+    // Keep the old opening over a near tie while the reader aims a finger.
+    const held=previous?.from.version===last.version && previous.to.x===to.x && previous.to.y===to.y;
+    const score=Math.hypot(x-hand.x,y-hand.y)-cell.height*(priority+(held?1:0));
     if(best && best.score<=score || !freeRow(state,to))return;
     best={to,epoch:world.epoch,score,x,y,rx,ry,ink:color(last),from:last,
       key:[world.epoch,to.x,to.y,last.version].join('/'),
@@ -52,22 +56,22 @@ export function nextDot(state,data,memory,holes,find,color) {
     if(!run.every(Boolean))continue;
     // An old line can scroll behind a control as the paper fills up.
     // Require the final exchange on glass, still validating every stamp.
-    offer(run.at(-2),run.at(-1),0);
+    offer(run.at(-2),run.at(-1),run.some(c=>memory.writtenHere(c.version))?4:0);
   }
   for(const [start,end,answer,resident] of questions) {
     const a=find(state,start),z=find(state,end);
     if(!a || !z || !readable(z))continue;
     const b=answer?find(state,answer):a;
     if(answer && (!b || wrap(b.y-a.y,world.height)!==1))continue;
-    offer(a,b,resident?1:0);
+    offer(a,b,answer && memory.writtenHere(z.version)?4:resident?-size.height/cell.height:0);
   }
-  if(solo) {
-    const [a,z]=solo.map(c=>find(state,c));
+  for (const entry of solo ? [solo,...others] : []) {
+    const [a,z]=[find(state,entry[0]),find(state,entry[1])];
     // A live offer ends as soon as the writer's hand leaves the line,
     // including the interval before the next neighbourhood update.
-    const live=solo[2];
+    const live=entry[2];
     if(z && readable(z) && (!live || [...state.peers.values()].some(p=>p.id!==state.selfId &&
-        p.y===z.y && p.x===wrap(z.x+z.width,world.width))))offer(a,a,live?-1:0);
+        p.y===z.y && p.x===wrap(z.x+z.width,world.width))))offer(a,a,live?1:0);
   }
   if(best) best.holes=holes;
   return best;

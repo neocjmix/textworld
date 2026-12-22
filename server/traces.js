@@ -339,14 +339,26 @@ export class TraceIndex {
         if (shared.length>12) { shared.sort(compare); shared.length=12; }
       }
       const { x, y, id } = actor.peer;
-      let live;
+      // A newly paused line can still be outside the glass or under a
+      // control. Keep a bounded set *within the subscription* so the phone
+      // can choose one readable line near the hand. No new remote cues.
+      const current=[];
+      const distance=(a,b,n)=>Math.abs(wrap(a-b+n/2,n)-n/2);
       if (actor.horizon && active?.get && active.size>1) for(const index of chunks) {
         if (!this.starts.has(index)) continue;
         for(const row of currentLines(index)) {
           if(row.anchor.author===id || !visible(row.end) || !visible(row.hand))continue;
-          if(!live || row.end.version>live[1][2])live=[packed(row.anchor),packed(row.end),1];
+          const score=distance(x,row.anchor.x,world.width)+3*distance(y,row.anchor.y,world.height);
+          let place=0;
+          while (place<current.length && (score>current[place].score ||
+            score===current[place].score && row.end.version<=current[place].end.version)) place++;
+          if (place<4) {
+            current.splice(place,0,{...row,score});
+            if (current.length>4) current.pop();
+          }
         }
       }
+      const live=current.map(row=>[packed(row.anchor),packed(row.end),1]);
       const nearby=inkRange(world,x,y,alone);
       // Outside the observation: a coarse direction of ink. No phrase, name,
       // exact coordinate or version. Never signal your own question to you.
@@ -393,8 +405,8 @@ export class TraceIndex {
       if (!distant.length) distant.push(...exchanges);
       // Only a short-lived hint on the existing socket. The GM receives
       // no coordinates, identities or text about that other line.
-      if (distant.length || shared.length || human || live) yieldToReaders?.();
-      if (shared.length || live) {
+      if (distant.length || shared.length || human || live.length) yieldToReaders?.();
+      if (shared.length || live.length) {
         const used=new Set(), paths=[];
         for (const line of shared.sort(compare)) {
           if (line.some(c=>used.has(c))) continue;
@@ -404,7 +416,11 @@ export class TraceIndex {
             invitation(line) && !line.some(c=>c.author===id) ? 1 : 0]);
           if (paths.length===3) break;
         }
-        if(live)return [close,[],paths,threads,live];
+        if (live.length) {
+          const packet=[close,[],paths,threads,live[0]];
+          if (live.length>1) packet.push(live.slice(1));
+          return packet;
+        }
         return threads.length ? [close,distant,paths,threads] : [close,distant,paths];
       }
       if (threads.length) return [close,distant,[],threads];

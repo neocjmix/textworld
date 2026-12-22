@@ -142,3 +142,22 @@ test('a paused hand invites only other readers who already see both the ink and 
   now+=45000;
   assert.equal(read(),null);
 });
+
+test('a crowd offers at most four local lines, nearest first, excluding the reader and unknown chunks',t=>{
+  let now=1000;
+  const w=new World({width:1024,height:512,now:()=>now});
+  t.after(()=>w.close());
+  const people=new Map();
+  for (const x of [2,10,18,26,34,42,50,62]) {
+    const id='writer'+x;
+    const {seq,cursor}=w.applyWrite({author:id,id:id+':input:1',x,y:3,text:'안녕',epoch:1});
+    people.set(id,{peer:{...cursor,id},horizon:true,settledAt:now,lastInkAt:now,lastInkSequence:seq});
+  }
+  now+=1000;
+  const idx=new TraceIndex(w), reader=people.get('writer2');
+  const packet=idx.sample(people)(reader,new Set([0,1]));
+  assert.deepEqual([packet[4],...packet[5]].map(s=>s[0][0]),[10,18,26,34]);
+  const single=idx.sample(people)(reader,new Set([1]));
+  assert.deepEqual([single[4],...single[5]].map(s=>s[0][0]),[34,42,50]);
+  assert.ok(!JSON.stringify(packet).includes('writer'));
+});
