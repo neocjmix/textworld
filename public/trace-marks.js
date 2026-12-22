@@ -363,6 +363,7 @@ export function createTraceLayer(host, repaint) {
   return {
     clear,
     remember:memory.remember,
+    rested:(...args)=>memory.rested(...args),
     touch: event=>hitDot(dot,host,event),
     confirm: (held,event,state)=>confirmDot(held,hitDot(dot,host,event),state),
     openingAt: state => openingAt(state,data),

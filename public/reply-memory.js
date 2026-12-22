@@ -1,8 +1,12 @@
-// Only versions of a few questions, vertical words or joined lines,
+import { cellKey, wrap } from '../shared/world.js';
+import { isolatedEnd, LINE_LIFE } from '../shared/short-line.js';
+import { touchedLine } from '../shared/ink-address.js';
+
+// Only versions of a few openings, one last quiet line and joined lines,
 // and the last head it saw. Never store the words, a peer id or a location.
 // This ring is local; it is not part of a handshake, observation or request.
 export const REPLIES_KEY = 'literally-replies-v1';
-const day = 86400000, max = 8;
+const day = 86400000, max = 8, lone = -1;
 const version = n=>Number.isSafeInteger(n) && n>0;
 export function createReplyMemory(storage,clock=Date.now) {
   let saved=[];
@@ -13,7 +17,7 @@ export function createReplyMemory(storage,clock=Date.now) {
       if (raw && raw.length<2048) {
         const rows=JSON.parse(raw);
         if (Array.isArray(rows)) saved=rows.filter(row=>Array.isArray(row) && row.length===3 &&
-          version(row[0]) && Number.isSafeInteger(row[1]) && (row[2]===0 || version(row[2]))).slice(-max);
+          version(row[0]) && Number.isSafeInteger(row[1]) && (row[2]===lone || row[2]===0 || version(row[2]))).slice(-max);
       }
     } catch { /* Private storage is optional. */ }
     saved=saved.filter(([,t])=>clock()>=t && clock()-t<day);
@@ -29,6 +33,7 @@ export function createReplyMemory(storage,clock=Date.now) {
   function keep(n,at) {
     refresh();
     if (saved.some(([id])=>id===n)) return;
+    if (saved.length>=max) saved=saved.filter(row=>row[2]!==lone);
     saved=[...saved.slice(1-max),[n,at,0]];
     save();
   }
@@ -36,12 +41,34 @@ export function createReplyMemory(storage,clock=Date.now) {
     remember(n,opening=true) {
       if (!version(n)) return;
       if (opening) { keep(n,clock()); return; }
-      // A lone word is ephemeral. Promote its receipt only when a second
-      // hand has actually joined it while this page is still open.
+      // Typing alone puts no record in storage.
       recent.set(n,clock());
       if (recent.size>128) recent.delete(recent.keys().next().value);
     },
+    rested(n,cursor,world,cells) {
+      if (!recent.has(n)) return;
+      const row=touchedLine(cursor,world,cells);
+      if (!row?.after || row.touched.version!==n) return;
+      const {head}=row, now=clock();
+      const mine=c=>recent.has(c.version) && now>=recent.get(c.version) && now-recent.get(c.version)<LINE_LIFE;
+      const getCell=(x,y)=>cells.get(cellKey(wrap(x,world.width),wrap(y,world.height)));
+      const end=isolatedEnd({width:world.width,getCell},head,mine);
+      if (!end || end.version!==n || wrap(end.x+end.width,world.width)!==cursor.x) return;
+      // Two rows from one paste would share a receipt. Never guess.
+      for (const c of cells.values()) if (c.version===head.version && c.y!==head.y && c.width && c.text.trim()) return;
+      refresh();
+      if (this.own(head.version)) return;
+      const kept=saved.filter(row=>row[2]!==lone);
+      if (kept.length>=max) return;
+      saved=[...kept,[head.version,recent.get(head.version),lone]];
+      save();
+    },
     together(ids) {
+      if (ids.length>1 && saved.some(([n,,s])=>s===lone && ids.includes(n))) {
+        refresh();
+        const row=saved.find(([n,,s])=>s===lone && ids.includes(n));
+        if (row) {row[2]=0; save();}
+      }
       for (const n of ids) if (recent.has(n)) {
         const at=recent.get(n);
         recent.delete(n);

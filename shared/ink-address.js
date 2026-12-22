@@ -8,6 +8,11 @@ const reach=64;
 const ink=c=>c && (c.width===0 || !!c.text?.trim());
 export function inkHint(point,world,cells,epoch=world.epoch) {
   if (!Number.isSafeInteger(epoch) || epoch<1) return;
+  const row=touchedLine(point,world,cells);
+  if (row) return [epoch,row.head.version,row.touched.version,row.span,row.after].map(n=>n.toString(36)).join('.');
+}
+
+export function touchedLine(point,world,cells) {
   const at=i=>cells.get(cellKey(wrap(point.x-i,world.width),point.y));
   const after=ink(at(0)) ? 0 : 1;
   const touched=at(after);
@@ -22,7 +27,7 @@ export function inkHint(point,world,cells,epoch=world.epoch) {
       const head=at(span);
       if (!head?.width || !Number.isSafeInteger(head.version) || head.version<1 ||
           !Number.isSafeInteger(touched.version) || touched.version<1) return;
-      return [epoch,head.version,touched.version,span,after].map(n=>n.toString(36)).join('.');
+      return {head,touched,span,after};
     }
   }
 }

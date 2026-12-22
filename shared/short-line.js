@@ -1,4 +1,4 @@
-import { keywordOf } from '../shared/thing-words.js';
+import { keywordOf } from './thing-words.js';
 
 // A recent, isolated line can be a destination in an otherwise empty
 // neighbourhood. Read what remains on the paper. No excerpt, name,
@@ -7,7 +7,14 @@ export const LINE_LIFE=15*60000;
 const filled=c=>c && (!c.width || !!c.text?.trim());
 export function shortLine(world,start,eligible,paired=false) {
   const age=world.now()-start.updatedAt;
-  if (age<0 || age>=LINE_LIFE || !start.width || !eligible(start)) return;
+  if (age<0 || age>=LINE_LIFE) return;
+  return isolatedEnd(world,start,eligible,paired);
+}
+
+// A local draft has no author field on the wire. In that case the caller
+// must verify ownership of every glyph by its own acknowledgments.
+export function isolatedEnd(world,start,eligible,paired=false) {
+  if (!start.width || !eligible(start)) return;
   const at=(x,y=0)=>world.getCell(start.x+x,start.y+y);
   if (at(0)?.version!==start.version || filled(at(-1)) || filled(at(-2))) return;
   // Don't draw attention away from an exchange or towards a vertical list.

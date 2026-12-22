@@ -63,3 +63,34 @@ test('only joined lines are promoted, the latest of my own rows matters, and a s
   assert.ok(!memo.own(3));
   assert.ok(!memo.own(9));
 });
+
+test('one quiet line may wait, never displacing questions. A second hand makes its place permanent for the day',()=>{
+  let raw='',now=10;
+  const storage={getItem:()=>raw,setItem:(k,v)=>raw=v,removeItem:()=>raw=''};
+  const open=()=>createReplyMemory(storage,()=>now);
+  const memo=open();
+  const line=(n,text='밤')=>{
+    const cells=new Map([['0,0',{version:n,x:0,y:0,width:2,text}],
+      ['1,0',{version:n,x:1,y:0,width:0,leadX:0}],
+      ['2,0',{version:n+1,x:2,y:0,width:2,text:'길'}],
+      ['3,0',{version:n+1,x:3,y:0,width:0,leadX:2}]]);
+    memo.rested(n+1,{x:4,y:0},{width:256,height:128},cells);
+  };
+  for(let n=1;n<=20;n++) memo.remember(n,false);
+  line(1);line(3);
+  assert.deepEqual(JSON.parse(raw),[[3,now,-1]]);
+  line(5,'?');
+  assert.deepEqual(JSON.parse(raw),[[3,now,-1]]);
+  const later=open();
+  assert.deepEqual(later.together([3,21]).note,[3,21]);
+  assert.deepEqual(JSON.parse(raw),[[3,now,0]]);
+  line(7);
+  for(let n=30;n<37;n++) later.remember(n);
+  line(9);
+  const saved=JSON.parse(raw);
+  assert.deepEqual(saved.map(([n])=>n),[3,30,31,32,33,34,35,36]);
+  now+=86400000;
+  assert.equal(open().own(3),false);
+  line(11);
+  assert.equal(raw,'');
+});

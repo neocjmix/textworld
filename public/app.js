@@ -176,6 +176,13 @@ function showOverviewMark(shown) {
   overviewMark.classList.toggle('shown', shown);
 }
 const wayfinding = createWayfinding($('wayfinding'), schedule);
+let settlingLine, settleTimer;
+function leaveLine() {
+  if (settlingLine && connected && !composing && !pending.size && !actions.size && !drag && !pinch)
+    wayfinding.rested(settlingLine,cursor,world,cells);
+}
+addEventListener('pagehide',leaveLine);
+document.addEventListener('visibilitychange',()=>{if (document.hidden) leaveLine();});
 const overview = createOverview({ host: $('viewport'), onTransition: side => { haptic(); showOverviewMark(side); },
   state: () => ({ world, cursor, selfColor: peers.get(selfId)?.color, cursorScreen: cursorScreen() }),
   onActive(active) {
@@ -1439,7 +1446,16 @@ function connect() {
       }
     } else if (message.type === 'ack') {
       browserMeasurements.ack(message.id);
-      if (message.seq) wayfinding.remember(message.seq,!!(message.question || message.verse));
+      clearTimeout(settleTimer);
+      settlingLine=undefined;
+      if (message.seq) {
+        const opening=!!(message.question || message.verse);
+        wayfinding.remember(message.seq,opening);
+        if (!opening) {
+          settlingLine=message.seq;
+          settleTimer=setTimeout(leaveLine,2350);
+        }
+      }
       const predicted = actions.get(message.inputSequence)?.prediction;
       if (message.epoch === world.epoch && predicted && message.cursor
         && (predicted.x !== message.cursor.x || predicted.y !== message.cursor.y)) {

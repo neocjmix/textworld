@@ -1,6 +1,6 @@
 import { cellKey, wrap } from '../shared/world.js';
 import { readAcrostic, packAcrostic, missingPart, offeredTo, residentInitial } from './acrostic.js';
-import { shortLine } from './short-line.js';
+import { shortLine } from '../shared/short-line.js';
 import { wordChainReader } from './word-chain.js';
 import { chunkOf } from '../shared/regions.js';
 import { inkRange } from './ink-range.js';

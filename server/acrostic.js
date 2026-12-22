@@ -1,6 +1,6 @@
 import { keywordOf } from '../shared/thing-words.js';
 import { wrap } from '../shared/world.js';
-import { LINE_LIFE } from './short-line.js';
+import { LINE_LIFE } from '../shared/short-line.js';
 
 const syllable = /^[가-힣]$/u;
 const ink = c => !!c && (!c.width || !!c.text?.trim());

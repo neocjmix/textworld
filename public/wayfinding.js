@@ -126,7 +126,7 @@ export function createWayfinding(host, repaint) {
     last = groups;
   }
   return {
-    remember:traces.remember,
+    remember:traces.remember, rested:traces.rested,
     touch:traces.touch, confirm:traces.confirm,
     single:()=>last.length===1 && last[0].count===1 ? last[0] : null,
     openingAt: state => traces.openingAt(state),

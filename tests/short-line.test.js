@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../server/world.js';
 import { TraceIndex, browserInk } from '../server/traces.js';
-import { LINE_LIFE, shortLine } from '../server/short-line.js';
+import { LINE_LIFE, shortLine } from '../shared/short-line.js';
 import { chunkOf } from '../shared/regions.js';
 import { traceMarks } from '../public/trace-marks.js';
 
