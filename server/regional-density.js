@@ -1,0 +1,165 @@
+import { CHART, cellChart, geography } from '../shared/geography.js';
+import { DENSITY, inkArea } from './density.js';
+import { browserInk } from './traces.js';
+
+const minute = 60_000, hour = 60 * minute, {side} = CHART, half = side/2;
+const grid = CHART.width/side;
+export const REGIONAL = Object.freeze({
+  upper:.065, target:.04, lower:.02, solo:.13, sampleMs:15_000,
+  warmupMs:3*minute, growEveryMs:6*minute, graceMs:24*hour, halfLifeMs:72*hour,
+  shrinkEveryMs:3*hour, step:8, maxExtra:192, maxRegions:48,
+  publishEveryMs:90_000, maxWidth:16384, maxHeight:8192,
+});
+export const district = p => Math.floor(p.x/side) + grid*Math.floor(p.y/side);
+export const districtCenter = k => ({x:k%grid*side+half,y:Math.floor(k/grid)*side+half});
+export function regionalFloor(areas) {
+  return { width:DENSITY.minWidth+(areas?.reduce((n,a)=>n+a[2],0)||0),
+    height:DENSITY.minHeight+(areas?.reduce((n,a)=>n+a[3],0)||0) };
+}
+
+// Estimate this square's physical area by the oriented area of a polygon
+// sampled on its four sides. Use the lift so the date line is ordinary land.
+export function districtArea(world,key) {
+  if (!world.geography?.length) return world.width * world.height / (grid * CHART.height/side);
+  const {x,y} = districtCenter(key), map = geography(world);
+  const start = map.forward(x-half,y-half);
+  let twice = 0, previous = start;
+  for (const [i,j,dx,dy] of [[-1,-1,1,0],[1,-1,0,1],[1,1,-1,0],[-1,1,0,-1]]) {
+    for (let n=1; n<=8; n++) {
+      const p = map.forward(x+i*half+dx*n*side/8,y+j*half+dy*n*side/8);
+      twice += (previous.x-start.x)*(p.y-start.y) - (previous.y-start.y)*(p.x-start.x);
+      previous = p;
+    }
+  }
+  return twice/2;
+}
+
+// No GPS, messages, visitor count, erased space or automated drawings in the
+// demand signal. Replace a glyph in-place without double-counting CJK tails.
+export class RegionalInk {
+  constructor(world) { this.world = world; this.reset(); }
+  reset() {
+    this.epoch = this.world.epoch;
+    this.heads = new Map(); this.bins = new Map();
+    this.changed(this.world.cells.values());
+  }
+  changed(cells) {
+    const {world,bins,heads} = this;
+    for (const c of cells) {
+      const id = c.y*world.width+c.x;
+      const old = heads.get(id);
+      if (old) {
+        const bin = bins.get(old.key);
+        bin.total -= old.width;
+        const left = bin.by.get(old.author)-old.width;
+        if (left) bin.by.set(old.author,left); else bin.by.delete(old.author);
+        if (!bin.total) bins.delete(old.key);
+        heads.delete(id);
+      }
+      const width = inkArea(c);
+      if (!width || !browserInk(c)) continue;
+      const key = district(cellChart(c.x,c.y,world));
+      const bin = bins.get(key) || {total:0,by:new Map()};
+      bin.by.set(c.author,(bin.by.get(c.author) || 0)+width);
+      bin.total += width;
+      bins.set(key,bin);
+      heads.set(id,{key,width,author:c.author});
+    }
+  }
+}
+
+// Track high and low clocks independently. The high trigger uses the area
+// actually available; to shrink, this place must itself have gone quiet.
+// Neighbours growing cannot start its retreat merely by increasing that area.
+export function sampleDistrict({ now, area, extra, ink, authors, before = {} }, policy = REGIONAL) {
+  const s = { ...before };
+  const density = ink/area;
+  const local = ink / (side + .875*extra) ** 2;
+  const high = density > (authors >= 2 ? policy.upper : policy.solo);
+  if (high) s.high ??= now;
+  else if (!s.growing || density <= policy.target) { delete s.high; delete s.growing; }
+  if (extra && local < policy.lower && density < policy.lower) {
+    if (s.low == null) { s.low = now; s.peak = extra; }
+  } else { delete s.low; delete s.peak; }
+  if (s.high != null && now-s.high >= policy.warmupMs && density > policy.target) s.growing = true;
+  const since = s.last == null ? Infinity : now-s.last;
+  let delta = 0;
+  if (s.growing && since >= policy.growEveryMs && extra < policy.maxExtra) {
+    const need = Math.ceil((Math.sqrt(ink/policy.target)-Math.sqrt(area))/.875);
+    delta = Math.min(policy.step,policy.maxExtra-extra,Math.max(1,need));
+  } else if (s.low != null && now-s.low >= policy.graceMs && since >= policy.shrinkEveryMs) {
+    const elapsed = now-s.low-policy.graceMs;
+    const wanted = Math.floor(s.peak * 2 ** (-elapsed/policy.halfLifeMs));
+    delta = -Math.max(0,Math.min(extra,policy.step,extra-wanted));
+  }
+  return { state:s, delta:delta || 0, density };
+}
+
+const saveSQL = "INSERT OR REPLACE INTO meta(key,value) VALUES('regional_clocks',?)";
+export class RegionalDensity {
+  constructor(world, policy = {}) {
+    this.world = world;
+    this.policy = {...REGIONAL, maxWidth:DENSITY.maxWidth, maxHeight:DENSITY.maxHeight, ...policy};
+    this.ink = new RegionalInk(world);
+    this.nextAt = -Infinity;
+    const raw = world.db.prepare("SELECT value FROM meta WHERE key='regional_clocks'").get();
+    const saved = raw && JSON.parse(raw.value);
+    this.clocks = saved?.epoch === world.epoch ? new Map(saved.list) : new Map();
+    this.lastPublish = saved?.published ?? -Infinity;
+  }
+  observe(now = this.world.now()) {
+    const {world,policy} = this;
+    if (world.epoch !== this.ink.epoch) this.ink.reset();
+    this.nextAt = now + policy.sampleMs;
+    const areas = world.geography || [];
+    const allocations = new Map(areas.map(a=>[district({x:a[0],y:a[1]}),a[2]]));
+    const due = [];
+    const keys = new Set([...this.ink.bins.keys(),...allocations.keys(),...this.clocks.keys()]);
+    for (const key of keys) {
+      const bin = this.ink.bins.get(key);
+      const extra = allocations.get(key) || 0;
+      const {state,delta,density} = sampleDistrict({ now, area:districtArea(world,key), extra,
+        ink:bin?.total || 0, authors:bin?.by.size || 0, before:this.clocks.get(key) },policy);
+      if (!extra && state.high == null) this.clocks.delete(key);
+      else this.clocks.set(key,state);
+      const change = delta > 0 ? Math.min(delta,policy.maxWidth-world.width,policy.maxHeight-world.height) :
+        Math.max(delta,CHART.width-world.width,CHART.height-world.height);
+      if (change && Math.sign(change) === Math.sign(delta) && (extra || areas.length < policy.maxRegions)) {
+        due.push({ key, delta:change, density, since:state.last ?? (state.high ?? state.low) });
+      }
+    }
+    const encoded = this.encode(world.epoch);
+    if (this.saved !== encoded) {
+      this.saved = encoded;
+      world.enqueue(()=>world.statement(saveSQL).run(encoded));
+    }
+    if (now-this.lastPublish < policy.publishEveryMs) return null;
+    return due.sort((a,b) => a.since-b.since || b.density-a.density || a.key-b.key)[0] || null;
+  }
+  encode(epoch, clocks=this.clocks, published=this.lastPublish) {
+    return JSON.stringify({ epoch, published:Number.isFinite(published) ? published : null, list:[...clocks] });
+  }
+  // Invoked within the same transaction as installing the new cells and chart.
+  transaction(key, now, to) {
+    const clocks = new Map(this.clocks);
+    if (to.geography.some(a=>district({x:a[0],y:a[1]}) === key)) clocks.set(key,{...clocks.get(key),last:now});
+    else clocks.delete(key);
+    const saved = this.encode(this.world.epoch+1,clocks,now);
+    return {
+      install: () => this.world.statement(saveSQL).run(saved),
+      published: () => { this.clocks = clocks; this.lastPublish = now; this.saved = saved; this.ink.reset(); },
+    };
+  }
+}
+
+export function allocate(world, { key,delta }) {
+  if (!Number.isInteger(delta) || !delta) throw new RangeError('Expected a whole step');
+  const a = (world.geography || []).filter(p=>district({x:p[0],y:p[1]}) !== key);
+  const prev = (world.geography || []).find(p=>district({x:p[0],y:p[1]}) === key);
+  const next = (prev?.[2] || 0) + delta;
+  if (next < 0) throw new RangeError('Cannot remove the geographic floor');
+  const {x,y} = districtCenter(key);
+  if (next) a.push([x,y,next,next]);
+  a.sort((p,q)=>p[1]-q[1] || p[0]-q[0]);
+  return { width:world.width+delta,height:world.height+delta,geography:a };
+}

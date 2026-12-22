@@ -6,8 +6,8 @@ export function selectResize(cells, from, control, seed) {
   const grow = control.mode === 'grow';
   const preferWidth = grow ? from.width / from.height <= 2 : from.width / from.height > 2;
   const axes = [
-    { axis: 'width', other: from.height, size: from.width, min: DENSITY.minWidth, max: DENSITY.maxWidth },
-    { axis: 'height', other: from.width, size: from.height, min: DENSITY.minHeight, max: DENSITY.maxHeight },
+    { axis: 'width', other: from.height, size: from.width, min: control.floor?.width ?? DENSITY.minWidth, max: DENSITY.maxWidth },
+    { axis: 'height', other: from.width, size: from.height, min: control.floor?.height ?? DENSITY.minHeight, max: DENSITY.maxHeight },
   ];
   const belowFloor = axes.some(d => d.size < d.min);
   const dimensions = axes.filter(d => belowFloor ? d.size < d.min : grow ? d.size < d.max : d.size > d.min)

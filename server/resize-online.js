@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { cellKey, occupiedCell, wrap } from '../shared/world.js';
+import { regionalFloor } from './regional-density.js';
 import { inkArea } from './density.js';
 import { ResizeStaging, releaseRetired } from './resize-staging.js';
 
@@ -127,7 +128,8 @@ async function choose(world, job, seed, control, from) {
 function rowNumbers(size) { return new Set(Array.from({length:size},(_,i) => i)); }
 export function adaptOnline(world, getPeers, { cooldown, seed = randomInt(0,2**32), record = () => {} } = {}) {
   if (world.resizeJob) return world.resizeJob.done;
-  const control = world.densityController.decide({ now:world.now(), occupied:world.ink, width:world.width, height:world.height, lastResize:world.lastResize, cooldown });
+  const floor = world.geography?.length ? regionalFloor(world.geography) : undefined;
+  const control = world.densityController.decide({ floor, now:world.now(), occupied:world.ink, width:world.width, height:world.height, lastResize:world.lastResize, cooldown });
   if (control.reason !== 'due') return Promise.resolve(control);
   const from = { width:world.width, height:world.height }, epoch = world.epoch;
   const job = { cancelled:false, capture() {}, worker:null };
@@ -202,7 +204,7 @@ export function adaptOnline(world, getPeers, { cooldown, seed = randomInt(0,2**3
       }
       // New activity or expiry can reverse the requested direction while the
       // worker is planning. Never apply a now-obsolete shrink/growth step.
-      const current = world.densityController.decide({ now:world.now(), occupied:world.ink,
+      const current = world.densityController.decide({ floor, now:world.now(), occupied:world.ink,
         width:world.width, height:world.height, lastResize:world.lastResize, cooldown });
       if (current.reason !== 'due' || current.mode !== control.mode) return { ...current, reason:'superseded' };
       // No yield between catching up to current writes and the atomic swap.

@@ -24,7 +24,7 @@ export class DensityController {
     this.mode = null; this.lowSince = null;
   }
 
-  decide({ now, occupied, width, height, lastResize, cooldown }) {
+  decide({ now, occupied, width, height, lastResize, cooldown, floor }) {
     const dt = Math.max(0, (now - this.sampleAt) / 1000);
     if (dt > 0) {
       const weight = 1 - Math.exp(-dt / DENSITY.smoothingSeconds);
@@ -35,19 +35,20 @@ export class DensityController {
     const projected = occupied + Math.max(0, this.rate) * DENSITY.forecastSeconds;
     const projectedDensity = projected / area;
     // Older persisted worlds may need one axis enlarged even at zero density.
-    const belowFloor = width < DENSITY.minWidth || height < DENSITY.minHeight;
+    const minWidth = floor?.width ?? DENSITY.minWidth, minHeight = floor?.height ?? DENSITY.minHeight;
+    const belowFloor = width < minWidth || height < minHeight;
     if (belowFloor || projectedDensity > DENSITY.upper) this.mode = 'grow';
     else if (this.mode === 'grow' && projectedDensity <= DENSITY.target) this.mode = null;
     if (projectedDensity < DENSITY.lower) this.lowSince ??= now;
     else this.lowSince = null;
     if (this.mode === 'shrink' && projectedDensity >= DENSITY.target) this.mode = null;
     if (!this.mode && this.lowSince !== null && now - this.lowSince >= DENSITY.shrinkDelayMs) this.mode = 'shrink';
-    const targetArea = Math.max(belowFloor ? Math.max(width, DENSITY.minWidth) * Math.max(height, DENSITY.minHeight)
-      : DENSITY.minWidth * DENSITY.minHeight,
+    const targetArea = Math.max(belowFloor ? Math.max(width, minWidth) * Math.max(height, minHeight)
+      : minWidth * minHeight,
       Math.min(DENSITY.maxWidth * DENSITY.maxHeight, Math.ceil(projected / DENSITY.target)));
     this.goalArea = targetArea;
     const result = { density, projectedDensity, occupied, netCellsPerSecond: this.rate,
-      targetArea, mode: this.mode, changed: false };
+      targetArea, mode: this.mode, changed: false, ...(floor ? { floor } : {}) };
     const interval = cooldown ?? (this.mode === 'shrink' ? DENSITY.shrinkIntervalMs : DENSITY.intervalMs);
     if (now - lastResize < interval) return { ...result, reason: 'cooldown' };
     if (!this.mode) return { ...result, reason: this.lowSince === null ? 'stable' : 'settling' };

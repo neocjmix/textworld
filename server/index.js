@@ -26,6 +26,7 @@ import { expire, EXPIRY_BATCH } from './expiration.js';
 import { attachWeathering, weatheringConfig } from './weathering/runtime.js';
 import { pruneRecords } from './retention.js';
 import { DENSITY } from './density.js';
+import { RegionalDensity } from './regional-density.js';
 import { TraceIndex } from './traces.js';
 import { horizonPackets } from './horizon.js';
 import { createOverview, createPresence } from './overview.js';
@@ -100,9 +101,11 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const weathering = attachWeathering(world, { config: weathering_config ?? weatheringConfig(),
     publishCells: cells => hub.cells(cells), record: (name, value) => measurements.record(name, value) });
   const traces = new TraceIndex(world);
+  const regional = DENSITY.minWidth >= 4096 && process.env.TEXTWORLD_REGIONAL !== 'off'
+    ? new RegionalDensity(world) : null;
   const commit = world.commit.bind(world);
   // Every committed change reaches the region hub, whatever path produced it.
-  world.commit = (...args) => {const started=performance.now();try {const result=commit(...args);hub.cells(result.cells);traces.changed(result.cells);measurements.record('commit.count');measurements.record('commit.cells',result.cells.length);return result;}finally {measurements.record('commit.ms',performance.now()-started);}};
+  world.commit = (...args) => {const started=performance.now();try {const result=commit(...args);hub.cells(result.cells);traces.changed(result.cells);regional?.ink.changed(result.cells);measurements.record('commit.count');measurements.record('commit.cells',result.cells.length);return result;}finally {measurements.record('commit.ms',performance.now()-started);}};
   const resizeWorld=world.resize.bind(world);
   world.resize=(width,height,participants=peers(),options)=>{
     const started=performance.now();
@@ -112,6 +115,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       const result=resizeWorld(width,height,[...new Set([...participants,...peers()])],options);
       if(result.changed){
         traces.reset();
+        regional?.ink.reset();
         gm?.remap(result);
         measurements.record('topology.changed');measurements.record('topology.lost_text_cells',result.lostTextCells);measurements.record('topology.broken_adjacencies',result.brokenAdjacencies);measurements.record('topology.destroyed_cells',result.destroyedCells);measurements.record('topology.surviving_cells',result.survivingCells);
         const relocations = new Map();
@@ -687,6 +691,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     if (world.resizeJob) return;
     const started = performance.now();
     try {
+      if (regional && world.now() >= regional.nextAt) {
+        const due = regional.observe();
+        if (due) measurements.record('regional.demand', due.delta);
+      }
       const result = await adaptOnline(world, peers, { record:(name,value) => measurements.record(name,value) });
       measurements.record('density.actual', result.density);
       measurements.record('density.projected', result.projectedDensity);
@@ -706,7 +714,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     finally { measurements.record('topology.adapt_ms', performance.now() - started); }
   }, DENSITY.intervalMs);
   return {
-    server, world, wss, measurements, playtestResources, hub,
+    server, world, wss, measurements, playtestResources, hub, regional,
     listen: (port = 3000, host = '0.0.0.0') => new Promise(resolve => server.listen(port, host, () => resolve(server.address()))),
     close: async () => {
       // Tell each browser which of its inputs this process handled, then close
