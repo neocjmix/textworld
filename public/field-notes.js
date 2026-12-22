@@ -388,6 +388,11 @@ function shelf(section) {
     return frame;
   });
   section.querySelector('.reel').replaceChildren(...frames);
+  // WebKit can repeat its native anchor scroll after load. The address
+  // points at the chosen tab, but the reader needs its heading too.
+  const active=reelButtons.find(btn=>btn.dataset.reel===id);
+  const offset=active.getBoundingClientRect().top-section.getBoundingClientRect().top;
+  active.style.scrollMarginTop=Math.ceil(offset)+'px';
  }
  const jump=()=>reelButtons.find(btn=>'#'+btn.id===location.hash);
  for (const btn of reelButtons) btn.onclick=()=>{

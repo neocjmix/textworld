@@ -1,12 +1,12 @@
 // PUBLIC_NOTES may name the deployed read-only evidence. No session or location.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { createTextworld } from '../server/index.js';
 import { run } from '../public/field-timeline.js';
 const app=process.env.PUBLIC_NOTES ? null : createTextworld({storagePath:':memory:',gmToken:''});
 const url=process.env.PUBLIC_NOTES || 'http://127.0.0.1:'+(await app.listen(0,'127.0.0.1')).port+'/field-notes.html';
-const browser=await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'});
+const browser=process.env.ENGINE==='webkit'?await webkit.launch():await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'});
 const shots=process.env.SHOTS;
 const errors=[];
 try {
@@ -171,7 +171,11 @@ try {
   for (const id of ['train','busy','address','shade','night','render','fragment','morning','city']) {
     await p.goto(url+'#'+id);
     await p.reload();
-    await p.locator('#'+id+'[aria-pressed="true"]').waitFor();
+    const active=p.locator('#'+id+'[aria-pressed="true"]');
+    await active.waitFor();
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    const top=await active.evaluate(btn=>btn.closest('section').querySelector('h2').getBoundingClientRect().top);
+    assert.ok(top>=0 && top<120,'reopened '+id+' should include its heading, found '+top);
     assert.equal(await p.locator('#towns').isVisible(),id==='city');
   }
   await p.goto(url+'#letter');
