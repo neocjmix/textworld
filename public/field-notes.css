@@ -142,8 +142,8 @@ nav+.enter { margin-left:14px; color:var(--teal) }
 }
 @media(max-width:380px) { header { gap:7px } nav { gap:10px } nav a:first-child {display:none} .stops button {font-size:12px} }
 
-#links { margin-top:38px; border-top:1px solid var(--ink); padding-top:1px }
-#links-title { font-size:clamp(30px,4vw,50px); letter-spacing:-.065em; line-height:1.16 }
+#live,#links { margin-top:38px; border-top:1px solid var(--ink); padding-top:1px }
+#live-title,#links-title { font-size:clamp(30px,4vw,50px); letter-spacing:-.065em; line-height:1.16 }
 .shelf { display:flex; gap:24px; border-bottom:1px solid var(--line); margin-bottom:20px }
 .shelf button { padding:12px 4px; font-size:16px; color:var(--mute); font-weight:600; letter-spacing:-.04em }
 .shelf [aria-pressed=true] { color:var(--teal); box-shadow:0 2px var(--teal) }
@@ -210,11 +210,12 @@ nav+.enter { margin-left:14px; color:var(--teal) }
 .spread[data-step="2"] figure+figure img { width:min(163%,780px) }
 .spread figcaption { font-size:15px; color:var(--mute); margin:12px 0 8px; line-height:1.62 }
 .inline { color:var(--teal); font-weight:650; text-decoration:underline; text-underline-offset:3px }
-#twelve { margin:0 0 32px }
-#twelve table { border-collapse:collapse; text-align:left; min-width:60%; color:var(--ink); font-size:14px }
-#twelve td,#twelve th { vertical-align:top; border-bottom:1px solid var(--line); padding:9px 18px 9px 0 }
-#twelve td { line-height:1.72; font-variant-numeric:tabular-nums }
-#twelve caption { text-align:left; font-size:12px; color:var(--mute); caption-side:bottom; padding-top:9px }
+#twelve { margin:0 }
+#reading { margin:3px 0 32px }
+:is(#twelve,#reading) table { border-collapse:collapse; text-align:left; min-width:60%; color:var(--ink); font-size:14px }
+:is(#twelve,#reading) td,:is(#twelve,#reading) th { vertical-align:top; border-bottom:1px solid var(--line); padding:9px 18px 9px 0 }
+:is(#twelve,#reading) td { line-height:1.72; font-variant-numeric:tabular-nums }
+:is(#twelve,#reading) caption { text-align:left; font-size:12px; color:var(--mute); caption-side:bottom; padding-top:9px }
 @media(max-width:760px) {
   nav a:first-child {display:none}
   .rounds { gap:5px; margin:8px 0 17px }
@@ -224,7 +225,7 @@ nav+.enter { margin-left:14px; color:var(--teal) }
   .spread h3 { font-size:15px; margin-bottom:7px }
   .spread h3 span { font-size:13px }
   .spread[data-step="2"] figure+figure button { height:214px }
-  #twelve table { width:100%; font-size:13px }
+  :is(#twelve,#reading) table { width:100%; font-size:13px }
   .shelf {display:grid;grid-template-columns:repeat(3,auto)}
   .shelf button { min-width:64px; padding:10px 6px }
 }

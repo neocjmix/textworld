@@ -200,6 +200,21 @@ modal.onclick=e=>{if(e.target===modal)modal.close();};
 showVisit();
 
 const reels={
+  hello:[
+    ['early-hello',33,28,'먼저 온 사람이 기다렸다','파란색 ‘안녕’이 보인다. 두 사람이 같은 곳에 있어도, 전에는 첫 사람이 창을 닫아야 답할 자리가 표시됐다.'],
+    ['47-hello',33,28,'한 박자 뒤에','‘녕’까지 쓰고 잠시 멈췄다. 초록색 커서 주인에게만 첫 글자 아래 작은 원이 보였다.'],
+    ['50-walk',51,43,'“같이 걸을래”','두 손이 ‘안녕, 여긴’, ‘비가 와’까지 말을 이었다. 세 번째 손이 마지막 한 줄을 쓰자 봉오리가 피었다.'],
+  ],
+  race:[
+    ['early-pair',47,42,'한쪽 말이 사라졌다','서로의 손이 움직이는 것을 보기 전에 두 창에서 같은 원을 짚었다. ‘바닷가’ 위에 ‘나무 아래’가 덮였다.'],
+    ['45-forward',47,42,'두 답이 다 남았다','같은 동작을 다시 했다. 원 바로 아래에 빈 줄이 하나 더 있었고, 두 번째 손이 그곳에 말을 남겼다.'],
+    ['45-reverse',48,43,'아래쪽부터 다 썼다','세 손이 자리를 잡은 역순으로 글을 보냈다. ‘골목길’을 맨 먼저 완성해도 세 줄이 한 줄기에 붙었다. 직접 같은 칸에 쓰면 여전히 덮인다.'],
+  ],
+  home:[
+    ['51-after-soup',52,36,'질문자가 한 번 읽었다','‘뭐 먹을까?’를 두 번에 나눠 입력했다. 돌아와 ‘따뜻한 국수’를 읽고 다시 나갔다.'],
+    ['52-another-line',100,44,'답했던 사람도 돌아왔다','두 사람이 떠나 있던 동안 세 번째 손이 왔다. 국수를 제안한 사람의 오른쪽 가장자리에 초록과 주황 점이 생겼다.'],
+    ['44-on-return',43,31,'뒤늦게 온 주문','두 사람이 다시 글 근처로 오자 ‘두 그릇 주세요’가 보였다. 새 줄을 읽고 나면 다음 방문 때 다시 빛나지 않았다.'],
+  ],
   chain:[
     ['24-wave',43,44,'도와 도','서로 다른 두 사람이 같은 글자로 단어를 잇자 ‘도’와 ‘도’ 밑에 짧은 선이 생겼다.'],
     ['25-clock',43,40,'시와 시','세 번째 사람이 ‘시계’를 보탰다. 가운데 ‘도시’를 ‘편지’로 덮었더니 두 곳의 밑줄이 모두 사라졌다.'],
@@ -231,8 +246,9 @@ const reels={
     ['21-stars',50,38,'경주 · 첨성대','작은 표식에는 이동 버튼이 없다. 그 위에서도 그대로 종이를 밀거나 글을 쓸 수 있다.'],
   ],
 };
-const reelButtons=[...document.querySelectorAll('[data-reel]')];
-function selectReel(id) {
+function shelf(section) {
+ const reelButtons=[...section.querySelectorAll('[data-reel]')];
+ function selectReel(id) {
   for (const btn of reelButtons) btn.setAttribute('aria-pressed',String(btn.dataset.reel===id));
   const frames=reels[id].map(([file,x,y,title,caption])=>{
     const frame=document.createElement('div'), label=document.createElement('h3');
@@ -246,7 +262,7 @@ function selectReel(id) {
     img.style.transform='translate(-'+x+'%,-'+y+'%)';
     if (x===100) img.style.left='100%';
     if (id==='together') btn.className='hands';
-    if (id==='verse'||id==='call') btn.className='long';
+    if (['verse','call','hello','home','race'].includes(id)) btn.className='long';
     btn.append(img);
     btn.onclick=()=>enlarge(img);
     label.textContent=title;
@@ -254,10 +270,13 @@ function selectReel(id) {
     frame.append(btn,label,note);
     return frame;
   });
-  document.querySelector('.reel').replaceChildren(...frames);
+  section.querySelector('.reel').replaceChildren(...frames);
+ }
+ for (const btn of reelButtons) btn.onclick=()=>selectReel(btn.dataset.reel);
+ selectReel(reelButtons[0].dataset.reel);
 }
-for (const btn of reelButtons) btn.onclick=()=>selectReel(btn.dataset.reel);
-selectReel('chain');
+shelf($('live'));
+shelf($('links'));
 showComparison();
 
 const pairSteps=[
@@ -292,6 +311,7 @@ function bowls(n){
 for(const b of bowlButtons)b.onclick=()=>bowls(+b.dataset.bowl);
 bowls(1);
 for(const [id,file,description] of [
+  ['missed','false-stop','목포에서 읽은 파도와 도시, 그 아래 작은 빈 원'],
   ['early','bowls-early','초기 실험에서 원문 중간에 덮어쓴 국수'],
   ['sky','sky-result','서울의 하늘은 무슨 색이야, 부산의 노을빛, 강릉의 곧 별이 뜨겠다'],
 ]) {

@@ -12,6 +12,9 @@ const errors=[];
 try {
   const p=await browser.newPage({locale:'ko-KR',deviceScaleFactor:1.5,viewport:{width:1150,height:940},reducedMotion:'reduce'});
   p.on('pageerror',e=>errors.push(e.message));
+  await p.addInitScript(()=>{
+    Object.defineProperty(navigator,'geolocation',{get(){throw new Error('Unexpected location request');}});
+  });
   p.on('websocket',()=>errors.push('unexpected socket'));
   p.on('response',r=>{if(r.status()>=400 || r.url().includes('/api/')) errors.push(r.url());});
   const r=await p.goto(url);
@@ -52,6 +55,13 @@ try {
       await p.keyboard.press('Escape');
     }
     await p.locator('#twelve summary').click();
+    await p.locator('#reading summary').click();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await p.click('#missed');
+    await p.locator('#uncut').evaluate(img=>img.decode());
+    assert.ok(await p.locator('#original').isVisible());
+    await p.keyboard.press('Escape');
+    await p.locator('#reading summary').click();
   }
   await p.setViewportSize({width:390,height:844});
   for (const era of ['before','after']) {
@@ -73,15 +83,17 @@ try {
   }
   for (const width of [1150,768,390,320,660]) {
     await p.setViewportSize({width,height:width>760?940:844});
-    for (const name of ['chain','later','verse','together','call','city']) {
-      await p.click('[data-reel="'+name+'"]');
-      await p.locator('#links').evaluate(el=>el.scrollIntoView());
-      await p.locator('.reel img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
-      assert.equal(await p.locator('.shelf [aria-pressed=true]').count(),1);
+    for (const name of ['chain','later','verse','together','call','city','hello','race','home']) {
+      const id=['hello','race','home'].includes(name)?'live':'links';
+      const section=p.locator('#'+id);
+      await section.locator('[data-reel="'+name+'"]').click();
+      await section.evaluate(el=>el.scrollIntoView());
+      await section.locator('.reel img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
+      assert.equal(await section.locator('.shelf [aria-pressed=true]').count(),1);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-      assert.ok(await p.locator('.reel img').evaluateAll(nodes=>nodes.length===3 && nodes.every(img=>img.naturalWidth===780)));
+      assert.ok(await section.locator('.reel img').evaluateAll(nodes=>nodes.length===3 && nodes.every(img=>img.naturalWidth===780)));
       if (shots && [1150,390,320].includes(width)) await snap('links-'+name+'-'+width);
-      if (width===390) for (const target of await p.locator('.reel button').all()) {
+      if (width===390) for (const target of await section.locator('.reel button').all()) {
         await target.click();
         await p.locator('#uncut').evaluate(img=>img.decode());
         assert.equal(await p.locator('#uncut').getAttribute('src'),await target.locator('img').evaluate(el=>el.src));
@@ -125,5 +137,5 @@ try {
     if(i===2) await snap('voice');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 18 original details, 3 pairs of taps, 2 alternate views, 6 encounter photographs, no socket or API request',url);
+  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 27 original details, 3 pairs of taps, 3 alternate views, 6 encounter photographs, no socket or API request',url);
 } finally {await browser.close();await app?.close();}

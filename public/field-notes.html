@@ -13,8 +13,8 @@
 <body>
 <header>
   <a href="/" class="brand" aria-label="Literally 지도 열기">Litera<i>l</i><b>l</b>y<span>.</span></a>
-  <span class="edition">관찰 기록 &nbsp; 04</span>
-  <nav aria-label="기록 목차"><a href="#street">시 한 편</a><a href="#sight">두 그릇</a><a href="#links">이어서</a><a href="#atlas">45일</a><a href="#voices">두 사람</a></nav>
+  <span class="edition">관찰 기록 &nbsp; 05</span>
+  <nav aria-label="기록 목차"><a href="#street">시 한 편</a><a href="#sight">두 그릇</a><a href="#live">함께</a><a href="#atlas">45일</a><a href="#links">이어서</a></nav>
   <a class="enter" href="/">지도 열기 ↗</a>
 </header>
 <main>
@@ -97,6 +97,38 @@
       </table>
       <p>원주에서는 지명을 다음 줄의 글로 잘못 읽어 멈췄다. 강릉에서는 제주로 닿는 점선이 보이지 않았다. 눈으로 읽을 수 있는 글을 기계가 놓치기도 한다. 이 숫자로 사람이 자발적으로 답할 확률이나 재미를 추정할 수는 없다.</p>
     </details>
+    <details id="reading">
+      <summary>원을 알아본다면? 다른 열두 동선에서 해봤다</summary>
+      <p>이번 실험에는 단서 하나를 더 줬다. 화면에 찍힌 작은 원과 그 위의 말을 함께 알아보면 원을 누르게 했다. 글이 뭉쳐 보일 땐 같은 사진을 한 줄씩 다시 읽었다. 앞 실험과 도시 순서도 달라서 두 표의 숫자를 직접 비교할 수 없다.</p>
+      <table>
+        <caption>새 임시 지도마다 첫마디 하나와 두 답을 준비했다. 실험 프로그램이 원본 사진을 읽고 정해 둔 규칙에 따라 네 번까지 밀었다.</caption>
+        <thead><tr><th scope="col">지도와 방향 표시</th><th scope="col">두 줄 이상</th><th scope="col">세 줄</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">12월 지형 · 변경 전</th><td>11 / 12</td><td>9 / 12</td></tr>
+          <tr><th scope="row">12월 지형 · 변경 후</th><td>12 / 12</td><td>11 / 12</td></tr>
+          <tr><th scope="row">더 커진 한반도 · 변경 전</th><td>9 / 12</td><td>8 / 12</td></tr>
+          <tr><th scope="row">더 커진 한반도 · 변경 후</th><td>10 / 12</td><td>10 / 12</td></tr>
+        </tbody>
+      </table>
+      <p>12월에는 공개 지도의 크기와 늘어난 두 구역의 크기만 가져왔다. 같은 도시 조합으로 한반도의 한 구역에 가로세로 98칸을 더한 경우도 살폈다. 화면에 반만 걸린 한글은 방향을 남겼고, 토러스 끝의 좁은 구역을 건너는 거리도 실제 칸 수로 계산했다.</p>
+      <p>12월 지형에서 목포의 마지막 화면은 ‘도시’가 ‘토시’로 읽혀 멈췄다. <button class="inline" id="missed">눈으로 직접 읽어보기 ↗</button> 한반도가 넓어진 뒤에는 서울에서 대구, 강릉에서 울산으로 이어지는 두 경로가 방향 표시 밖으로 멀어졌다.</p>
+    </details>
+  </section>
+  <section id="live" aria-labelledby="live-title">
+    <div class="intro">
+      <div>
+        <div class="kicker"><i></i> 같은 자리에 머무는 동안</div>
+        <h2 id="live-title">둘이 인사를 나눴다.<br>셋째가 산책을 청했다.</h2>
+      </div>
+      <p>‘안녕’이라고 쓴 창을 그대로 뒀다. 한 사람이 답하면 첫 사람이 또 한 줄을 보탤 수 있을까? 두 사람이 동시에 대답하면 어느 쪽 말이 남을까?</p>
+    </div>
+    <div class="shelf" role="group" aria-label="세 가지 대화 실험">
+      <button type="button" data-reel="hello" aria-pressed="true">인사 한마디</button>
+      <button type="button" data-reel="race" aria-pressed="false">동시에 답하면</button>
+      <button type="button" data-reel="home" aria-pressed="false">돌아와 보면</button>
+    </div>
+    <div class="reel" aria-live="polite"></div>
+    <p class="footnote">각 장면을 누르면 전체 화면이 열린다. 같은 좌표와 미리 쓴 대사로 브라우저를 움직여 본 기록이다. 셋이 말할 자리를 만들 수 있는지 확인했다. 실제로 누가 먼저 말할지는 아직 모른다. <a href="#voices">두 사람이 서로 찾아가는 과정 보기 ↓</a></p>
   </section>
   <section id="links" aria-labelledby="links-title">
     <div class="intro">

@@ -6,7 +6,7 @@ import {context,arrive,write,go,trace,errors,app,close} from './meeting-fixture.
 const save=async(p,name)=>{
   if(process.env.SHOTS) {
     await mkdir(process.env.SHOTS,{recursive:true});
-    await p.screenshot({path:process.env.SHOTS+'/'+name+'.png',scale:'css'});
+    await p.screenshot({path:process.env.SHOTS+'/'+name+'.png',scale:process.env.ORIGINALS?'device':'css'});
   }
 };
 const dot=p=>p.locator('.reply-dot:not([hidden])');

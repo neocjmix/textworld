@@ -73,7 +73,7 @@ async function together(x,y,count,order) {
   console.log(order,lines,flower?'bloom':'no bloom',hands.map(h=>h.receipts.filter(r=>r.placement).length));
   if(shots){
     await mkdir(shots,{recursive:true});
-    await hands[0].p.screenshot({path:shots+'/45-'+order+'.png',scale:'css'});
+    await hands[0].p.screenshot({path:shots+'/45-'+order+'.png',scale:process.env.ORIGINALS?'device':'css'});
   }
   assert.ok(original.every(c=>world.getCell(c.x,c.y).version===c.version));
   assert.deepEqual(lines,hands.map(h=>h.words));

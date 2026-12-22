@@ -33,6 +33,7 @@ try {
   await answer.close();
   const before=await arrive(a,x+3,y+3);
   await trace(before,{unseen:true});
+  await snap(before,'51-after-soup');
   await trace(before,{unseen:false});
   assert.equal((await memory(before))[0][2],second);
   await before.close();
@@ -44,6 +45,7 @@ try {
   await third.close();
   const [one,two]=await Promise.all([arrive(a,x-26,y),arrive(b,x-26,y)]);
   await Promise.all([trace(one,{edge:true,unseen:true}),trace(two,{edge:true,unseen:true})]);
+  await snap(two,'52-another-line');
   await Promise.all([go(one,x+5,y+3),go(two,x+9,y+5)]);
   for(const p of [one,two])await trace(p,{flower:true,unseen:true});
   await snap(two,'44-on-return');
