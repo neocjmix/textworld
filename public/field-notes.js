@@ -447,3 +447,42 @@ for(const [id,file,description] of [
     enlarge(img);
   };
 }
+
+// These pairs share a moment, not a viewport. Keep both original crops
+// available, including the third reader's two consecutive views.
+const letterStages=[
+  [[['quiet',44,39,'가을','이슬의 초록색 커서가 보인다'],['quiet-b',46,42,'이슬','가을의 주황색 커서가 보인다']],
+   '가을은 아래에, 이슬은 위에 있다. 두 사람 모두 글을 쓰지 않고 기다렸다.'],
+  [[['first',45,55,'가을 · 손','손 오른쪽에 둥근 점선이 있다'],['second',45,58,'이슬 · 편','편 오른쪽에 둥근 점선이 있다']],
+   '14.8초 뒤, 봇이 ‘우표’와 ‘손편지’를 남겼다. 가을에게는 ‘손’ 옆이, 이슬에게는 ‘편’ 옆이 열렸다. 두 사람은 동시에 자기 화면의 원을 짚었다.'],
+  [[['mine',42,44,'가을 · 손이 시려','손과 편이 이어지고 지가 비어 있다'],['both',39,40,'이슬 · 편의점에 갈까','같은 두 줄이 다른 화면에 보인다']],
+   '두 사람은 첫 음절을 빼고 각각 “이 시려”, “의점에 갈까”라고 썼다. 서로의 글이 보이기 전에 시작한 두 줄이 대화처럼 이어졌다. 둘 다 ‘지’를 남겨 두고 떠났다.'],
+  [[['finding',45,51,'파랑 · 도착','지 옆에 동그란 빈자리가 있다'],['end',39,37,'파랑 · 지금 갈게','손편지 세 줄과 왼쪽의 작은 연']],
+   '나중에 온 파랑에게는 ‘지’ 오른쪽이 열려 있었다. “금 갈게”가 붙자 왼쪽에 세 사람의 색이 섞인 연이 걸렸다.']
+];
+const letter=$('letter'), pages=letter.querySelectorAll('figure'), steps=letter.querySelectorAll('.letter-steps button');
+function letterAt(n) {
+  const [frames,note]=letterStages[n];
+  steps.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===n)));
+  pages.forEach((page,i)=>{
+    const [file,x,y,name,alt]=frames[i],img=page.querySelector('img');
+    page.querySelector('figcaption').textContent=name;
+    img.alt=name+' · '+alt;
+    img.style.transform='translate(-'+x+'%,-'+y+'%)';
+    img.src='/images/field/52-meet-'+file+'.png';
+    page.querySelector('button').onclick=()=>enlarge(img);
+  });
+  $('letter-note').textContent=note;
+}
+steps.forEach((step,n)=>step.onclick=()=>letterAt(n));
+letter.addEventListener('toggle',()=>{
+  if (letter.open && !$('letter-note').textContent) letterAt(1);
+});
+function findLetter() {
+  if (location.hash!=='#letter') return;
+  letter.open=true;
+  if (!$('letter-note').textContent) letterAt(1);
+  letter.scrollIntoView({block:'start'});
+}
+window.addEventListener('load',findLetter,{once:true});
+window.addEventListener('hashchange',findLetter);

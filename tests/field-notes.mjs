@@ -173,6 +173,31 @@ try {
     await p.locator('#'+id+'[aria-pressed="true"]').waitFor();
     assert.equal(await p.locator('#towns').isVisible(),id==='city');
   }
+  await p.goto(url+'#letter');
+  await p.reload();
+  const letters=p.locator('#letter');
+  await letters.locator('.letter-steps button').first().waitFor();
+  assert.ok(await letters.evaluate(el=>el.open));
+  for (const width of [1150,768,390,320,660]) {
+    await p.setViewportSize({width,height:width>760?940:844});
+    for (let i=0;i<4;i++) {
+      await letters.locator('.letter-steps button').nth(i).click();
+      await letters.evaluate(el=>el.scrollIntoView());
+      const images=letters.locator('.letter-panes img');
+      await images.evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
+      assert.equal(await letters.locator('[aria-pressed=true]').count(),1);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      assert.ok(await images.evaluateAll(imgs=>imgs.length===2 && imgs.every(img=>img.naturalWidth>=640 &&
+        img.offsetWidth>=img.parentElement.clientWidth && img.alt.length>6)));
+      if (shots && [1150,390,320].includes(width)) await snap('letter-'+width+'-'+i);
+      if (width===390) for(const image of await images.all()) {
+        await image.locator('..').click();
+        await p.locator('#uncut').evaluate(img=>img.decode());
+        assert.equal(await p.locator('#uncut').evaluate(img=>img.src),await image.evaluate(img=>img.src));
+        await p.keyboard.press('Escape');
+      }
+    }
+  }
   for (const width of [1150,390,320]) {
     await p.setViewportSize({width,height:width>760?940:844});
     await p.locator('#bend').evaluate(el=>el.scrollIntoView());
@@ -208,5 +233,5 @@ try {
     if(i===2) await snap('voice');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 45 reel frames, 13 acrostic originals, 12 landmark originals, 3 pairs of taps, 3 alternate views, 6 encounter photographs, no socket or API request',url);
+  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 45 reel frames, 8 paired views, 13 acrostic originals, 12 landmark originals, 3 pairs of taps, 3 alternate views, 6 encounter photographs, no socket or API request',url);
 } finally {await browser.close();await app?.close();}

@@ -13,7 +13,7 @@
 <body>
 <header>
   <a href="/" class="brand" aria-label="Literally 지도 열기">Litera<i>l</i><b>l</b>y<span>.</span></a>
-  <span class="edition">관찰 기록 &nbsp; 09</span>
+  <span class="edition">관찰 기록 &nbsp; 10</span>
   <nav aria-label="기록 목차"><a href="#sight">두 그릇</a><a href="#kite">소나기</a><a href="#live">함께</a><a href="#atlas">45일</a><a href="#links">이어서</a></nav>
   <a class="enter" href="/">지도 열기 ↗</a>
 </header>
@@ -134,7 +134,7 @@
       <button type="button" id="address" data-reel="address" aria-pressed="false">공유한 곳</button>
     </div>
     <div class="reel" aria-live="polite"></div>
-    <p class="footnote">각 장면을 누르면 전체 화면이 열린다. 같은 좌표와 미리 쓴 대사로 브라우저를 움직여 본 기록이다. 셋이 말할 자리를 만들 수 있는지 확인했다. 실제로 누가 먼저 말할지는 아직 모른다. <a href="#voices">두 사람이 서로 찾아가는 과정 보기 ↓</a></p>
+    <p class="footnote">각 장면을 누르면 전체 화면이 열린다. 같은 좌표와 미리 쓴 대사로 브라우저를 움직여 본 기록이다. 셋이 말할 자리를 만들 수 있는지 확인했다. 실제로 누가 먼저 말할지는 아직 모른다. <a href="#letter">아무 말도 꺼내지 않은 두 사람 보기 ↓</a> · <a href="#voices">서로 찾아가는 과정 보기 ↓</a></p>
   </section>
   <section id="kite" aria-labelledby="kite-title">
     <div class="intro">
@@ -174,6 +174,22 @@
       <p>짧은 점선까지 넣고 다시 돌렸을 때는 34번이 이어져 열 편이 완성됐다. 한반도가 있는 한 구역에 가로세로 98칸씩 더한 경우는 31번과 여덟 편이었다. 글자가 화면에 보여도 기계가 못 읽은 경우를 실패에 포함했다. 같은 도시에서도 기기를 움직인 거리에 따라 이어 쓴 줄의 순서가 달라졌다.</p>
       <p>공개 지도의 크기와 늘어난 두 구역의 값을 가져왔다. 이 실험에서는 다음 지형 변화부터 적용될 새 좌표 계산법을 썼다. 공개 지도의 글이나 방문자 정보는 가져오지 않았다.</p>
       <p>사람들이 스스로 이 놀이를 발견하고 계속할지는 아직 모른다. 상황을 모르는 사람에게는 첫 글자 세 개가 단순한 목록일 수 있다.</p>
+    </details>
+    <details id="letter">
+      <summary>두 사람이 함께 있는데도 아무 말이 없다면?</summary>
+      <p>서울의 같은 자리에서 가을과 이슬이 만났다. 한 시간 전의 글 두 줄이 남아 있었다. 두 화면의 작은 원을 따라가 보자.</p>
+      <div class="letter-steps" role="group" aria-label="손편지를 쓴 순서">
+        <button type="button" aria-pressed="false">처음</button>
+        <button type="button" aria-pressed="true">15초 뒤</button>
+        <button type="button" aria-pressed="false">두 줄</button>
+        <button type="button" aria-pressed="false">다음 방문</button>
+      </div>
+      <div class="letter-panes">
+        <figure><figcaption></figcaption><button type="button" aria-haspopup="dialog"><img alt=""></button></figure>
+        <figure><figcaption></figcaption><button type="button" aria-haspopup="dialog"><img alt=""></button></figure>
+      </div>
+      <p id="letter-note" aria-live="polite"></p>
+      <p class="footnote">세 브라우저에서 같은 모의 GPS로 재현했다. 글과 접속 순서는 정해 두고 기다린 시간은 실제로 쟀다. 두 사람이 먼저 쓰기 시작하거나, 근처에 누군가 답을 기다리고 있으면 봇은 이 낱말을 남기지 않는다. 화면을 누르면 원본이 열린다.</p>
     </details>
     <details id="kite-bot">
       <summary>아무도 없을 때는 누가 시작할까?</summary>

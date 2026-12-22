@@ -297,3 +297,16 @@ nav+.enter { margin-left:14px; color:var(--teal) }
 
 #live .shelf {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:0}
 @media(max-width:760px) { #live .shelf {grid-template-columns:repeat(3,minmax(0,1fr))} }
+
+#letter {max-width:850px}
+.letter-steps {display:flex;border-bottom:1px solid var(--line)}
+.letter-steps button {flex:1;min-height:44px;white-space:nowrap;font-weight:550}
+.letter-steps [aria-pressed=true] {color:var(--teal);box-shadow:0 2px var(--teal)}
+.letter-panes {display:grid;grid-template-columns:1fr 1fr;gap:clamp(9px,2vw,22px);margin:18px 0 6px}
+.letter-panes figure {min-width:0;margin:0}
+.letter-panes figcaption {font-size:clamp(13px,2vw,17px);font-weight:650;margin-bottom:7px;color:var(--ink)}
+.letter-panes button {position:relative;display:block;width:100%;height:clamp(190px,46vw,410px);overflow:hidden;
+  background:white;border:1px solid #bdceca;border-radius:5px;cursor:zoom-in}
+.letter-panes img {width:130%;position:absolute;top:50%;left:50%;max-width:none;box-shadow:none;border:0;border-radius:0}
+#letter-note {color:var(--ink);font-size:clamp(15px,1.75vw,18px);min-height:3.4em}
+@media(max-width:580px) { .letter-panes img {width:min(181%,380px)} }
