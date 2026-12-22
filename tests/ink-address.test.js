@@ -91,3 +91,23 @@ test('the opening frame respects both sides of a seam and can only shift towards
   write(w,end.x,end.y,'!');
   assert.equal(extent(end,finish),undefined);
 });
+
+test('a repeated initial only follows a unique, still surviving human ending',t=>{
+  const w=make(t);
+  const target={x:3492,y:410};
+  for(const [i,channel] of ['input','invitation:verse:7'].entries()) {
+    const x=3480+i*28,y=399;
+    w.applyWrite({author:'a',id:'a:'+channel+':1',epoch:w.epoch,x,y:y-i,
+      text:(i?'봇·막차\n':'')+'밤\n바\n다'});
+    const end=write(w,x+2,y+1,'람이 불어').cursor;
+    const hint=link(end,w).get('ink');
+    assert.ok(hint);
+    w.epoch++;
+    const reach=()=>inkArrival(w,target,hint,new TraceIndex(w));
+    assert.deepEqual(reach(),end);
+    write(w,end.x-2,end.y,'옴');
+    assert.equal(reach(),target);
+    const several=write(w,x+2,y,'새\n빛\n음').cursor;
+    assert.ok(!link(several,w).has('ink'));
+  }
+});

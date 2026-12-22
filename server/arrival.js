@@ -2,6 +2,7 @@ import { wrap, occupiedCell } from '../shared/world.js';
 import { chunkOf, chunksIn } from '../shared/regions.js';
 import { inkHint, readInkHint } from '../shared/ink-address.js';
 import { browserInk, residentInk } from './traces.js';
+import { residentInitial } from './acrostic.js';
 
 // Only an initial imprecise arrival may look for breathing room. Explicit
 // addresses, edits and the return button never use this function. No claim
@@ -80,15 +81,23 @@ export function replyArrival(world,target,reply,nearby,chunks) {
 export function inkArrival(world,target,hint,traces) {
   const decoded=readInkHint(hint,world.epoch);
   if (!decoded || traces.epoch!==world.epoch) return target;
-  const {width,height}=world, {span,first,old}=decoded;
+  const {width,height}=world, {span,first,last,after,old}=decoded;
   const box={x:target.x-span-96,y:target.y-48,cols:193,rows:97};
   let match;
   for (const index of chunksIn(box,width,height)) {
     const heads=traces.starts.get(index);
     if (!heads) continue;
     for (const c of heads.values()) {
-      if (c.version!==first || !browserInk(c) || wrap(c.x-box.x,width)>=box.cols ||
+      if (c.version!==first || wrap(c.x-box.x,width)>=box.cols ||
           wrap(c.y-box.y,height)>=box.rows) continue;
+      if (!browserInk(c) && !(first!==last && residentInitial(c))) continue;
+      // One paste may supply the same first stamp on several rows. Only
+      // the row bearing the independently stamped human ending can win.
+      // A bare bot word, a second match or a replaced end never qualifies.
+      if (first!==last) {
+        const tip=world.getCell(c.x+span-after,c.y);
+        if (tip?.version!==last || !browserInk(tip)) continue;
+      }
       if (match) return target;
       match={x:wrap(c.x+span,width),y:c.y};
     }

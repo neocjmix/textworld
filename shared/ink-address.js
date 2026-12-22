@@ -39,13 +39,14 @@ export function shareAddress(point,world,cells) {
   const place=addressOf(point,world);
   const hint=cells && inkHint(point,world,cells);
   if (!hint) return place;
-  // A pasted block can have the same stamp on several lines. Preserve
-  // the place instead of guessing which line would survive an erasure.
+  // A pasted word can share a stamp across its three initials. A new
+  // ending on exactly one line distinguishes it. Never guess when the
+  // touched end itself occurs on several lines.
   const decoded=readInkHint(hint,world.epoch+1);
   if (!decoded) return place;
-  const {first,last}=decoded;
+  const {last}=decoded;
   for (const c of cells.values()) {
-    if (c.y!==point.y && ink(c) && (c.version===first || c.version===last)) return place;
+    if (c.y!==point.y && ink(c) && c.version===last) return place;
   }
   return place+'&ink='+hint;
 }
