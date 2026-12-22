@@ -59,6 +59,20 @@ try {
   assert.equal(w.getCell(0,0).width,0);
   await trace(third,{thread:true});
   await leave(third);
+  // A readable question can have its first blank below the bottom dock.
+  // The ring yields along the row but the answer still uses that first blank.
+  const original=put(3631,478,'누구 있어요?').cells;
+  const small=await context('해안',5,360);
+  const pocket=await arrive(small,3646,465);
+  await pocket.setViewportSize({width:360,height:720});
+  const e=await locate(pocket);
+  await snap(pocket,'44-dock');
+  const button=await pocket.locator('#action').boundingBox();
+  assert.ok(e.x-22>=button.x+button.width-1 && Math.abs(e.y-button.y-button.height/2)<32);
+  await send(pocket,e,'저 여기 있어요');
+  assert.equal(w.getCell(3631,479).text,'저');
+  assert.ok(original.every(c=>w.getCell(c.x,c.y).version===c.version));
+  await leave(pocket);
   // Check a new edit that arrives *between* pointerdown and release.
   put(656,87,'또 만날까?');
   const last=await read('돌',2,650,80);

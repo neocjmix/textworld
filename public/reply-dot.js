@@ -1,6 +1,6 @@
 import {cellKey,occupiedCell,wrap} from '../shared/world.js';
 import {chunkOf} from '../shared/regions.js';
-import {project,inkPoint} from './paper-projection.js';
+import {project,inkPoint,clearPaper} from './paper-projection.js';
 
 // One hollow paper dot, directly under a line someone else left. No
 // scrolling to hidden destinations or writing into unknown/occupied rows.
@@ -20,6 +20,37 @@ export function freeRow({world,cells,regions,peers,selfId,cursor},to) {
   return true;
 }
 
+// The dock can sit right over the opening below a fully readable line.
+// Move only the ink-coloured ring along that same empty row. A touch
+// always starts at the original column, just as it does in open space.
+function aroundDock(state,holes,hand,to,start,y,rx,ry) {
+  const {world,cell,camera,size,peers,regions}=state;
+  if (y<ry || y>size.height-ry) return;
+  const free=x=>x>=rx && x<=size.width-rx &&
+    (Math.abs(x-hand.x)>=rx || Math.abs(y-hand.y)>=ry) &&
+    !holes.some(b=>x+rx>b.left && x-rx<b.right && y+ry>b.top && y-ry<b.bottom);
+  if (free(start)) return start;
+  // A reader has already found their own hand. Don't move a prompt
+  // to the side of that hand or over another cursor.
+  if (Math.abs(start-hand.x)<rx && Math.abs(y-hand.y)<ry) return;
+  const candidates=[rx,size.width-rx];
+  for (const b of holes) {
+    if (y+ry>b.top && y-ry<b.bottom) candidates.push(b.right+rx,b.left-rx);
+  }
+  const max=Math.min(36,cell.width*4);
+  for (const x of candidates.sort((a,b)=>Math.abs(a-start)-Math.abs(b-start))) {
+    if (Math.abs(x-start)>max || !free(x) || !clearPaper({x,y},rx,ry,state)) continue;
+    const col=a=>wrap(Math.floor(camera.x+a/cell.width),world.width);
+    const known=a=>regions.chunks.get(chunkOf(col(a),to.y,world.width))?.seq>=0;
+    if (!known(x-rx) || !known(x+rx)) continue;
+    let busy=false;
+    for (const p of peers.values()) {
+      if (p.y===to.y && Math.abs(near(p.x,col(x),world.width))*cell.width<rx+cell.width) busy=true;
+    }
+    if (!busy) return x;
+  }
+}
+
 export function nextDot(state,data,memory,holes,find,color,previous) {
   const {world,cell,size,camera,cursor}=state;
   if(!data || !state.readyForReply || cell.height<20) return;
@@ -36,20 +67,22 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
     const p=page(to);
     if(!p.inside || Math.abs(p.y-line.y-cell.height)>1)return;
     // Centre on the painted glyph, still addressing its first column.
-    const x=p.x+(last.width-1)*cell.width/2, y=p.y;
+    const start=p.x+(last.width-1)*cell.width/2, y=p.y;
     const rx=22,ry=Math.min(16,cell.height*.49);
-    if(x<rx || x>size.width-rx || y<ry || y>size.height-ry ||
-        Math.abs(x-hand.x)<rx && Math.abs(y-hand.y)<ry ||
-        holes.some(box=>x+rx>box.left && x-rx<box.right && y+ry>box.top && y-ry<box.bottom))return;
+    const x=aroundDock(state,holes,hand,to,start,y,rx,ry);
+    if (x===undefined) return;
     // A nearby answer to a line I wrote gets four rows of preference.
     // Moving a little further can still put a different line in reach.
     // Keep the old opening over a near tie while the reader aims a finger.
     const held=previous?.from.version===last.version && previous.to.x===to.x && previous.to.y===to.y;
     const score=Math.hypot(x-hand.x,y-hand.y)-cell.height*(priority+(held?1:0));
     if(best && best.score<=score || !freeRow(state,to))return;
-    best={to,epoch:world.epoch,score,x,y,rx,ry,ink:color(last),from:last,
+    best={to,epoch:world.epoch,score,x,y,rx,ry,shifted:x!==start,ink:color(last),from:last,
       key:[world.epoch,to.x,to.y,last.version].join('/'),
-      box:{left:x-rx,right:x+rx,top:y-ry,bottom:y+ry}};
+      // A place name alongside the ring can look like an answer. Leave
+      // the start of that row clear, without enlarging the tap target.
+      box:{left:Math.min(x-rx,p.x-cell.width/2),right:Math.max(x+rx,p.x+11.5*cell.width),
+        top:y-ry,bottom:y+ry}};
   }
   for(const [rows] of groups) {
     const run=rows.map(c=>find(state,c));
@@ -94,7 +127,7 @@ export function confirmDot(touched,now,state) {
   // destinations leaves the phone. A normal drag has no such preference.
   const {world,cell,size}=state;
   let room=0;
-  for(const step of [1,2]) {
+  for(const step of now.shifted ? [] : [1,2]) {
     const y=now.y+step*cell.height;
     const {x,rx,ry,holes}=now;
     if(y+ry>size.height || holes.some(r=>x+rx>r.left && x-rx<r.right && y+ry>r.top && y-ry<r.bottom))break;
