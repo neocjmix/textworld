@@ -2,6 +2,7 @@
 // the transaction which also writes the topology event and advances the epoch.
 import { residual } from './geographic-carry.js';
 const shadow = 'resize_next_cells', retired = 'resize_old_cells';
+const weatherShadow = 'resize_next_weathering', weatherRetired = 'resize_old_weathering';
 const alternate = 'resize_shadow_';
 const quote = name => '"' + name.replaceAll('"', '""') + '"';
 
@@ -14,7 +15,7 @@ function indexOn(index, name, table) {
   return `CREATE ${unique}INDEX ${quote(name)} ON ${quote(table)} ${tail}`;
 }
 export function recoverResizeTables(db) {
-  db.exec(`DROP TABLE IF EXISTS ${shadow}; DROP TABLE IF EXISTS ${retired}`);
+  for (const table of [shadow,retired,weatherShadow,weatherRetired]) db.exec(`DROP TABLE IF EXISTS ${table}`);
   // A completed cutover can leave the alternate names in place. Restore the
   // canonical names before the regular migrations check CREATE IF NOT EXISTS.
   const swapped = indices(db, 'cells').filter(index => index.name.startsWith(alternate));
@@ -43,6 +44,15 @@ export class ResizeStaging {
       this.remove = db.prepare(`DELETE FROM ${shadow} WHERE x=? AND y=?`);
     } catch (error) { db.exec(`DROP TABLE ${shadow}`); throw error; }
   }
+  prepareWeather() {
+    const definition = this.db.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name='weathering_glyphs'").get().sql;
+    this.db.exec(`CREATE TABLE ${weatherShadow} ${definition.slice(definition.indexOf('('))}`);
+    this.weather = {
+      upsert:this.db.prepare(`INSERT OR REPLACE INTO ${weatherShadow} (x,y,version,source,r,h,d,warned,grace) VALUES (?,?,?,?,?,?,?,?,?)`),
+      remove:this.db.prepare(`DELETE FROM ${weatherShadow} WHERE x=? AND y=?`),
+    };
+    return this.weather;
+  }
   put(cell) {
     const d = residual.get(cell);
     this.insert.run(cell.x, cell.y, cell.text, cell.version, cell.author, cell.group, cell.width, cell.leadX, d?.x ?? null, d?.y ?? null);
@@ -52,10 +62,17 @@ export class ResizeStaging {
     for (const { name } of triggers) this.db.exec(`DROP TRIGGER ${quote(name)}`);
     this.db.exec(`ALTER TABLE cells RENAME TO ${retired}; ALTER TABLE ${shadow} RENAME TO cells`);
     for (const { sql } of triggers) this.db.exec(sql);
+    if (this.weather) this.db.exec(`ALTER TABLE weathering_glyphs RENAME TO ${weatherRetired}; ALTER TABLE ${weatherShadow} RENAME TO weathering_glyphs`);
   }
-  discard(pending, pause) { return releaseTable(this.db, shadow, pending, pause); }
+  async discard(pending, pause) {
+    await releaseTable(this.db, shadow, pending, pause);
+    await releaseTable(this.db, weatherShadow, pending, pause);
+  }
 }
-export function releaseRetired(db, pending, pause) { return releaseTable(db, retired, pending, pause); }
+export async function releaseRetired(db, pending, pause) {
+  await releaseTable(db, retired, pending, pause);
+  await releaseTable(db, weatherRetired, pending, pause);
+}
 async function releaseTable(db, table, pending, pause) {
   // Free large old tables in small transactions after publication; a process
   // restart drops the unreferenced table before opening the world.

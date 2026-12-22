@@ -159,6 +159,19 @@ export function layout(source, from, to) {
   for (;;) { const next = steps.next(); if (next.done) return next.value; }
 }
 
+function* stageRows(staging,plan,indexes,weather) {
+  if (weather) yield* weather.stage();
+  const batch=[];
+  for (const cell of plan.cells.values()) {
+    staging.put(cell);
+    weather?.fallback(cell);
+    batch.push(cell);
+    if (batch.length===128) { indexes.add(batch); batch.length=0; }
+    yield;
+  }
+  if (batch.length) indexes.add(batch);
+}
+
 // Only the finished scratch table can go live. The snapshot shares immutable
 // cell objects; their replacements are captured until the last possible turn.
 // A stale epoch, too many edits or an unsafe join invalidates the attempt.
@@ -172,7 +185,9 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
     if (world.seq!==observed+1 || world.seq-from.seq>256) {job.cancelled=true;return;}
     observed=world.seq;
     for(const c of changes) {
-      dirty.set(keyOf(c.x,c.y,from),c);
+      const key=keyOf(c.x,c.y,from);
+      dirty.delete(key); // preserve final acceptance order within a version
+      dirty.set(key,c);
       if(dirty.size>512){job.cancelled=true;break;}
     }
   } };
@@ -205,22 +220,19 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
       if (!plan || plan.ink !== initialInk) return {changed:false,reason:'protected'};
       staging = new ResizeStaging(world.db);
       const indexes=controller.prepareIndexes(to,plan.cells);
-      const pending = plan.cells.values(), batch=[];
+      const weather=world.weathering?.prepareRegional(plan,from,to,job,staging);
+      const pending=stageRows(staging,plan,indexes,weather);
       while (true) {
         const started=performance.now();
         let done=false;
-        world.db.exec('BEGIN IMMEDIATE');
+        staging.db.exec('BEGIN IMMEDIATE');
         try {
           do {
-            const next = pending.next();
-            if (next.done) { done=true; break; }
-            staging.put(next.value);
-            batch.push(next.value);
-            if (batch.length===128) { indexes.add(batch); batch.length=0; }
+            if (pending.next().done) { done=true; break; }
           } while (performance.now()-started < sliceMs);
-          world.db.exec('COMMIT');
-        } catch (error) { world.db.exec('ROLLBACK'); throw error; }
-        if (done) { if (batch.length) indexes.add(batch); break; }
+          staging.db.exec('COMMIT');
+        } catch (error) { staging.db.exec('ROLLBACK'); throw error; }
+        if (done) break;
         await pause();
         if (stale()) return deferred;
       }
@@ -229,16 +241,19 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
       const patch=dirty.size ? plan.revise(dirty) : null;
       if ((dirty.size && !patch) || plan.ink!==world.ink) return deferred;
       if (patch) indexes.revise(patch);
+      world.flush();
+      if (world.journal.length || (weather && !weather.revise(patch,dirty))) return deferred;
       const clocks = controller.transaction(decision.key,world.now(),to);
       plan.install = () => {
         if (patch) {
           for(const c of patch.removals.values()) staging.remove.run(c.x,c.y);
           for(const c of patch.put.values()) staging.put(c);
         }
+        weather?.install();
         staging.install();
         clocks.install();
       };
-      const result = world.resize(to.width,to.height,getPeers(),{ prepared:plan,seed:0,regionalIndexes:indexes });
+      const result = world.resize(to.width,to.height,getPeers(),{ prepared:plan,seed:0,regionalIndexes:indexes,regionalWeather:weather });
       indexes.publish();
       plan.settle();
       clocks.published();

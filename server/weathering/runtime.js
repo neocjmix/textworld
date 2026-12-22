@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { Weathering, RULES_VERSION, PROFILE, stageOf } from './policy.js';
 import { WorldError } from '../world.js';
+import { persistGlyph, prepareWeather } from './regional.js';
 
 export const WEATHERING_MODES = Object.freeze(['event', 'ttl']);
 // Safety net, not a tuning knob: event weathering never ages quiet places, so
@@ -94,8 +95,13 @@ export class WeatheringRuntime {
   }
 
   // ---- persistence: policy state, coalesced into the world's journal ----------
-  touch(glyph) { this.dirty.set(glyphKey(glyph.x, glyph.y), glyph); this.queuePersist(); }
+  touch(glyph) {
+    this.world.resizeJob?.weathered?.(glyph);
+    this.dirty.set(glyphKey(glyph.x, glyph.y), glyph);
+    this.queuePersist();
+  }
   forget(glyph) {
+    this.world.resizeJob?.weathered?.(glyph);
     const key = glyphKey(glyph.x, glyph.y);
     if (this.dirty.get(key) === glyph || !this.dirty.has(key)) this.dirty.set(key, null);
     this.queuePersist();
@@ -111,9 +117,7 @@ export class WeatheringRuntime {
     const remove = this.world.statement('DELETE FROM weathering_glyphs WHERE x=? AND y=?');
     for (const [key, glyph] of this.dirty) {
       if (glyph && this.policy.alive(glyph) && glyph.source !== 'legacy') {
-        const g = glyph.grace;
-        upsert.run(glyph.x, glyph.y, glyph.version, glyph.source, glyph.r, glyph.h, glyph.d, glyph.warned ? 1 : 0,
-          g ? JSON.stringify({ raw: g.raw, ix: g.ix, seq: g.seq, budget: g.budget }) : null);
+        persistGlyph(upsert,glyph);
       } else {
         const [x, y] = key.split(',').map(Number);
         remove.run(x, y);
@@ -243,6 +247,9 @@ export class WeatheringRuntime {
   }
 
   // ---- topology ----------------------------------------------------------------
+  prepareRegional(plan,from,to,job,staging) {
+    return prepareWeather(this,plan,from,to,job,staging);
+  }
   /** After a resize: keep each glyph whose content arrived intact at its mapped address. */
   remap(result) {
     const old = [...this.policy.glyphs];
@@ -296,7 +303,11 @@ export function attachWeathering(world, options = {}) {
   const resize = world.resize.bind(world);
   world.resize = (...args) => {
     const result = resize(...args);
-    if (result.changed) runtime.remap(result);
+    if (result.changed) {
+      const weather=args[3]?.regionalWeather;
+      if (weather) weather.publish();
+      else runtime.remap(result);
+    }
     return result;
   };
   return runtime;
