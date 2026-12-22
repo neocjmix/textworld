@@ -40,10 +40,20 @@ try {
   assert.equal(await zoomOf(), .6, 'that pinch rests at the minimum zoom');
   assert.equal(await haptics(), 0, 'resistance alone gives no haptic tap');
   // The same holds for a continuous Ctrl+wheel burst.
-  await page.mouse.move(195, 400);
-  for (let k = 0; k < 4; k++) { await page.keyboard.down('Control'); await page.mouse.wheel(0, -120); await page.keyboard.up('Control'); await page.waitForTimeout(30); }
-  for (let k = 0; k < 30; k++) { await page.keyboard.down('Control'); await page.mouse.wheel(0, 120); await page.keyboard.up('Control'); await page.waitForTimeout(30); }
-  const wheeled = await zoomOf();
+  // Native event time stays 30ms apart while delivery stalls once in the
+  // elastic range. A fresh burst on the minimum is tested separately below.
+  await page.evaluate(() => {
+    const measure = () => { window.lastWheelZoom = textworld.inspect().zoom; };
+    addEventListener('wheel',measure,{passive:true});
+  });
+  const startWheel = Date.now() / 1000;
+  const wheel = (time,deltaY) => cdp.send('Input.dispatchMouseEvent',
+    {type:'mouseWheel',modifiers:2,x:195,y:400,deltaX:0,deltaY,timestamp:time});
+  for (let k = 0; k < 34; k++) {
+    await wheel(startWheel + k*.03, k<4 ? -120 : 120);
+    if (k===10) await page.waitForTimeout(440);
+  }
+  const wheeled = await page.evaluate(()=>window.lastWheelZoom);
   assert.ok(wheeled < .6 && wheeled > .5, `a resisted wheel burst stretches a little past the minimum (${wheeled})`);
   await page.waitForTimeout(900);
   assert.equal((await state()).hidden, true, 'a wheel burst that reached the minimum zoom never opens the overview');
@@ -166,6 +176,11 @@ try {
   assert.equal(await page.evaluate(() => document.querySelectorAll('input[switch]').length), 0, 'the switch leaves no trace');
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.getElementById('overview').hidden, null, { timeout: 5000 });
+  await wheel(Math.max(Date.now()/1000,startWheel+2),120);
+  await page.waitForFunction(() => document.getElementById('overview-toggle').getAttribute('aria-pressed')==='true');
+  assert.deepEqual((await state()).cursor,before,'a new wheel gesture can look around without travelling');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('overview').hidden);
   assert.deepEqual(errors, []);
   console.log('overview browser: ok');
 } finally { await browser.close(); await app.close(); }

@@ -1094,8 +1094,10 @@ canvas.addEventListener('wheel', event => {
   if (event.ctrlKey || event.metaKey) {
     // A wheel or trackpad pinch burst is one gesture: it may reach the minimum
     // zoom, but only a new burst begun there opens the overview.
-    const now = performance.now();
-    if (now - zoomWheel.at > 350) { zoomWheel.atMin = atMinimum(); zoomWheel.raw = Math.max(MIN_ZOOM, zoom); }
+    // Events can queue behind a slow frame. Measure the user's gap
+    // between wheel samples, including when an entire burst arrives late.
+    const now = event.timeStamp;
+    if (now < zoomWheel.at || now - zoomWheel.at > 350) { zoomWheel.atMin = atMinimum(); zoomWheel.raw = Math.max(MIN_ZOOM, zoom); }
     zoomWheel.at = now;
     if (event.deltaY > 0 && atMinimum() && zoomWheel.atMin) overview.open();
     else {
