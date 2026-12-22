@@ -2,6 +2,7 @@ import { createBrowserMeasurements } from './measurements.js';
 import { wrap, cellKey, graphemes, graphemeWidth, gpsToCell } from '/shared/world.js';
 import { addressOf, readAddress, readPlace } from '/shared/geography.js';
 import { readInkHint, shareAddress } from '/shared/ink-address.js';
+import { sharedMargin, sharedExtent, sharedShift } from './shared-line.js';
 import { CursorInput } from '/shared/cursor-input.js';
 import { freshnessStyle, STAGE_OPACITY } from '/shared/freshness.js';
 import { VIEW_LIMITS } from '/shared/participant-rules.js';
@@ -86,7 +87,7 @@ let awaitingViewSnapshot = false;
 // Shared region frames, composed locally. Null while the server sends per-observer views.
 let regions = null;
 let cursor = { x: 0, y: 0 }, camera = { x: 0, y: 0 };
-let replyOrigin;
+let replyOrigin, readingLink;
 let cameraAnchor = null, cameraEpoch = null;
 let dotOrigin = { x: 0, y: 0 };
 let viewportOrigin = { x: 0, y: 0 };
@@ -261,11 +262,23 @@ function refreshLocalCells() {
   thingsDirty = true;
   schedule();
 }
+function frameSharedLine() {
+  if (!readingLink?.revision || readingLink.extent || viewRevision<readingLink.revision) return;
+  const extent=sharedExtent(cursor,world,cells,readingLink);
+  if (!extent) {
+    readingLink=undefined;
+    reportView();
+    return;
+  }
+  readingLink.extent=extent;
+  if (!drag && !composing && !keyboardVisible && !motion.active) center({immediate:true});
+}
 function requestedView() {
   const v = visible();
   // A small margin keeps a smoothly moving camera covered. The server applies
   // the same maximum rectangle to every participant, regardless of transport.
-  let cols = Math.min(VIEW_LIMITS.maxCols, Math.ceil(v.cols) + 8 + (replyOrigin ? Math.ceil(2*readingRoom(v.cols)) : 0));
+  const margin=readingLink ? sharedMargin(v.cols) : replyOrigin ? readingRoom(v.cols) : 0;
+  let cols = Math.min(VIEW_LIMITS.maxCols, Math.ceil(v.cols) + 8 + Math.ceil(2*margin));
   let rows = Math.min(VIEW_LIMITS.maxRows, Math.ceil(v.rows * (keyboardVisible ? 2 : 1.14)) + 4);
   if (cols * rows > VIEW_LIMITS.maxArea) {
     const scale = Math.sqrt(VIEW_LIMITS.maxArea / (cols * rows));
@@ -320,7 +333,8 @@ function perform(action, { defer = false } = {}) {
     if (defer) queuedMove = message;
     else send(message);
   }
-  const before = replyOrigin;
+  const before = replyOrigin, previousLink=readingLink;
+  readingLink=action.ink ? {hint:action.ink,sequence:message.sequence,...readInkHint(action.ink,world.epoch+1)} : undefined;
   if (action.kind==='move' || action.kind==='goto' || action.kind==='home') replyOrigin=undefined;
   else if (!replyOrigin && plan.operation?.type==='write') {
     replyOrigin=wayfinding.openingAt({world,cursor,cells:localCells});
@@ -331,7 +345,7 @@ function perform(action, { defer = false } = {}) {
   }
   cursorInput.restore(plan.next.snapshot()); cursor = { ...cursorInput.cursor };
   if (replyOrigin && replyOrigin.y!==cursor.y) replyOrigin=undefined;
-  if (before !== replyOrigin) reportView({immediate:true});
+  if (before !== replyOrigin || previousLink!==readingLink) reportView({immediate:true});
   Object.defineProperty(message, 'prediction', { value: { ...cursor }, configurable: true });
   if (replay !== null) Object.defineProperty(message, 'replay', { value: replay, configurable: true });
   if (plan.operation) {
@@ -375,7 +389,9 @@ function center({ immediate = false, residual = false, direct = false, timeConst
   }
   const target = { x: cameraAnchor.x + .5 - v.cols / 2 + (residual ? panRemainder.x : 0),
     y: cameraAnchor.y + .5 - v.rows * cursorVerticalFraction() + (residual ? panRemainder.y : 0) };
-  if (!direct || !dragCameraOffset) target.x -= answerShift(replyOrigin,cursor,world.width,v.cols,keyboardVisible ? wayfinding.writingInset()/d.width : undefined);
+  if (!direct || !dragCameraOffset) target.x -= readingLink && !keyboardVisible
+    ? sharedShift(readingLink.extent,v.cols)
+    : answerShift(replyOrigin,cursor,world.width,v.cols,keyboardVisible ? wayfinding.writingInset()/d.width : undefined);
   if (direct && dragCameraOffset) { target.x += dragCameraOffset.x; target.y += dragCameraOffset.y; }
   // Large teleports must not leave the actual writing position off-screen.
   const px = (cameraAnchor.x + .5 - camera.x) * d.width;
@@ -1213,7 +1229,7 @@ function goToHash() {
   const point = world && readAddress(params, world);
   if (point) {
     const hint=params.get('ink');
-    const shareInk=readInkHint(hint,world.epoch) && readPlace(params,world) ? hint : undefined;
+    const shareInk=readInkHint(hint,world.epoch+1) && readPlace(params,world) ? hint : undefined;
     move(point.x, point.y, { cameraImmediate: true, shareInk }); return true;
   }
   return false;
@@ -1263,6 +1279,7 @@ function receiveRegionFrames(frames) {
     if (operation.ackViewRevision !== undefined && operation.ackViewRevision <= viewRevision) pending.delete(id);
   }
   refreshLocalCells();
+  frameSharedLine();
 }
 function receiveRegionFrame(frame) {
   if (!regions || awaitingViewSnapshot) return false;
@@ -1353,7 +1370,7 @@ function connect() {
       // Drag/wheel deltas are pixels, independent of topology. Keep their
       // remaining motion and apply it relative to the corrected cursor.
       if (resized) cameraMotion.cancel();
-      if (!sameSession || resized) replyOrigin=undefined;
+      if (!sameSession || resized) { replyOrigin=undefined; readingLink=undefined; }
       if (!sameSession) { cancelMove(); actions.clear(); pending.clear(); id = 0; }
       world = message.world; selfId = message.selfId;
       overview.setWorld(world);
@@ -1429,6 +1446,10 @@ function connect() {
             center({timeConstant:60,immediate:!!action.ink});
           } catch { send({type:'sync'}); }
         } else send({ type: 'sync' });
+      }
+      if (readingLink && readingLink.sequence===message.inputSequence) {
+        readingLink.revision=message.viewRevision;
+        frameSharedLine();
       }
       if (message.inputSequence) actions.delete(message.inputSequence);
       const operation = pending.get(message.id);

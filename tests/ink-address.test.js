@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../server/world.js';
+import { sharedExtent, sharedShift } from '../public/shared-line.js';
 import { TraceIndex } from '../server/traces.js';
 import { inkArrival } from '../server/arrival.js';
 import { addressOf, readAddress, readPlace } from '../shared/geography.js';
@@ -76,4 +77,17 @@ test('optional address hints are bounded and never override ordinary coordinates
   assert.deepEqual(readAddress(old,w),{x:10,y:7});
   const end=write(w,33,99,'가'.repeat(33)).cursor;
   assert.equal(shareAddress(end,w,w.cells),addressOf(end,w));
+});
+
+test('the opening frame respects both sides of a seam and can only shift towards surviving ink',t=>{
+  const w=make(t), p={x:4093,y:600};
+  const end=write(w,p.x,p.y,'해가 뜰 때 만날까요').cursor;
+  const start=link(p,w).get('ink'), finish=link(end,w).get('ink');
+  const extent=(at,hint)=>sharedExtent(at,w,w.cells,{hint,...readInkHint(hint,w.epoch+1)});
+  assert.ok(sharedShift(extent(p,start),30)<0);
+  assert.ok(sharedShift(extent(end,finish),30)>0);
+  assert.equal(sharedShift(extent(end,finish),80),0);
+  assert.ok(sharedShift(extent(end,finish),12)<4);
+  write(w,end.x,end.y,'!');
+  assert.equal(extent(end,finish),undefined);
 });

@@ -71,6 +71,8 @@ try {
   await dev.send('Input.insertText',{text:'글'});
   await a.waitForFunction(()=>!window.textworld.inspect().pending && !window.textworld.inspect().composing);
   assert.equal(list('글').length,1);
+  await a.keyboard.insertText('이 여기까지 들리나요');
+  await ready(a,w.epoch);
   await a.click('#share');
   const saved=new URL(await a.evaluate(()=>window.copied));
   const hint=new URLSearchParams(saved.hash.slice(1));
@@ -84,7 +86,7 @@ try {
     await Promise.all([ready(a,epoch+1),ready(b,epoch+1)]);
     assert.equal((await state(b)).overview.chartEpoch,w.epoch);
     assert.equal(list('한')[0].x+2,list('글')[0].x);
-    assert.equal(list('글')[0].x+2,(await state(a)).cursor.x);
+    assert.equal(list('요')[0].x+2,(await state(a)).cursor.x);
   }
   assert.ok(w.width>start);
   await b.waitForFunction(()=>window.textworld.inspect().overview.mappedLand);
@@ -102,13 +104,33 @@ try {
   assert.equal(list('글').length,1);
   const end=(await state(a)).cursor;
   const place=readAddress(hint,w);
+  assert.notDeepEqual(place,end);
   const d=await client(south,saved.hash);
   const reached=(p,at)=>p.waitForFunction(at=>{
     const s=window.textworld.inspect();
     return s.connected && s.cursor.x===at.x && s.cursor.y===at.y && s.cells.some(c=>c.text==='한');
   },at,{timeout:5500});
   await reached(d,end);
+  const fits=async(p,first,last)=>{
+    await p.waitForFunction(([first,last])=>{
+      const {camera,viewport}=window.textworld.inspect();
+      return camera.x<=first.x-1 && camera.x+viewport.cols>last.x+1;
+    },[first,last],{timeout:3500});
+    const {camera,viewport,cursor}=await state(p);
+    console.log('both ends in view',camera.x,first.x,last.x,camera.x+viewport.cols,cursor);
+  };
+  await fits(d,list('한')[0],end);
   await snap(d,'07-follow');
+  const first={x:list('한')[0].x,y:list('한')[0].y};
+  await c.evaluate(hash=>location.hash=hash,addressOf(first,w));
+  await reached(c,first);
+  await c.click('#share');
+  const left=new URL(await c.evaluate(()=>window.copied));
+  assert.ok(new URLSearchParams(left.hash.slice(1)).has('ink'));
+  await d.evaluate(hash=>location.hash=hash,left.hash);
+  await reached(d,first);
+  await fits(d,list('한')[0],end);
+  await snap(d,'07-left');
   write('B',end.x-2,end.y,'봄');
   const e=await client(south,saved.hash);
   await reached(e,place);
