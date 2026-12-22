@@ -235,6 +235,9 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     const own=memory?.own(e.version);
     const unseen=!!b && memory?.waiting(e.version,b.version);
     const group=linked.get(traceKey(opener||a));
+    // A question can itself be the reply. Its open position survives
+    // below the pair without a second mark in the same margin.
+    if (group && !b) continue;
     if (group && b && group===linked.get(traceKey(b))) {
       if (unseen && !group.mine) Object.assign(group,{unseen:true,note:[e.version,b.version]});
       continue;

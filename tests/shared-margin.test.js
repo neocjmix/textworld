@@ -310,3 +310,28 @@ test('a keyboard keeps normal words clear of the left dock without chasing a ver
     assert.equal(answerShift(start,{x:34,y:10},1024,cols),0);
   }
 });
+
+test('an aligned answer may be a question itself, or a single letter. Keep one mark and the next opening',t=>{
+  for (const phrase of ['응','눈이야?','정말…','응!']) {
+    const {write,sample,state}=setup(t);
+    const a=write('a',1023,511,'먼지')[0];
+    const b=write('b',1023,0,phrase)[0];
+    const memory=createReplyMemory(null);
+    memory.remember(a.version);
+    const packet=sample();
+    assert.equal(packet[0].length,/[?…]/.test(phrase)?1:0);
+    const marks=traceMarks(state,packet,[],[],memory);
+    assert.equal(marks.length,1);
+    assert.deepEqual(marks[0].note,[a.version,b.version]);
+    write('c',1023,1,'아니');
+    assert.equal(sample()[2][0][1],1);
+  }
+});
+test('do not infer a short answer from an adjacent scribble, a drawing or an empty punctuation mark',t=>{
+  for(const [a,x,b] of [['먼지',1,'응'],['먼지',0,'?'],['먼지',0,'1'],['나무',0,'네'],['가',0,'네']]) {
+    const {write,sample}=setup(t);
+    write('a',0,0,a);
+    write('b',x,1,b);
+    assert.ok(!sample()?.[2]?.length);
+  }
+});

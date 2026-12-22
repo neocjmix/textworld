@@ -1,6 +1,6 @@
 import { cellKey, wrap } from '../shared/world.js';
 import { readAcrostic, packAcrostic, missingPart, offeredTo, residentInitial } from './acrostic.js';
-import { shortLine } from '../shared/short-line.js';
+import { isolatedEnd, shortLine } from '../shared/short-line.js';
 import { wordChainReader } from './word-chain.js';
 import { chunkOf } from '../shared/regions.js';
 import { inkRange } from './ink-range.js';
@@ -60,23 +60,26 @@ export function readTrace(world, end) {
 function beginning(world,c) {
   return c?.width && browserInk(c) && ink(c) && !ink(world.getCell(c.x-1,c.y)) && !ink(world.getCell(c.x-2,c.y));
 }
-// Two unpunctuated rows can be a beginning, too. Be conservative here:
-// leave a long column, prior neighbour, single initial and existing question
-// alone. Only a later, aligned second hand can make this small stitch.
+// A question at the start has its own brace. A question in response
+// can be *both* an answer and the next opening. Accept very short replies
+// only directly under an intact short line, never a neighbouring column.
 function plainPair(world,[a,b]) {
   const above=world.getCell(a.x,a.y-1);
   if ((ink(above) && !residentInk(above)) || ink(world.getCell(b.x,b.y+1))) return false;
   for (const c of [a,b]) {
-    let letters=0,gap=0;
+    let letters=0,gap=0,asked=false;
     for(let i=0;i<Math.min(44,world.width);i++) {
       const g=world.getCell(c.x+i,c.y);
       if (!ink(g)) { if (++gap>=2) break; continue; }
       if (g.author!==c.author || !browserInk(g)) return false;
-      if (ending(g,world)) return false;
+      if (ending(g,world)) asked=true;
       if (g.width && /[\p{L}\p{N}]/u.test(g.text)) letters++;
       gap=0;
     }
-    if (letters<2) return false;
+    if (asked || letters<2) {
+      if (c!==b || b.x!==a.x || !letters || !/\p{L}/u.test(b.text) ||
+          !isolatedEnd(world,a,browserInk,true)) return false;
+    }
   }
   return true;
 }
