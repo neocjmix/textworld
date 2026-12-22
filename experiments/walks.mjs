@@ -118,7 +118,9 @@ async function measure(index,mode) {
       put('older',origin.x+8,origin.y-8,'사과 사과 나무');
     }
     const lines=mode==='poem' ? ['발끝에','참 작은','여름이 닿았다'] :
-      mode==='chain' ? ['파도','도시'] : [phrase];
+      mode==='chain' ? ['파도','도시'] :
+      mode==='open' ? [['안녕','여기 누구 없나','여기까지 왔다','파도','누구 있어요','치킨 먹고 싶다','ㅎㅎ','오늘 날씨 좋다','ㅎㅇ','불 켜진 집','반가워','엽서 한 장'][index]] :
+      mode==='motif' ? ['나무 꽃 집'] : [phrase];
     if(mode==='person') {
       const person=await enter('#x='+x+'&y='+y);
       await person.waitForFunction(x=>window.textworld.inspect().cursor.x===x,x);

@@ -1,4 +1,5 @@
 import { cellKey, wrap } from '../shared/world.js';
+import { shortLine } from './short-line.js';
 import { wordChainReader } from './word-chain.js';
 import { chunkOf, REGION } from '../shared/regions.js';
 
@@ -147,11 +148,11 @@ export class TraceIndex {
     if (possible) entry.set(key,c);
     if (entry.size) bins.set(index,entry); else bins.delete(index);
   }
-  sample() {
+  sample(active) {
     if (this.epoch !== this.world.epoch) this.reset();
     const { world, bins } = this;
-    if (!bins.size && this.headCount < 2) return null;
-    if (!bins.size && this.headCount === 2) {
+    if (!bins.size && this.headCount < (active?1:2)) return null;
+    if (!active && !bins.size && this.headCount === 2) {
       const candidates=[...this.starts.values()].flatMap(chunk=>[...chunk.values()]);
       if (!candidates.some(head=>gathering(world,head))) return null;
     }
@@ -198,7 +199,24 @@ export class TraceIndex {
       }
       return invitations.get(line);
     }
-    return (actor, chunks) => {
+    const isolated=new Map();
+    const quietLine=index=>{
+      if (isolated.has(index)) return isolated.get(index);
+      const heads=this.starts.get(index);
+      if (!heads) return;
+      // Sample a few surviving heads just once per chunk per pulse, even
+      // when several observers arrive from opposite directions.
+      for (const anchor of [...heads.values()].slice(-8).reverse()) {
+        if (active.has(anchor.author)) continue;
+        const end=shortLine(world,anchor,browserInk);
+        if (!end) continue;
+        const record={anchor,end,index:chunkOf(end.x,end.y,world.width)};
+        isolated.set(index,record);
+        return record;
+      }
+      isolated.set(index,null);
+    };
+    return (actor, chunks, alone=false) => {
       const close = [], distant = [], exchanges=[], shared=[], threads=[];
       const visible = c => chunks.has(chunkOf(c.x,c.y,world.width));
       const link=cells=>{
@@ -277,7 +295,26 @@ export class TraceIndex {
         return threads.length ? [close,distant,paths,threads] : [close,distant,paths];
       }
       if (threads.length) return [close,distant,[],threads];
-      return close.length || distant.length ? [close, distant] : null;
+      if (close.length || distant.length) return [close, distant];
+      if (!alone || !active || !actor.horizon) return null;
+      // Last resort only. A real neighbour, a question or an existing
+      // exchange always wins. Never reveal an unsubscribed endpoint.
+      for(let r=0;r<=3;r++) {
+        let choice;
+        for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++) {
+          if (Math.max(Math.abs(dx),Math.abs(dy))!==r) continue;
+          const key=wrap(cy+dy,rowsCount)*cols+wrap(cx+dx,cols);
+          if (!this.starts.has(key)) continue;
+          const line=quietLine(key);
+          if (line && line.anchor.author!==id && (!choice || line.anchor.version>choice.anchor.version)) choice=line;
+        }
+        if (!choice) continue;
+        const k=coarse(choice);
+        const {anchor,end}=choice;
+        if (k!=null) return [[],[[k,world.authorColorAt(anchor.author,anchor.version)]]];
+        return [[],[],[],[],[packed(anchor),packed(end)]];
+      }
+      return null;
     };
   }
 }

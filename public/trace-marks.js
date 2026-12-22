@@ -61,7 +61,7 @@ function clippedLine(p,q,end,state,holes,avoid) {
 
 export function traceMarks(state, data, people, holes, memory) {
   const { world, camera, size, cell, regions, cursor } = state;
-  const [visible, distant, groups=[], links=[]] = data;
+  const [visible, distant, groups=[], links=[], leftBehind] = data;
   const marks = [], bearings = [];
   const obstacles=state.labels?.length ? [...holes,...state.labels] : holes;
   const onPage = c => project(c, world, camera, cell, size);
@@ -130,6 +130,19 @@ export function traceMarks(state, data, people, holes, memory) {
     marks.push({ key: traceKey(a) + (b ? '+' + traceKey(b) : ''), x, y:p.y, h, first:color(a),
       second:b ? color(b) : null, resident:!!resident, paired:!!b,
       ...(unseen ? {unseen:true, note:[e.version,b.version]} : {}) });
+  }
+  // A fresh line in a deserted neighbourhood can lead someone to the
+  // paper. Once readable, let the words stand without a badge or brace.
+  if (leftBehind && !marks.length && !threads.length && !people.length) {
+    const [a,e]=leftBehind.map(c=>find(state,c));
+    if (a && e) {
+      const p=onPage(a),q=onPage(e);
+      if (!p.inside && !q.inside) bearings.push({...p,color:color(a)});
+      else if (p.inside!==q.inside) {
+        const cut=clippedLine(p,q,e,state,obstacles,people);
+        if (cut) marks.push({...cut,edge:true,cut:true,key:'cut/'+traceKey(e),first:color(a)});
+      }
+    }
   }
   const cols = chunkColumns(world.width);
   if (!marks.length && people.length < 3) for (const [index,palette,other] of distant) {
