@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../server/world.js';
-import { Invitations, fragments, givesRoom } from '../server/invitations.js';
+import { Invitations, fragments, givesRoom, paperWords } from '../server/invitations.js';
 import { browserInk, readTrace, terminal } from '../server/traces.js';
 import { ParticipantPolicy } from '../server/participant-policy.js';
 import { attachWeathering } from '../server/weathering/runtime.js';
@@ -205,4 +205,60 @@ test('even an older line immediately above keeps an isolated drawing quiet',t=>{
   const a={peer:{...put('나무').cursor,id:'a'},lastInkAt:190000,settledAt:190000};
   set(201000);
   assert.ok(!invitations.choose([a],area));
+});
+
+test('two quiet readers can find a word together only after both have had the floor',t=>{
+  const {invitations,gm,set,w}=fixture(t);
+  const top={...reader(),horizon:true,settledAt:1000};
+  const bottom={...reader(3498,401),horizon:true,settledAt:0};
+  set(14999);
+  assert.equal(invitations.choose([bottom,top],area),undefined);
+  set(22000);
+  const found=invitations.choose([bottom,top],area);
+  assert.equal(found.best,top);
+  assert.equal(found.other,bottom);
+  assert.equal(found.spot.text,paperWords[0]+'\n');
+  assert.ok(found.spot.label);
+  assert.ok(invitations.leave(gm,found,()=>{},assert.fail));
+  for(const p of [top,bottom]) {
+    assert.equal(w.getCell(p.peer.x,p.peer.y),undefined);
+    assert.ok(invitations.met.has(p));
+  }
+  set(1100000);
+  assert.equal(invitations.choose([bottom],area),undefined);
+  assert.equal(invitations.choose([top],area),undefined);
+});
+test('no resident joins when writing has started, a clue exists, the hands are far apart or another neighbour is present',t=>{
+  for(const kind of ['moving','wrote','ink','visitor','saw','far','closed','outside','third','away','manual']) {
+    const {invitations,set,put}=fixture(t);
+    const a={...reader(),horizon:true};
+    const b={...reader(3493,400),horizon:true};
+    set(90000);
+    const pair=[a,b];
+    if(kind==='moving') b.settledAt=89000;
+    if(kind==='wrote') a.lastInkAt=500;
+    if(kind==='ink') put('길 잃었니?',3470,395);
+    if(kind==='visitor')invitations.met.add(b);
+    if(kind==='saw')b.sawOtherInkAt=84000;
+    if(kind==='far')b.peer.x+=10;
+    if(kind==='closed')b.closed=true;
+    if(kind==='outside'){a.peer.x=3464;b.peer.x=3463;}
+    if(kind==='third')pair.push({...reader(3520),horizon:true});
+    if(kind==='away')pair.push({...reader(b.peer.x+72),horizon:true});
+    if(kind==='manual')b.horizon=false;
+    assert.equal(invitations.choose(pair,area),undefined,kind);
+  }
+});
+test('both hands and all three rows are rechecked immediately before the shared invitation',t=>{
+  for(const kind of ['leave','write','new ink','space']) {
+    const {invitations,gm,put}=fixture(t);
+    const a={...reader(),horizon:true},b={...reader(3493,401),horizon:true};
+    const offer=invitations.choose([a,b],area);
+    assert.ok(offer?.other);
+    if(kind==='leave')b.detached=true;
+    if(kind==='write')b.lastInkAt=100000;
+    if(kind==='new ink')put('괜찮아',a.peer.x+8,a.peer.y);
+    if(kind==='space')put(' ',offer.spot.x+8,offer.spot.y+1);
+    assert.equal(invitations.leave(gm,offer,assert.fail,assert.fail),false,kind);
+  }
 });

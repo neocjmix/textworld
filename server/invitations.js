@@ -17,7 +17,7 @@ export const fragments = Object.freeze([
 export const paperWords = [
   ['처마 밑','소나기'], ['막차','밤바다'], ['언덕','자전거'], ['우표','손편지'],
 ].map(([title,word])=>['봇·'+title,...word].join('\n'));
-const QUIET = 8500, PAUSE = 90000, DISTRICT = 15*60000;
+const QUIET = 8500, TOGETHER = 14000, PAUSE = 90000, DISTRICT = 15*60000;
 const near = (a,b,x,y) => Math.abs(a.x-b.x)<=x && Math.abs(a.y-b.y)<=y;
 const inside = (p,r) => r.has ? r.has(p) : p.x>=r.x0 && p.x<=r.x1 && p.y>=r.y0 && p.y<=r.y1;
 
@@ -57,12 +57,20 @@ function roomForWord(world,x,y) {
   }
   return true;
 }
-function hangWord(world,p,area,text) {
+// A pair already sharing a small piece of paper gets the first word.
+// If neither one has yet written and both hands stay still, the same
+// vertical word can leave two different places to start. No assigned roles.
+function waiting(a,now) {
+  return a.horizon && !a.closed && !a.detached && !a.draining && a.lastInkAt==null &&
+    a.settledAt!=null && now-a.settledAt>=TOGETHER && now-(a.sawOtherInkAt??-Infinity)>=45000;
+}
+function hangWord(world,p,area,text,second) {
   const y=p.y-4;
   for (const dx of [-5,-3,-7,-9]) {
     const x=p.x+dx;
     // One final Enter leaves the ordinary cursor below the three lines.
     // Otherwise its label covers a second opening while the bot waits.
+    if (second && (Math.abs(x-second.x)<3 || Math.abs(x+2-second.x)>11)) continue;
     if (!roomForWord(world,x,y) || !inside({x,y:y+4},area) ||
         writePlan(text,x,y,world).cells.some(c=>!inside(c,area))) continue;
     const label=writePlan(text.split('\n')[0],0,0,world).cursor.x;
@@ -113,8 +121,23 @@ export class Invitations {
     const p=best.peer;
     // Give another traveller a couple of sweeps to arrive. Only a
     // solitary greeting or a single quiet picture can then get a line.
-    if (visitors.some(a=>a!==best && near(a.peer,p,72,36))) return;
     if (this.recent.some(q=>near(q,p,31,14))) return;
+    let other;
+    for (const a of visitors) if (a!==best && near(a.peer,p,72,36)) {
+      if (other || !near(a.peer,p,8,3) || this.met.has(a) || !inside(a.peer,area) ||
+          !waiting(a,now) || !waiting(best,now)) return;
+      other=a;
+    }
+    if (other) {
+      if (this.recent.some(q=>near(q,other.peer,31,14)) ||
+          visitors.some(a=>a!==best && a!==other && near(a.peer,other.peer,72,36)) ||
+          occupiedConversation(this.world,p,now) || occupiedConversation(this.world,other.peer,now)) return;
+      const [top,bottom]=p.y<=other.peer.y ? [best,other] : [other,best];
+      const text=paperWords[Math.floor(this.random()*paperWords.length)];
+      const spot=hangWord(this.world,top.peer,area,text,bottom.peer);
+      if (spot) return {best:top,other:bottom,spot};
+      return;
+    }
     const call=loneCall(this.world,best,now);
     if (!call && now-(best.lastInkAt??-Infinity)<45000) return;
     if (occupiedConversation(this.world,p,now,call)) return;
@@ -141,6 +164,12 @@ export class Invitations {
     const {x,y,text}=spot;
     // Revalidate immediately before the normal movement and write budgets.
     if (best.closed || best.detached || !near(best.peer,spot,offer.call?21:10,spot.label?4:2)) return false;
+    if (offer.other) {
+      const other=offer.other, now=world.now();
+      if (!waiting(best,now) || !waiting(other,now) || !near(best.peer,other.peer,8,3) ||
+          other.peer.y<best.peer.y || occupiedConversation(world,best.peer,now) ||
+          occupiedConversation(world,other.peer,now)) return false;
+    }
     if (spot.label && (best.peer.y!==y+4 || !roomForWord(world,x,y))) return false;
     if (offer.call) {
       const check=loneCall(world,best,world.now());
@@ -165,6 +194,7 @@ export class Invitations {
     } catch(error) { presence(actor);throw error; }
     actor.writing.reset(actor.peer);
     this.met.add(best);
+    if (offer.other) this.met.add(offer.other);
     this.last=world.now();
     this.recent.push({x,y,at:this.last});
     publish(result,actor);

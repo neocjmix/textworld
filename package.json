@@ -44,6 +44,7 @@
     "test:landmarks": "node tests/landmarks-browser.mjs",
     "test:crossing": "node tests/crossed-cursors.mjs",
     "test:opening": "node tests/opening-browser.mjs",
+    "test:waiting-pair": "node tests/waiting-pair-browser.mjs",
     "test:hanging": "node tests/hanging-browser.mjs",
     "experiment:verse-map": "node experiments/verse-map.mjs",
     "test:verse-return": "node tests/verse-return-browser.mjs",
