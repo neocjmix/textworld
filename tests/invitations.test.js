@@ -171,3 +171,38 @@ test('an existing human lead, a crowded sheet, or a territorial edge can rule ou
   assert.ok(!invitations.choose([reader(3492,385)],area)?.spot.label);
   assert.equal(invitations.choose([reader(),reader(3510,430)],area),undefined);
 });
+
+test('a lone picture can lead into a sentence, only while its author waits in quiet',t=>{
+  for(const word of ['나무','집','꽃','물','길','나무 집','우리 집','나는 꽃','집에','꽃!','길이']) {
+    const {invitations,w,gm,set,put}=fixture(t);
+    const a={peer:{...put(word).cursor,id:'a'},lastInkAt:100000,lastInkSequence:w.seq,settledAt:100000};
+    const single=['나무','집','꽃','물','길'].includes(word);
+    set(109999);
+    assert.ok(!invitations.choose([a],area));
+    set(110000);
+    assert.ok(!invitations.choose([a,reader(3500,405)],area));
+    set(117000);
+    assert.ok(!invitations.choose([{...a,sawOtherInkAt:104000}],area));
+    const offer=invitations.choose([a],area);
+    assert.equal(!!offer,single,word);
+    if (!single)continue;
+    for(const line of offer.call.story) {
+      assert.ok(line.startsWith('봇·'));
+      assert.ok(writePlan(line,0,0,w).cursor.x<=21);
+    }
+    assert.equal(offer.spot.y,400);
+    assert.equal(offer.spot.x,3492);
+    a.sawOtherInkAt=116000;
+    assert.equal(invitations.leave(gm,offer,assert.fail,assert.fail),false);
+    assert.equal(w.seq,1);
+  }
+});
+
+test('even an older line immediately above keeps an isolated drawing quiet',t=>{
+  const {invitations,w,set,put}=fixture(t);
+  w.applyWrite({author:'b',id:'b:input:0',text:'첫 손',x:3492,y:398,epoch:w.epoch});
+  set(190000);
+  const a={peer:{...put('나무').cursor,id:'a'},lastInkAt:190000,settledAt:190000};
+  set(201000);
+  assert.ok(!invitations.choose([a],area));
+});

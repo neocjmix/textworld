@@ -111,8 +111,8 @@ export class Invitations {
     if (!best) return;
     best.nextListen=now+6000;
     const p=best.peer;
-    // Give a real traveller a couple of sweeps to arrive. Only an
-    // explicit, still-unanswered hello can interrupt the writer's pause.
+    // Give another traveller a couple of sweeps to arrive. Only a
+    // solitary greeting or a single quiet picture can then get a line.
     if (visitors.some(a=>a!==best && near(a.peer,p,72,36))) return;
     if (this.recent.some(q=>near(q,p,31,14))) return;
     const call=loneCall(this.world,best,now);
@@ -144,7 +144,7 @@ export class Invitations {
     if (spot.label && (best.peer.y!==y+4 || !roomForWord(world,x,y))) return false;
     if (offer.call) {
       const check=loneCall(world,best,world.now());
-      if (check?.x!==offer.call.x || check.y!==offer.call.y ||
+      if (check?.x!==offer.call.x || check.y!==offer.call.y || check.story!==offer.call.story ||
           occupiedConversation(world,best.peer,world.now(),check)) return false;
     }
     if (writePlan(text,x,y,world).cells.some(c=>occupiedCell(world.getCell(c.x,c.y)))) return false;

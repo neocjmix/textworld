@@ -10,6 +10,17 @@ export const greetings=Object.freeze([
   '봇·반가워, 여기는…','봇·안녕! 파도→도…',
 ]);
 
+// Let a single drawing open onto a story when the paper has gone quiet.
+// Only exact, standalone nouns. Never inspect arbitrary sentence contents,
+// repeat a visitor's text, or turn a list of drawings into a chain of clues.
+const stories=new Map([
+  ['나무',['봇·그늘에 남은 건…','봇·가지에 걸린 건…']],
+  ['집',['봇·문을 열었더니…','봇·빈방에서 난 소리…']],
+  ['꽃',['봇·향기를 따라가니…','봇·새 꽃말은 뭘까?']],
+  ['물',['봇·물 위로 떠온 건…','봇·병 속의 쪽지엔…']],
+  ['길',['봇·모퉁이를 도니…','봇·발자국의 끝엔…']],
+]);
+
 // Scan only the paper immediately behind the waiting cursor. Even a
 // half-erased CJK pair, a neighbouring word or an older draft cancels it.
 export function loneCall(w,visitor,now) {
@@ -32,13 +43,18 @@ export function loneCall(w,visitor,now) {
   // Change clocks are shared for up to five seconds. Confirm the actual
   // committed sequence instead of relying on clock equality.
   if (visitor.lastInkSequence!=null ? version!==visitor.lastInkSequence : Math.abs(latest-at)>5000) return;
-  if (x===p.x || !call.test(text) ||
-      occupiedCell(w.getCell(x-1,p.y)) || occupiedCell(w.getCell(x-2,p.y))) return;
-  return {x,y:p.y};
+  if (x===p.x || occupiedCell(w.getCell(x-1,p.y)) || occupiedCell(w.getCell(x-2,p.y))) return;
+  if (call.test(text)) return {x,y:p.y};
+  const story=stories.get(text);
+  if (!story || now-(visitor.sawOtherInkAt??-Infinity)<45000) return;
+  // Never finish an existing line, list or verse on someone's behalf.
+  for(let i=x-2;i<p.x+2;i++)if(occupiedCell(w.getCell(i,p.y-1)))return;
+  return {x,y:p.y,story};
 }
 
 export function underneath(w,start,area,inside,random) {
-  const text=greetings[Math.floor(random()*greetings.length)];
+  const choices=start.story || greetings;
+  const text=choices[Math.floor(random()*choices.length)];
   const x=start.x,y=start.y+1;
   const width=writePlan(text,0,0,w).cursor.x;
   // Reserve neither row. Decline a space that is not already clear all
