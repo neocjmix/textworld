@@ -157,3 +157,52 @@ test('region frames carry the display stage for event-weathered glyphs only', as
   assert.equal(decoded[7][0][8], 0);
   assert.equal(decoded[7][1][8], null);
 });
+
+test('attached initials stay attributed until the answer leaves, without blocking a later batch',async t=>{
+  let now=10000000;
+  const world=new World({width:1024,height:512,now:()=>now});
+  t.after(()=>world.close());
+  const runtime=attachWeathering(world,{config:config()});
+  runtime.automaticAuthors.add('gm');
+  const ink=(author,x,y,text)=>world.applyWrite({author,x,y,text,epoch:world.epoch,
+    id:author+(author==='gm'?':invitation:verse:10:':':input:')+world.seq});
+  const word='봇·처마 밑\n소\n나\n기';
+  const first=ink('gm',1023,511,word).seq;
+  ink('gm',40,20,word);
+  ink('gm',70,20,word);
+  ink('gm',100,20,word);
+  write(world,'gm',190,20,'꽃');
+  now+=60000;
+  ink('a',1,0,'리가 들려');
+  ink('b',72,22,'도 들었어');
+  ink('c',102,23,'다리던 비야');
+  const count=runtime.policy.ink;
+  await settle();
+  now+=EXPIRY_AGE_MS+6000;
+  // The very first word is longer than the batch limit.
+  assert.ok(expire(world,()=>{},2)>0);
+  while (expire(world,()=>{},2)) {}
+  assert.equal(world.getCell(1023,0).version,first);
+  assert.equal(text(world,1023,511),'봇');
+  assert.equal(world.getCell(0,0).leadX,1023);
+  assert.equal(text(world,1,0),'리');
+  assert.equal(runtime.stage(world.getCell(1023,0)),null);
+  assert.equal(runtime.policy.ink,count);
+  assert.equal(text(world,40,20),'');
+  assert.equal(text(world,190,20),'');
+  assert.equal(text(world,70,22),'나');
+  assert.equal(text(world,100,23),'기');
+  ink('b',72,22,' '.repeat(10));
+  ink('d',100,20,'별');
+  await settle();
+  while (expire(world)) {}
+  assert.equal(text(world,70,22),'');
+  assert.equal(text(world,100,20),'별');
+  assert.equal(text(world,100,23),'');
+  assert.equal(text(world,1023,0),'소');
+  now+=24*3600000;
+  while (expire(world)) {}
+  assert.equal(text(world,1023,0),'');
+  assert.equal(text(world,1,0),'');
+  assert.equal(runtime.policy.automatic,0);
+});
