@@ -220,6 +220,11 @@ const reels={
     ['30-together',50,43,'바다의 화면','같은 순간, 바다 쪽에서는 색이 반대로 보인다. 두 사람이 동시에 글을 쓰면 나중에 반영된 글이 남는다.'],
     ['31-twins',50,43,'같은 색을 고른 두 사람','빈칸에서 만난 여름과 구름 사이에 흰 선이 남았다. 글자가 있는 곳에선 글을 가리지 않도록 색을 가르지 않는다.'],
   ],
+  call:[
+    ['34-call',61,45,'한동안 혼자였다','다른 사람이 없는 지도에서 ‘안녕’을 쓰고 기다렸다. 자동으로 걷던 봇이 약 12초 뒤 자기 이름을 밝히고 말을 걸었다.'],
+    ['38-welcome',45,35,'대답은 사람이 남겼다','별도 재현에서 같은 인사와 봇의 문장을 놓고 두 번째 창으로 ‘은하수역’을 이었다. 첫 창을 다시 열자 두 색의 잎이 보였다.'],
+    ['39-platform',50,37,'세 번째 손','또 다른 창으로 ‘내릴 문은 왼쪽’을 이었다. 봇은 사람 수에서 빠진다. 비로소 꽃이 피었다.'],
+  ],
   city:[
     ['18-detail',50,38,'서울 · 경복궁','서울이 보이는 지도를 손으로 확대했다. 궁궐 지붕과 작은 이름이 나타났다.'],
     ['20-bridge',50,38,'부산 · 광안대교','실험을 위해 다리가 있는 위치로 옮겼다. 지명의 기준점은 지도 칸이 늘어도 같은 위도와 경도를 따른다.'],
@@ -241,7 +246,7 @@ function selectReel(id) {
     img.style.transform='translate(-'+x+'%,-'+y+'%)';
     if (x===100) img.style.left='100%';
     if (id==='together') btn.className='hands';
-    if (id==='verse') btn.className='long';
+    if (id==='verse'||id==='call') btn.className='long';
     btn.append(img);
     btn.onclick=()=>enlarge(img);
     label.textContent=title;
@@ -254,3 +259,47 @@ function selectReel(id) {
 for (const btn of reelButtons) btn.onclick=()=>selectReel(btn.dataset.reel);
 selectReel('chain');
 showComparison();
+
+const pairSteps=[
+  ['b-1',[
+    [36,45,'질문 아래는 빈 종이다. 이곳을 눌러도 보라색 커서는 질문과 같은 줄에 남아 있다.'],
+    [36,45,'첫 글자 아래에 작은 점선 원이 있다. 앞과 똑같이 가로 79px, 세로 312px 지점을 눌렀다.'],
+  ]],
+  ['b-after',[
+    [34,43,'질문과 답이 가로로 이어졌다. 누른 자리보다 한 줄 위, 오른쪽으로 열두 칸 떨어진 곳에서 답이 시작됐다.'],
+    [38,41,'커서가 빈 줄로 옮겨 갔다. 답을 쓰자 주황색 괄호의 나머지 반쪽이 보라색으로 이어졌다.'],
+  ]],
+  ['c-after',[
+    [50,63.2,'마지막 말은 위에, 질문과 첫 답은 아래에 남았다. 둘 사이 거리는 열네 줄이다.'],
+    [32,40,'“두 그릇 주세요.” 세 줄이 한 자리에서 읽힌다. 세 가지 색이 섞인 꽃이 피었다.'],
+  ]],
+];
+const bowlButtons=[...document.querySelectorAll('[data-bowl]')];
+function bowls(n){
+  const [suffix,pair]=pairSteps[n];
+  for(const b of bowlButtons)b.setAttribute('aria-pressed',String(+b.dataset.bowl===n));
+  document.querySelector('.spread').dataset.step=String(n);
+  document.querySelectorAll('.spread figure').forEach((f,i)=>{
+    const [x,y,note]=pair[i],img=f.querySelector('img'),button=f.querySelector('button');
+    img.src='/images/field/bowls-'+(55+i)+'-'+suffix+'.png';
+    img.style.transform='translate(-'+x+'%,-'+y+'%)';
+    img.alt=(i?'변경 후':'처음')+' · '+note;
+    button.setAttribute('aria-label',img.alt+' 원본 보기');
+    button.onclick=()=>enlarge(img);
+    f.querySelector('figcaption').textContent=note;
+  });
+}
+for(const b of bowlButtons)b.onclick=()=>bowls(+b.dataset.bowl);
+bowls(1);
+for(const [id,file,description] of [
+  ['early','bowls-early','초기 실험에서 원문 중간에 덮어쓴 국수'],
+  ['sky','sky-result','서울의 하늘은 무슨 색이야, 부산의 노을빛, 강릉의 곧 별이 뜨겠다'],
+]) {
+  $(id).setAttribute('aria-haspopup','dialog');
+  $(id).onclick=()=>{
+    const img=new Image();
+    img.alt=description;
+    img.src='/images/field/'+file+'.png';
+    enlarge(img);
+  };
+}

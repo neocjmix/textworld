@@ -62,7 +62,7 @@ summary { cursor:pointer; width:fit-content; color:var(--ink); font-weight:600; 
 .steps [aria-pressed="true"]::after { content:"→"; margin-left:auto }
 .steps button:hover { color:var(--teal) }
 #caption { min-height:85px; color:var(--mute); font-size:15px; margin:22px 0 0; max-width:420px }
-figure { display:grid; place-content:center; padding:30px 4px; background:radial-gradient(#c7d5cf 1px,transparent 1px) center/19px 19px }
+.sequence figure { display:grid; place-content:center; padding:30px 4px; background:radial-gradient(#c7d5cf 1px,transparent 1px) center/19px 19px }
 img { width:min(100%,295px); margin:0 auto; height:auto; display:block; border:1px solid #c4d4ce; border-radius:19px; box-shadow:0 12px 28px #1a4c4111 }
 .footnote { max-width:760px; padding:12px 0; color:var(--mute); font-size:13px }
 footer { border-top:1px solid var(--ink) }
@@ -90,7 +90,7 @@ footer { border-top:1px solid var(--ink) }
   .steps { padding:0 }
   .steps button { font-size:16px; padding:10px 3px }
   #caption { min-height:67px; margin:14px 0; font-size:14px }
-  figure { padding:12px 0 }
+  .sequence figure { padding:12px 0 }
   img { max-width:275px }
 }
 @media (max-width:365px) { .edition { display:none } .measure span { font-size:10px; letter-spacing:-.08em } }
@@ -190,3 +190,43 @@ nav+.enter { margin-left:14px; color:var(--teal) }
   #bend .legend { font-size:10px; gap:10px; letter-spacing:-.055em }
   #bend strong { font-size:15px }
 }
+
+#sight { margin-top:38px; padding-top:1px; border-top:1px solid var(--ink) }
+#sight-title { font-size:clamp(35px,4.2vw,51px); letter-spacing:-.06em; line-height:1.17; margin-left:-.26em }
+#sight .kicker { color:var(--pink) }
+.rounds { display:flex; gap:9px; margin:6px 0 24px }
+.rounds button { border:1px solid #c6d4ce; border-radius:28px; padding:8px 19px; font-size:14px; font-weight:600 }
+.rounds button[aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:white }
+.spread { display:grid; grid-template-columns:1fr 1fr; gap:24px }
+.spread h3 { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:16px; color:var(--pink); margin:0 0 9px }
+.spread h3 span { font-size:14px; font-weight:520; color:var(--mute) }
+.spread figure+figure h3 { color:var(--teal) }
+.spread button { width:100%; display:block; position:relative; overflow:hidden; cursor:zoom-in; border:1px solid #bdceca; border-radius:5px; height:clamp(180px,22vw,244px); background:white }
+.spread button::after { content:"↗"; position:absolute; right:12px; top:8px; color:var(--mute) }
+.spread img { max-width:none; position:absolute; left:50%; top:50%; border:0; border-radius:0; box-shadow:none; width:min(150%,650px) }
+.spread[data-step="1"] figure:first-child img { left:50%; width:135% }
+.spread[data-step="2"] button { height:min(96vw,430px) }
+.spread[data-step="2"] figure:first-child img { width:min(100%,402px) }
+.spread[data-step="2"] figure+figure img { width:min(163%,780px) }
+.spread figcaption { font-size:15px; color:var(--mute); margin:12px 0 8px; line-height:1.62 }
+.inline { color:var(--teal); font-weight:650; text-decoration:underline; text-underline-offset:3px }
+#twelve { margin:0 0 32px }
+#twelve table { border-collapse:collapse; text-align:left; min-width:60%; color:var(--ink); font-size:14px }
+#twelve td,#twelve th { vertical-align:top; border-bottom:1px solid var(--line); padding:9px 18px 9px 0 }
+#twelve td { line-height:1.72; font-variant-numeric:tabular-nums }
+#twelve caption { text-align:left; font-size:12px; color:var(--mute); caption-side:bottom; padding-top:9px }
+@media(max-width:760px) {
+  nav a:first-child {display:none}
+  .rounds { gap:5px; margin:8px 0 17px }
+  .rounds button { padding:9px 12px; font-size:13px }
+  .spread { grid-template-columns:1fr; gap:15px }
+  .spread figcaption { margin:9px 0 5px; font-size:14px }
+  .spread h3 { font-size:15px; margin-bottom:7px }
+  .spread h3 span { font-size:13px }
+  .spread[data-step="2"] figure+figure button { height:214px }
+  #twelve table { width:100%; font-size:13px }
+  .shelf {display:grid;grid-template-columns:repeat(3,auto)}
+  .shelf button { min-width:64px; padding:10px 6px }
+}
+@media(max-width:400px) { nav a:last-child {display:none} }
+@media(max-width:345px) { .rounds button {padding:8px 9px; font-size:12px} }

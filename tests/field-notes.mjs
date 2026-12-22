@@ -26,6 +26,34 @@ try {
     if ([1150,390,320].includes(width)) await snap(width);
     assert.ok(await p.locator('canvas').evaluateAll(nodes=>nodes.every(n=>n.width>120 && n.getContext('2d').getImageData(0,0,n.width,n.height).data.some(v=>v>150))));
   }
+  for (const width of [1150,390,320,768]) {
+    await p.setViewportSize({width,height:width>760?940:844});
+    for (const i of [0,1,2]) {
+      await p.click('[data-bowl="'+i+'"]');
+      await p.locator('#sight').evaluate(el=>el.scrollIntoView());
+      const pictures=p.locator('.spread img');
+      await pictures.evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
+      assert.equal(await p.locator('.rounds [aria-pressed=true]').count(),1);
+      assert.equal(await pictures.count(),2);
+      if(shots && [390,1150].includes(width))await snap('sight-'+width+'-'+i);
+      if(width===390)for(const button of await p.locator('.spread button').all()) {
+        await button.click();
+        await p.locator('#uncut').evaluate(img=>img.decode());
+        assert.equal(await p.locator('#uncut').getAttribute('src'),await button.locator('img').evaluate(el=>el.src));
+        await p.keyboard.press('Escape');
+      }
+    }
+    await p.locator('#twelve summary').click();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if(width===320)for(const id of ['early','sky']) {
+      await p.click('#'+id);
+      await p.locator('#uncut').evaluate(img=>img.decode());
+      assert.ok(await p.locator('#original').isVisible());
+      await p.keyboard.press('Escape');
+    }
+    await p.locator('#twelve summary').click();
+  }
+  await p.setViewportSize({width:390,height:844});
   for (const era of ['before','after']) {
     await p.click('[data-version="'+era+'"]');
     for (let i=0;i<5;i++) {
@@ -45,7 +73,7 @@ try {
   }
   for (const width of [1150,768,390,320,660]) {
     await p.setViewportSize({width,height:width>760?940:844});
-    for (const name of ['chain','later','verse','together','city']) {
+    for (const name of ['chain','later','verse','together','call','city']) {
       await p.click('[data-reel="'+name+'"]');
       await p.locator('#links').evaluate(el=>el.scrollIntoView());
       await p.locator('.reel img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
@@ -97,5 +125,5 @@ try {
     if(i===2) await snap('voice');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 15 original details, 6 encounter photographs, no socket or API request',url);
+  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 18 original details, 3 pairs of taps, 2 alternate views, 6 encounter photographs, no socket or API request',url);
 } finally {await browser.close();await app?.close();}
