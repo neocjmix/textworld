@@ -447,11 +447,12 @@ function pan(dx, dy) {
   const d = dimensions();
   panRemainder.x += dx / d.width;
   panRemainder.y += dy / d.height;
-  // Smoothed wheel deltas can sum to 0.9999999999999998 columns.
-  // Preserve a complete supplied cell step without losing it to float noise.
-  const step = value => Math.trunc(value + Math.sign(value) * 1e-9);
-  const x = step(panRemainder.x), y = step(panRemainder.y);
   const direct = !!drag?.moved && pointers.size === 1;
+  // While a finger holds the paper, the nearest cell is the one that will
+  // take the next letter. Truncation made a 25px pull fall a whole row
+  // short. Keep wheel deltas cumulative, including floating-point noise.
+  const step = value => direct ? Math.round(value) : Math.trunc(value + Math.sign(value) * 1e-9);
+  const x = step(panRemainder.x), y = step(panRemainder.y);
   if (!x && !y) { center({ immediate: direct, residual: true, direct, timeConstant: 50 }); return; }
   panRemainder.x -= x;
   panRemainder.y -= y;
@@ -949,6 +950,9 @@ function distance() {
 canvas.addEventListener('pointerdown', event => {
   if (!world) return;
   motion.begin();
+  // A new grip starts at the currently painted position. A fraction left
+  // behind by the previous gesture must not feed into a fine adjustment.
+  panRemainder = {x:0,y:0};
   grabCamera();
   // Keep touch's compatibility mousedown from blurring the native input after pointerup.
   event.preventDefault();

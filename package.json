@@ -17,6 +17,7 @@
     "experiment": "node experiments/topology.mjs",
     "playtest": "node experiments/playtest/run.mjs",
     "playtest:live": "node experiments/playtest/control.mjs",
+    "experiment:touch": "REQUIRE_CLEAN=1 node experiments/answer-by-touch.mjs",
     "experiment:walks": "node experiments/walks.mjs",
     "experiment:regional": "node experiments/regional.mjs",
     "experiment:density": "node experiments/density.mjs && node experiments/local-continuity.mjs",
