@@ -123,8 +123,14 @@ export function traceMarks(state, data, people, holes, memory) {
   const color = c => hue(regions.versions.get(c.version)?.palette);
   const linked=new Map();
   const threads=threadMarks(state,links,find,onPage,color,obstacles);
-  const poem=verseMark(state,stanzaAt(state,data[6],find),obstacles,onPage,color,memory);
+  const page=stanzaAt(state,data[6],find);
+  const poem=verseMark(state,page,obstacles,onPage,color,memory);
   if (poem) marks.push(poem);
+  else if (page && data[6][3] && !people.length && !distant.length && !visible.length && !groups.length) {
+    const out=page.heads.map(onPage).find(p=>!p.inside);
+    const next=page.rows.find(Boolean);
+    if (out) bearings.push({...out,color:color(page.heads[0]),second:next && color(next[0])});
+  }
   for (const [rows,flower,invite] of groups) {
     const heads=rows.map(p=>find(state,p));
     if (heads.some(c=>!c)) continue;

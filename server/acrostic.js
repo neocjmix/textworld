@@ -55,19 +55,41 @@ export function readAcrostic(world,start,browserInk,active) {
   const hands=new Set([start.author,...filled.map(row=>row.first.author)]);
   if (filled.length && hands.size<2) return;
   if (!filled.length) {
-    const written=active?.get(start.author)?.lastInkAt ?? last.updatedAt;
+    const writer=active?.get?.(start.author);
+    const written=writer?.lastInkSequence===last.version ? writer.lastInkAt : last.updatedAt;
     const age=world.now()-last.updatedAt;
     if (age>=LINE_LIFE || world.now()-written<1300) return;
   }
   const latest=Math.max(last.version,...filled.map(row=>row.last.version));
-  return {heads,rows,hands:hands.size,latest};
+  const recent=world.now()-Math.max(last.updatedAt,...filled.map(row=>row.last.updatedAt))<LINE_LIFE;
+  // A direction lasts only as long as an ordinary lone line. Once all
+  // three lines are there, they stay on their street for people to see.
+  return {heads,rows,hands:hands.size,latest,open:recent && filled.length<3};
 }
 
 // Only the selected set of visible endpoints, with no names, text or new
 // identity handles. Also check both halves of each endpoint at a chunk seam.
+export function missingPart(world,page,visible) {
+  const absent=h=>{
+    if (!visible(h)) return h;
+    if (h.width===2) {
+      const half={x:wrap(h.x+1,world.width),y:h.y};
+      if (!visible(half)) return half;
+    }
+  };
+  for (const h of page.heads) {
+    const part=absent(h);
+    if (part) return part;
+  }
+  for (const row of page.rows) if (row) {
+    const part=absent(row.first) || absent(row.last);
+    if (part) return part;
+  }
+}
+export const offeredTo=(page,id)=>page.open && page.heads[0].author!==id &&
+  !page.rows.some(r=>r?.first.author===id);
 export function packAcrostic(world,page,visible) {
-  const seen=h=>visible(h) && (h.width===1 || visible({x:wrap(h.x+1,world.width),y:h.y}));
-  if (!page.heads.every(seen) || page.rows.some(r=>r && (!seen(r.first) || !seen(r.last)))) return;
+  if (missingPart(world,page,visible)) return;
   const point=h=>[h.x,h.y,h.version];
   return [page.heads.map(point),page.rows.map(r=>r && [point(r.first),point(r.last)]),page.hands];
 }

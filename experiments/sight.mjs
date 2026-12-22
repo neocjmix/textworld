@@ -1,4 +1,4 @@
-// Local-only, bounded scene test, with three clean browser profiles.
+// Local-only, bounded scene test, with three or four clean browser profiles.
 // macOS with Vision Korean OCR, Swift and Chrome. SHOTS saves the frames
 // and decisions. It never connects to the production world or reads its data.
 import {chromium,devices} from 'playwright';
@@ -14,6 +14,7 @@ import {chunkOf} from '../shared/regions.js';
 import {TraceIndex} from '../server/traces.js';
 import {read} from './sight/lens.mjs';
 import {look} from './sight/eyes.mjs';
+import {rightOfWord} from './sight/verse.mjs';
 import {decide} from './sight/reader.mjs';
 
 const sites={
@@ -55,7 +56,22 @@ const charts={
 const chart=process.env.CHART||'base';
 if(!Object.hasOwn(charts,chart))throw new Error('Expected base, december or enlarged');
 const check=process.env.ROUTES==='check';
-const trials=check?checkRoutes:firstRoutes;
+const verse=process.env.SCENE==='verse';
+const posts=[
+  ['서울','서울','서울','서울','소나기'],
+  ['대전','대전','대전','대전','자전거'],
+  ['울산','울산','울산','울산','손편지'],
+  ['부산','부산','부산','부산','밤바다'],
+  ['창원','부산','울산','대구','밤바다'],
+  ['인천','서울','수원','인천','여우비'],
+  ['광주','목포','전주','광주','눈사람'],
+  ['청주','대전','원주','청주','자전거'],
+  ['대구','울산','안동','광주','여우비'],
+  ['강릉','원주','수원','인천','소나기'],
+  ['목포','광주','전주','제주','손편지'],
+  ['원주','청주','대전','서울','눈사람'],
+];
+const trials=verse ? posts : check?checkRoutes:firstRoutes;
 // The four devices rotate independently of any knowledge of the paper.
 // These are fixed tasks, not representative survey respondents.
 const configs=[
@@ -66,7 +82,7 @@ const tmp=await mkdtemp(join(tmpdir(),'sight-'));
 const executable=join(tmp,'read');
 const frames=process.env.SHOTS || tmp;
 const logs=[];
-const align=process.env.STRATEGY==='align', close=process.env.STRATEGY==='look';
+const align=!verse && process.env.STRATEGY==='align', close=verse || process.env.STRATEGY==='look';
 let browser;
 async function swipe(dev,w,h,{angle,n}) {
   const dx=Math.cos(angle),dy=Math.sin(angle);
@@ -95,6 +111,10 @@ async function alignWithCaret(dev,w,h,caret,choice) {
   await new Promise(resolve=>setTimeout(resolve,114));
   await dev.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
 }
+function follow(view) {
+  const choice=decide(view);
+  return choice.action==='sweep' ? choice : {action:view.rings?.length?'unread':'lost'};
+}
 async function visit(url,glass,city,config,prefix,opening) {
   const [name,palette,w,h]=config;
   const size={width:w,height:h};
@@ -118,7 +138,7 @@ async function visit(url,glass,city,config,prefix,opening) {
       const view=await take(i);
       const {caret,pitch,lines}=view;
       const choice=opening?(caret?{action:'open',x:Math.round(caret.x),y:Math.round(caret.y),text:opening}
-        :{action:'no caret'}):decide(view);
+        :{action:'no caret'}):verse ? rightOfWord(view) || follow(view) : decide(view);
       report.steps.push({caret,pitch,lines,choice,letters:view.letters,rings:view.rings});
       if(choice.action==='sweep' && i<4) {
         await swipe(dev,w,h,choice);
@@ -131,7 +151,10 @@ async function visit(url,glass,city,config,prefix,opening) {
           await p.touchscreen.tap(Math.round(caret.x),Math.round(caret.y));
         } else await p.touchscreen.tap(choice.x,choice.y);
         await p.waitForTimeout(130);
-        await p.keyboard.insertText(choice.text);
+        if (verse && opening) for (const [k,s] of [...opening].entries()) {
+          if (k) await p.keyboard.press('Enter');
+          await p.keyboard.insertText(s);
+        } else await p.keyboard.insertText(choice.text);
         await p.waitForTimeout(1350);
         report.wrote=choice.text;
         await p.screenshot({path:join(frames,prefix+'-after.png')});
@@ -169,10 +192,26 @@ async function trial(staticRelease,glass,index) {
     }
     const url='http://127.0.0.1:'+(await app.listen(0,'127.0.0.1')).port+'/';
     const visits=[];
-    for(let i=0;i<3;i++) {
-      const v=await visit(url,glass,trials[index][i],configs[(i+index)%4],index+'-'+'abc'[i],i===0?trials[index][3]:null);
+    for(let i=0;i<(verse?4:3);i++) {
+      const v=await visit(url,glass,trials[index][i],configs[(i+index)%4],index+'-'+'abcd'[i],i===0?trials[index].at(-1):null);
       visits.push(v);
-      if(!v.wrote)break;
+      if(!v.wrote && (!verse || !i))break;
+    }
+    if (verse) {
+      const w=app.world;
+      const cells=[...w.cells.values()].filter(c=>c.width && c.text?.trim());
+      const anchor=cells.sort((a,b)=>a.version-b.version)[0];
+      if (!anchor) throw new Error('The first browser did not leave a word on this sheet');
+      const words=trials[index].at(-1);
+      const rows=[...words].map((_,i)=>Array.from({length:32},(_,j)=>w.getCell(anchor.x+j,anchor.y+i)?.text||'').join(''));
+      const attempts=visits.slice(1).map(v=>v.steps.at(-1).choice);
+      const held=attempts.map(m=>m.initial && rows.includes(m.initial+m.text) || false);
+      const done=new Set(attempts.flatMap((m,i)=>held[i]?[m.initial]:[])).size===3;
+      logs.push({index,chart,visits,rows,held,done});
+      console.log(index,words,visits.map(v=>v.steps.map(s=>s.choice.initial||s.choice.action).join('/')).join('|'),held.map(Number).join(''),rows.join(' / '));
+      if(process.env.SHOTS)await writeFile(join(frames,'verse.json'),JSON.stringify(logs,null,2));
+      for(const v of visits) if(v.errors.length)throw new Error(v.errors.join(' '));
+      return;
     }
     const result=judge(app.world,visits);
     logs.push({index,chart,check,visits,...result});
@@ -195,7 +234,8 @@ try {
     if(process.env.SITES && !process.env.SITES.split(',').includes(String(i)))continue;
     await trial(staticRelease,glass,i);
   }
-  console.log('aligned',...[1,2,3].map(n=>logs.filter(r=>r.aligned.length>=n && r.aligned.slice(0,n).every(Boolean)).length),
+  if(verse)console.log('joined',logs.reduce((n,r)=>n+r.held.filter(Boolean).length,0),'/',logs.length*3,'finished',logs.filter(r=>r.done).length);
+  else console.log('aligned',...[1,2,3].map(n=>logs.filter(r=>r.aligned.length>=n && r.aligned.slice(0,n).every(Boolean)).length),
     'bloom',logs.filter(r=>r.flower).length,'/',logs.length);
 } finally {
   await browser?.close();

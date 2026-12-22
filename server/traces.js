@@ -1,5 +1,5 @@
 import { cellKey, wrap } from '../shared/world.js';
-import { readAcrostic, packAcrostic } from './acrostic.js';
+import { readAcrostic, packAcrostic, missingPart, offeredTo } from './acrostic.js';
 import { shortLine } from './short-line.js';
 import { wordChainReader } from './word-chain.js';
 import { chunkOf } from '../shared/regions.js';
@@ -386,6 +386,7 @@ export class TraceIndex {
           if (score>rank || score===rank && poem.latest<=newest) continue;
           const packet=packAcrostic(world,poem,visible);
           if (!packet) continue;
+          if (alone && offeredTo(poem,id)) packet.push(1);
           stanza=packet; rank=score; newest=poem.latest;
         }
       }
@@ -403,10 +404,24 @@ export class TraceIndex {
         const k=chunkOf(mid,t.end.y,world.width);
         return chunks.has(k)?t.index:k;
       }
+      let missingVerse;
       for (const {index:k} of nearby) {
         if (distant.length >= 3) break;
         if (actor.horizon && !distant.length && !exchanges.length && this.starts.has(k)) {
           const line=together(k).find(row=>!row.every(visible) && !row.some(c=>c.author===id) && invitation(row));
+          if (!line && alone && !stanza && !shared.length && !live.length && !missingVerse) {
+            for (const poem of poems.get(k)||[]) {
+              if (!offeredTo(poem,id)) continue;
+              const missing=missingPart(world,poem,visible);
+              if (!missing) continue;
+              const head=poem.heads[0], other=poem.rows.find(r=>r && r.first.author!==head.author)?.first;
+              const target=chunkOf(missing.x,missing.y,world.width);
+              if (!nearby.some(place=>place.index===target)) continue;
+              missingVerse=[target,world.authorColorAt(head.author,head.version)];
+              if (other) missingVerse.push(world.authorColorAt(other.author,other.version));
+              break;
+            }
+          }
           if (line) {
             const missing=line.find(c=>!visible(c));
             const a=line.at(-2), b=line.at(-1);
@@ -434,6 +449,7 @@ export class TraceIndex {
         }
       }
       if (!distant.length) distant.push(...exchanges);
+      if (missingVerse && !distant.length && !close.length && !threads.length) distant.push(missingVerse);
       // Only a short-lived hint on the existing socket. The GM receives
       // no coordinates, identities or text about that other line.
       if (distant.length || shared.length || human || live.length || stanza) yieldToReaders?.();

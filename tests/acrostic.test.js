@@ -78,3 +78,30 @@ test('skip lists, mixed hands, older suffixes, solitary pictures and old vertica
   tick(900000);
   assert.equal(read(),null);
 });
+
+test('a lone stranger may follow an unfinished word, only nearby and only while fresh',t=>{
+  const {w,write,tick,seen,index}=sheet(t);
+  const read=(id='c',alone=true,chunks=new Set(),x=32)=>index.sample(new Map())?.({horizon:true,peer:{id,x,y:12}},chunks,alone);
+  w.setAuthorPalette('a',7);
+  w.setAuthorPalette('b',5);
+  write('a',93,12,'소\n나\n기');
+  tick(1800);
+  const initial=chunkOf(93,12,w.width);
+  assert.deepEqual(read(),[[],[[initial,7]]]);
+  assert.ok(!read('a'));
+  assert.ok(!read('c',false));
+  assert.ok(!read('c',true,new Set(),329));
+  assert.equal(read('c',true,seen)[6][3],1);
+  write('b',95,12,'리가 들려');
+  assert.deepEqual(read(),[[],[[initial,7,5]]]);
+  assert.equal(read('b',true,seen)[6][3],undefined);
+  assert.equal(read('c',false,seen)[6][3],undefined);
+  assert.deepEqual(read('c',true,new Set([initial])),[[],[[initial+1,7,5]]]);
+  tick(900000);
+  assert.ok(!read());
+  assert.equal(read('c',true,seen)[6][3],undefined);
+  write('a',95,13,'도 그래');
+  write('b',95,14,'다리던 비야');
+  assert.ok(!read());
+  assert.equal(read('c',true,seen)[6][3],undefined);
+});
