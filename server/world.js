@@ -130,7 +130,21 @@ export class World {
     this.persistedAuthors = new Set(this.authorColors.keys());
     const meta = saved ? JSON.parse(saved.value) : { width, height, epoch: 1, seq: 0 };
     Object.assign(this, meta);
-    this.cells = new Map(this.db.prepare('SELECT c.x,c.y,c.text,c.width,c.leadX,c.version,c.author,t.updatedAt,c.groupId AS "group" FROM cells c JOIN change_times t ON t.version=(SELECT MAX(version) FROM change_times WHERE version<=c.version)').all().map(cell => [cellKey(cell.x, cell.y), cell]));
+    // Cells read back are built like the ones a write makes: one shape, and the
+    // author, group and glyph strings shared between cells instead of a fresh
+    // copy per row (676 -> ~200 heap bytes a cell; experiments/cell-memory.mjs).
+    this.cells = new Map();
+    const strings = new Map(), share = value => {
+      if (typeof value !== 'string') return value;
+      const known = strings.get(value);
+      if (known !== undefined) return known;
+      strings.set(value, value); return value;
+    };
+    for (const row of this.db.prepare('SELECT c.x,c.y,c.text,c.width,c.leadX,c.version,c.author,t.updatedAt,c.groupId AS "group" FROM cells c JOIN change_times t ON t.version=(SELECT MAX(version) FROM change_times WHERE version<=c.version)').iterate()) {
+      this.cells.set(cellKey(row.x, row.y), { x: row.x, y: row.y, text: share(row.text), width: row.width, leadX: row.leadX, version: row.version,
+        author: share(row.author), updatedAt: row.updatedAt, group: share(row.group) });
+    }
+    strings.clear();
     this.lastAuthorVersion = new Map();
     for (const cell of this.cells.values()) {
       this.lastAuthorVersion.set(cell.author, Math.max(this.lastAuthorVersion.get(cell.author) || 0, cell.version));
