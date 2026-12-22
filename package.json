@@ -53,6 +53,7 @@
     "test:acrostic": "node tests/acrostic-browser.mjs",
     "test:chain": "node tests/word-chain-browser.mjs",
     "test:ensemble": "node tests/ensemble-browser.mjs",
+    "test:covered-reply": "node tests/covered-reply-browser.mjs",
     "test:plain-return": "node tests/plain-return-browser.mjs",
     "test:relay-return": "node tests/relay-return-browser.mjs",
     "test:third-return": "node tests/third-return-browser.mjs",

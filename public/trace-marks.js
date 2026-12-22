@@ -1,3 +1,4 @@
+import { clippedLine, groupCut, replyInView } from './read-line.js';
 import { nextDot, hitDot, confirmDot, freeRow } from './reply-dot.js';
 import { stanzaAt, verseMark, drawVerse } from './acrostic.js';
 import { threadMarks, drawThread } from './word-thread.js';
@@ -52,32 +53,6 @@ export function answerShift(opening,cursor,width,cols,inset=2.7) {
   return Math.max(0,Math.min(readingRoom(cols),n+Math.min(.27*cols,inset)-cols/2));
 }
 
-// When only a fragment has reached the glass, keep a short tail in the
-// margin of that row. Keep it level even near a corner. Do not cue a line
-// too long for this zoom, since both ends could send the reader back and forth.
-function clippedLine(p,q,end,state,holes,avoid) {
-  const {size,cell}=state;
-  if (p.inside===q.inside || q.x<p.x || q.x-p.x+cell.width*end.width>size.width-12) return;
-  const left=q.inside, edge=left?13:size.width-13;
-  for (const dir of [1,-1]) {
-    const y=p.y+dir*Math.max(15,.83*cell.height);
-    if (y<10 || y>size.height-10) continue;
-    const blocked=x=>holes.find(r=>x+11>r.left && x-11<r.right && y+7>r.top && y-7<r.bottom);
-    const bar=blocked(edge);
-    let x=edge;
-    // When a line slips behind the stack of round controls, its tail
-    // can still sit just inside them on that same line of paper.
-    if(bar) {
-      if(bar.bottom-bar.top>size.height*.6)continue;
-      x=left?bar.right+14:bar.left-14;
-      if(Math.abs(x-edge)>76 || blocked(x))continue;
-    }
-    const at={x,y};
-    if (avoid.some(a=>closeTo(at,a)))continue;
-    if (clearPaper(at,10,6,state)) return {...at,angle:left?Math.PI:0};
-  }
-}
-
 // A subscription may arrive between two horizon samples. Keep the coarse
 // direction until the next sample only while the incoming ink is still off
 // the glass. The first readable matching glyph or an empty frame cancels it.
@@ -94,30 +69,6 @@ function approaching(chunk,state,onPage,palette,other) {
     matches=true;
   }
   return matches;
-}
-
-// A pair or a verse only carries the beginnings of its rows. Read a few
-// already-subscribed cells from each start so a clipped second line still
-// gets the same short sideways cue as a question.
-function groupCut(state,heads,onPage,obstacles,avoid) {
-  const {size,world,cell,cells}=state;
-  for(const head of heads.slice().reverse()) {
-    const p=onPage(head);
-    if(!p.inside || p.x+cell.width*44<size.width)continue;
-    let gap=0,last=head;
-    for(let i=0;i<44;) {
-      const c=cells.get(cellKey(wrap(head.x+i,world.width),head.y));
-      if(!c?.width || !c.text.trim()) {
-        if(++gap>1)break;
-        i++;continue;
-      }
-      gap=0;last=c;i+=c.width;
-    }
-    const q=onPage(last);
-    if(q.x+(last.width-.5)*cell.width<=size.width)continue;
-    const cut=clippedLine(p,{...q,inside:false},last,state,obstacles,avoid);
-    if(cut)return cut;
-  }
 }
 
 export function traceMarks(state, data, people, holes, memory, offered) {
@@ -225,7 +176,8 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     const colors=shown.map(color);
     const mark={...room,key:'leaf/'+shown.map(traceKey).join('/'),colors,flower:!!flower && shown.length>=3,first:colors[0],second:colors[1],paired:true};
     if (contact) mark.mine=true;
-    if (note && knows && !cut) Object.assign(mark,{note,unseen:true});
+    if (note && knows && !cut && heads.every((head,i)=>versions[i]<=note[0] ||
+      replyInView(state,head,onPage))) Object.assign(mark,{note,unseen:true});
     marks.push(mark);
     for (const c of shown) linked.set(traceKey(c),mark);
   }
@@ -246,7 +198,7 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     // below the pair without a second mark in the same margin.
     if (group && !b) continue;
     if (group && b && group===linked.get(traceKey(b))) {
-      if (unseen && !group.mine) Object.assign(group,{unseen:true,note:[e.version,b.version]});
+      if (unseen && !group.mine && q.inside && replyInView(state,b,onPage)) Object.assign(group,{unseen:true,note:[e.version,b.version]});
       continue;
     }
     const guide=!b && !own || b && !resident && (unseen || !own && !memory?.own(b.version));
@@ -268,6 +220,12 @@ export function traceMarks(state, data, people, holes, memory, offered) {
       if (guide && !r.inside) bearings.push({...r,color:color(e),second:color(b),unseen});
       continue;
     }
+    const readable=unseen && q.inside && replyInView(state,b,onPage);
+    if (unseen && !readable && q.inside && !marks.length && people.length<3) {
+      const cut=groupCut(state,[b],centre,obstacles,people);
+      if (cut) marks.push({...cut,key:'answer-cut/'+traceKey(b),first:color(e),second:color(b),
+        paired:true,edge:true,cut:true,unseen:true});
+    }
     const lateral = b && a.y === b.y;
     const margin = !lateral && r && r.x < p.x ? b : a;
     const offset = onPage(margin).x;
@@ -283,7 +241,7 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     if (busy || marks.some(m => closeTo(m, { x, y:p.y }))) continue;
     marks.push({ key: traceKey(a) + (b ? '+' + traceKey(b) : ''), x, y:p.y, h, first:color(a),
       second:b ? color(b) : null, resident:!!resident, paired:!!b,
-      ...(unseen ? {unseen:true, note:[e.version,b.version]} : {}) });
+      ...(readable ? {unseen:true, note:[e.version,b.version]} : {}) });
   }
   // A fresh line in a deserted neighbourhood can lead someone to the
   // paper. Once readable, let the words stand without a badge or brace.

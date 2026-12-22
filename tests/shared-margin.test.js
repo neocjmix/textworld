@@ -335,3 +335,42 @@ test('do not infer a short answer from an adjacent scribble, a drawing or an emp
     assert.ok(!sample()?.[2]?.length);
   }
 });
+
+test('a returning reader sees all of a short reply even when the cue has no room',t=>{
+  for (const [first,n] of [['안녕',2],['올 거야?',2],['저녁에?',3]]) {
+    const {write,sample,state}=setup(t);
+    const start=write('a',1021,0,first)[0];
+    if (n===3) write('b',1021,1,'응');
+    const end=write('c',1021,n-1,'아홉 시쯤에 갈게')[0];
+    const memo=createReplyMemory();
+    memo.remember(start.version);
+    const data=sample();
+    const marks=(holes=[],people=[])=>traceMarks(state,data,people,holes,memo);
+    const note=rows=>rows.find(m=>m.note)?.note;
+    const room=[start.version,end.version];
+    assert.deepEqual(note(marks()),room);
+    state.camera.x=-37;
+    const crowd=Array.from({length:3},(_,i)=>({x:10,y:10+i*60}));
+    assert.ok(marks([],crowd).some(m=>m.paired && !m.edge));
+    assert.equal(note(marks([],crowd)),undefined,'no arrow is not proof of a read');
+    state.camera.x=-18;
+    const top=(11+n-1)*26;
+    const box={left:190,right:205,top,bottom:top+26};
+    assert.equal(note(marks([box])),undefined,'covered middle');
+    assert.deepEqual(note(marks()),room);
+  }
+});
+
+test('a very long row requires a legible start rather than an impossible fit',t=>{
+  const {state,write,sample}=setup(t);
+  const a=write('a',0,0,'언제?')[0];
+  const b=write('b',0,1,'아침 일찍 출발해서 가다가 잠깐 바다도 들렀다가 갈게')[0];
+  state.size.width=320;
+  const memo=createReplyMemory();
+  memo.remember(a.version);
+  const notice=()=>traceMarks(state,sample(),[],[],memo).find(m=>m.note)?.note;
+  state.camera.x=-29;
+  assert.equal(notice(),undefined);
+  state.camera.x=-9;
+  assert.deepEqual(notice(),[a.version,b.version]);
+});
