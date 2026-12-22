@@ -44,8 +44,8 @@ async function context(name,palette) {
 }
 async function arrive(ctx,x,y=399) {
   const p=await ctx.newPage(); p.on('pageerror',e=>errors.push(e.message));
-  await p.goto('http://127.0.0.1:'+port+'/#x='+x+'&y='+y);
-  await p.waitForFunction(x=>window.textworld?.inspect().connected && window.textworld.inspect().cursor.x===x,x);
+  await p.goto('http://127.0.0.1:'+port+'/'+(x==null?'':'#x='+x+'&y='+y));
+  await p.waitForFunction(x=>window.textworld?.inspect().connected && (x==null||window.textworld.inspect().cursor.x===x),x);
   return p;
 }
 const write=async (p,s)=>{
@@ -60,4 +60,4 @@ const go=async(p,x,y)=>{
   await p.waitForFunction(([x,y])=>{const c=window.textworld.inspect().cursor; return c.x===x && c.y===y;},[x,y]);
 };
 async function close(){ await browser.close(); await app.close(); }
-export { context, arrive, go, write, trace, snap, errors, close };
+export { app, context, arrive, go, write, trace, snap, errors, close };

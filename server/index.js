@@ -6,6 +6,7 @@ import { resolve, dirname } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { sampleResources } from '../experiments/playtest/cost.mjs';
 import { World, WorldError } from './world.js';
+import { gpsToCell } from '../shared/world.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
 import { Budget, LIMITS, NetworkBudgets, ParticipantPolicy, PolicyError } from './participant-policy.js';
 import { Observer, contains, viewRectangle, validateView } from './visibility.js';
@@ -347,7 +348,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     const palette = requestedPalette ?? randomInt(PROFILE_COLORS.length);
     const color = palette;
     const peer = { id: randomUUID(), name: typeof name === 'string' ? name.replace(/[\u0000-\u001F\u007F]/g, '').slice(0, 24) : '',
-      color, x: Math.floor(world.width / 2), y: Math.floor(world.height / 2) };
+      // The shared fallback is the centre of the original chart. The middle
+      // of a non-uniformly expanded rectangle can be several screens away.
+      color, ...(source==='public_ws' ? gpsToCell(0,0,world) :
+        {x:Math.floor(world.width/2),y:Math.floor(world.height/2)}) };
     world.reserveAuthor(peer.id, color);
     peer.name ||= `여행자 ${actors.size + 1}`;
     const actor = { peer, network, palette, source, closed: false, hello: false, alive: true, lastSnapshotEpoch: null, regions };

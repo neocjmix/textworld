@@ -33,6 +33,7 @@
     "test:ensemble": "node tests/ensemble-browser.mjs",
     "test:revisit": "node tests/revisit-browser.mjs",
     "test:notes": "node tests/field-notes.mjs",
+    "test:meeting": "node tests/meeting-place.mjs",
     "test:arrival": "node tests/arrival-browser.mjs",
     "test:quiet": "node tests/quiet-browser.mjs",
     "test:regional": "node tests/regional-browser.mjs",
