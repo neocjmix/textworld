@@ -83,7 +83,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   agentTestToken = process.env.TEXTWORLD_AGENT_TEST_TOKEN || '',
   playtestToken = process.env.TEXTWORLD_PLAYTEST_TOKEN || '', playtestDirectory = resolve(dirname(storagePath), 'playtests'),
   gmIssuer = 'https://' + (process.env.RAILWAY_PUBLIC_DOMAIN || 'textworld-production-987c.up.railway.app'),
-  gmToken = process.env.TEXTWORLD_GM_TOKEN || '', weathering: weathering_config } = {}) {
+  gmToken = process.env.TEXTWORLD_GM_TOKEN || '', gmRandom, weathering: weathering_config } = {}) {
   if (!Number.isSafeInteger(maxParticipants) || maxParticipants < 1) throw new RangeError('Invalid participant capacity');
   if (!Number.isSafeInteger(compressionThreshold) || compressionThreshold < 1024) throw new RangeError('Invalid compression threshold');
   if (!Number.isSafeInteger(actionRate) || actionRate < 1 || !Number.isSafeInteger(actionBurst) || actionBurst < 1) throw new RangeError('Invalid world action budget');
@@ -399,7 +399,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     listeners.set(actor, listener);
     return () => listeners.delete(actor);
   } });
-  const gm = gmToken ? createGMBot({ token: gmToken, world, runner, publish, territory: KOREA,
+  const gm = gmToken ? createGMBot({ token: gmToken, random: gmRandom, world, runner, publish, territory: KOREA,
     peers: actor => spatial.peersFor(actor), removeActor, presence,
     visitors: () => [...clients.values()].filter(a=>a.horizon && !a.detached && !a.closed && !a.draining),
     onInvitation: () => measurements.record('activity.invitation'),

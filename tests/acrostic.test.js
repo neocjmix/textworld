@@ -105,3 +105,24 @@ test('a lone stranger may follow an unfinished word, only nearby and only while 
   assert.ok(!read());
   assert.equal(read('c',true,seen)[6][3],undefined);
 });
+
+test('the resident is never counted, and an erased or out of view caption retracts the word',t=>{
+  const {write,seen,index,w,read}=sheet(t);
+  write('resident',30,15,'봇·막차\n밤\n바\n다','invitation:verse:7');
+  const prompt=read();
+  assert.deepEqual(prompt?.[4],[30,15,7]);
+  assert.equal(prompt[2],0);
+  assert.equal(prompt[3],0);
+  const withoutLabel=new Set(seen);
+  withoutLabel.delete(chunkOf(35,15,w.width));
+  assert.equal(read('reader',withoutLabel),null);
+  write('b',32,17,'람이 불어');
+  assert.equal(read()[2],1);
+  write('a',32,16,'기차에');
+  write('a',32,18,'시 만나');
+  assert.equal(read()[2],2);
+  index.reset();
+  assert.equal(read()[2],2);
+  write('c',32,15,' ');
+  assert.equal(read(),null);
+});

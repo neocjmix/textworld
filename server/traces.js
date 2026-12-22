@@ -1,5 +1,5 @@
 import { cellKey, wrap } from '../shared/world.js';
-import { readAcrostic, packAcrostic, missingPart, offeredTo } from './acrostic.js';
+import { readAcrostic, packAcrostic, missingPart, offeredTo, residentInitial } from './acrostic.js';
 import { shortLine } from './short-line.js';
 import { wordChainReader } from './word-chain.js';
 import { chunkOf } from '../shared/regions.js';
@@ -162,7 +162,7 @@ export class TraceIndex {
     if (!c.width && !bin) return;
     const key=cellKey(c.x,c.y);
     if (bin?.delete(key)) this.headCount--;
-    if (beginning(this.world,c)) {
+    if (beginning(this.world,c) || residentInitial(c) && beginningOfReply(this.world,c)) {
       const heads=bin || new Map();
       heads.set(key,c);
       this.headCount++;
@@ -214,12 +214,14 @@ export class TraceIndex {
       if (!heads || this.headCount<2) return [];
       const endings=new Map();
       for (const c of [...heads.values()].reverse()) {
-        if (world.getCell(c.x,c.y)?.version!==c.version || !beginning(world,c)) continue;
+        const automatic=residentInitial(c);
+        if (world.getCell(c.x,c.y)?.version!==c.version || !automatic && !beginning(world,c)) continue;
         const poem=this.headCount>=3 && readAcrostic(world,c,browserInk,active);
         if (poem) {
           if (!poems.has(index)) poems.set(index,[]);
           poems.get(index).push(poem);
         }
+        if (automatic) continue;
         const line=gathering(world,c);
         if (line && line.length>(endings.get(line.at(-1))?.length || 0)) {
           freshest.set(line,Math.max(...line.map(c=>c.version)));
@@ -382,11 +384,15 @@ export class TraceIndex {
         for (const poem of poems.get(index)||[]) {
           const head=poem.heads[0];
           if (poem.hands===1 && head.author===id) continue;
-          const score=distance(x,head.x,world.width)+3*distance(y,head.y,world.height);
+          if (poem.label && !poem.hands && (human || shared.length || current.length)) continue;
+          const score=distance(x,head.x,world.width)+3*distance(y,head.y,world.height)+
+            (poem.label && !poem.hands ? world.width+world.height : 0);
           if (score>rank || score===rank && poem.latest<=newest) continue;
           const packet=packAcrostic(world,poem,visible);
           if (!packet) continue;
-          if (alone && offeredTo(poem,id)) packet.push(1);
+          const invite=alone && offeredTo(poem,id);
+          if (invite || poem.label) packet.push(invite ? 1 : 0);
+          if (poem.label) packet.push([poem.label.x,poem.label.y,poem.label.cols]);
           stanza=packet; rank=score; newest=poem.latest;
         }
       }
@@ -452,7 +458,7 @@ export class TraceIndex {
       if (missingVerse && !distant.length && !close.length && !threads.length) distant.push(missingVerse);
       // Only a short-lived hint on the existing socket. The GM receives
       // no coordinates, identities or text about that other line.
-      if (distant.length || shared.length || human || live.length || stanza) yieldToReaders?.();
+      if (distant.length || shared.length || human || live.length || stanza?.[2]) yieldToReaders?.();
       if (shared.length || live.length || stanza) {
         // Keep the latest, a local exchange I took part in and a nearby
         // opening. Three newer lines behind a toolbar shouldn't silence

@@ -3,7 +3,7 @@ import {sharedMargin} from './shared-margin.js';
 
 export function stanzaAt(state,packet,find) {
   if (!packet) return;
-  const [starts,tails,hands]=packet;
+  const [starts,tails,hands,,label]=packet;
   const heads=starts.map(p=>find(state,p));
   const intact=head=>{
     if (!head || head.width!==2) return false;
@@ -12,7 +12,13 @@ export function stanzaAt(state,packet,find) {
   };
   const rows=tails.map(pair=>pair && pair.map(p=>find(state,p)));
   if (!heads.every(intact) || rows.some(pair=>pair && !pair.every(Boolean))) return;
-  return {heads,rows,hands};
+  if (label) {
+    for (let dx=0;dx<label[2];dx++) {
+      const c=state.cells.get(cellKey(wrap(label[0]+dx,state.world.width),label[1]));
+      if (c?.version!==heads[0].version || !dx && c.text!=='봇') return;
+    }
+  }
+  return {heads,rows,hands,label};
 }
 
 // In the spare margin a thread picks up the ink on each verse. Only a
@@ -30,7 +36,7 @@ export function verseMark(state,poem,holes,onPage,color,memory) {
   const mask=rows.map(row=>row ? '1':'0').join('');
   const key='verse/'+heads.map(h=>[h.x,h.y,h.version].join(',')).join('/')+'/'+versions.join('/');
   return {...room,key,verse:mask,kite:full && hands>=3,colors:ink,first:color(heads[0]),
-    paired:joined,...(note && rows.every(r=>!r || r.every(c=>onPage(c).inside)) ? {unseen:true,note} : {})};
+    resident:!!poem.label,paired:joined,...(note && rows.every(r=>!r || r.every(c=>onPage(c).inside)) ? {unseen:true,note} : {})};
 }
 
 const ns='http://www.w3.org/2000/svg';

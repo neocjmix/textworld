@@ -116,9 +116,10 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
   const poem=stanzaAt(state,data[6],find);
   // A neighbouring cursor's name may graze one of the other syllables.
   // The addressed syllable and the entire touch target still need room.
-  if(poem && poem.heads.every(h=>page(h).inside) && poem.heads.filter(readable).length>=2 &&
+  if(poem && (!poem.label || readable({x:poem.label[0],y:poem.label[1],width:2})) &&
+     poem.heads.every(h=>page(h).inside) && poem.heads.filter(readable).length>=2 &&
      (poem.rows.some(Boolean) || !memory.writtenHere(poem.heads[0].version))) {
-    const priority=poem.rows.some(Boolean)?1.5:0;
+    const priority=poem.rows.some(Boolean)?1.5:poem.label?-size.height/cell.height:0;
     for (const [i,h] of poem.heads.entries()) if (!poem.rows[i]) offer(h,h,priority,true);
   }
   if(best) best.holes=holes;

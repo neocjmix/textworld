@@ -32,16 +32,30 @@ function continuation(world,head,after,browserInk) {
   }
 }
 
+export const residentInitial=c=>c?.width===2 && !!c.author && c.text!=='봇' &&
+  c.group?.startsWith(c.author+':invitation:verse:')===true;
+function caption(world,start) {
+  const label=world.getCell(start.x,start.y-1);
+  if (label?.text!=='봇' || label.version!==start.version || label.group!==start.group) return;
+  const cols=Number(/:invitation:verse:(\d{1,2}):/.exec(start.group)?.[1]);
+  if (!Number.isInteger(cols) || cols<4 || cols>21) return;
+  for (let dx=0;dx<cols;dx++) if (world.getCell(label.x+dx,label.y)?.version!==label.version) return;
+  return {x:label.x,y:label.y,cols};
+}
+
 export function readAcrostic(world,start,browserInk,active) {
-  if (!start || start.width!==2 || !syllable.test(start.text) || !browserInk(start)) return;
+  if (!start || start.width!==2 || !syllable.test(start.text)) return;
+  const label=residentInitial(start) && caption(world,start);
+  if (!label && !browserInk(start)) return;
   const get=(dx,dy)=>world.getCell(start.x+dx,start.y+dy);
   // Fast path also rules out longer columns and ordinary lines.
   if (get(0,1)?.author!==start.author || get(0,2)?.author!==start.author ||
-      ink(get(0,-1)) || ink(get(0,3))) return;
+      !label && ink(get(0,-1)) || ink(get(0,3))) return;
   const heads=[];
   for(let y=0;y<3;y++) {
     const h=get(0,y);
-    if (h.width!==2 || !syllable.test(h.text) || !browserInk(h) ||
+    if (h.width!==2 || !syllable.test(h.text) ||
+        (label ? h.version!==start.version || h.group!==start.group : !browserInk(h)) ||
         ink(get(-1,y)) || ink(get(-2,y)) || !complete(world,h) ||
         h.version<(heads.at(-1)?.version ?? start.version)) return;
     heads.push(h);
@@ -52,19 +66,20 @@ export function readAcrostic(world,start,browserInk,active) {
   const rows=heads.map(h=>continuation(world,h,last.version,browserInk));
   if (rows.includes(undefined)) return;
   const filled=rows.filter(Boolean);
-  const hands=new Set([start.author,...filled.map(row=>row.first.author)]);
-  if (filled.length && hands.size<2) return;
+  const hands=new Set(filled.map(row=>row.first.author));
+  if (!label) hands.add(start.author);
+  if (!label && filled.length && hands.size<2) return;
   if (!filled.length) {
     const writer=active?.get?.(start.author);
     const written=writer?.lastInkSequence===last.version ? writer.lastInkAt : last.updatedAt;
     const age=world.now()-last.updatedAt;
-    if (age>=LINE_LIFE || world.now()-written<1300) return;
+    if (age>=LINE_LIFE || !label && world.now()-written<1300) return;
   }
   const latest=Math.max(last.version,...filled.map(row=>row.last.version));
   const recent=world.now()-Math.max(last.updatedAt,...filled.map(row=>row.last.updatedAt))<LINE_LIFE;
   // A direction lasts only as long as an ordinary lone line. Once all
   // three lines are there, they stay on their street for people to see.
-  return {heads,rows,hands:hands.size,latest,open:recent && filled.length<3};
+  return {heads,rows,hands:hands.size,latest,label,open:recent && hands.size>0 && filled.length<3};
 }
 
 // Only the selected set of visible endpoints, with no names, text or new
@@ -77,6 +92,10 @@ export function missingPart(world,page,visible) {
       if (!visible(half)) return half;
     }
   };
+  if (page.label) for (let i=0;i<page.label.cols;i++) {
+    const pos={x:wrap(page.label.x+i,world.width),y:page.label.y};
+    if (!visible(pos)) return pos;
+  }
   for (const h of page.heads) {
     const part=absent(h);
     if (part) return part;

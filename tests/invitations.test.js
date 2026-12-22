@@ -145,3 +145,29 @@ test('leave a reader with a human clue more time without postponing a greeting f
   set(39000);
   assert.ok(invitations.choose([b],area));
 });
+
+test('a resident may hang a short word in place of a question, never on the reader',t=>{
+  const {w,gm,invitations,put}=fixture(t);
+  invitations.random=()=>.85;
+  const a=reader(), first=invitations.choose([a],area);
+  assert.equal(first.spot.text,'봇·처마 밑\n소\n나\n기\n');
+  assert.equal(first.spot.y,a.peer.y-4);
+  put(' ',first.spot.x+5,first.spot.y+2);
+  assert.equal(invitations.leave(gm,first,assert.fail,assert.fail),false);
+  assert.equal(w.seq,1);
+  const b=reader(3492,451);
+  const spot=invitations.choose([b],area);
+  let cells;
+  assert.equal(invitations.leave(gm,spot,r=>{cells=r.cells;},assert.fail),true);
+  assert.equal(gm.peer.y,b.peer.y);
+  assert.ok(cells.length<=21 && cells.every(c=>c.y<b.peer.y && c.group.startsWith('gm:invitation:verse:')));
+  assert.equal(w.getCell(b.peer.x,b.peer.y),undefined);
+  assert.equal(w.weathering.policy.at(cells[0].x,cells[0].y).source,'automatic');
+});
+test('an existing human lead, a crowded sheet, or a territorial edge can rule out the hanging word',t=>{
+  const {invitations}=fixture(t);
+  invitations.random=()=>.97;
+  assert.ok(!invitations.choose([{...reader(),sawOtherInkAt:65000}],area)?.spot.label);
+  assert.ok(!invitations.choose([reader(3492,385)],area)?.spot.label);
+  assert.equal(invitations.choose([reader(),reader(3510,430)],area),undefined);
+});

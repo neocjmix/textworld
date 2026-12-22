@@ -11,6 +11,12 @@ export const fragments = Object.freeze([
   '우주선 이름은?', '빈칸 속에는…', '새벽 세 시에…', '오늘의 행운은…',
   '파도→도시→시…', '서울→울산→산…', '약속→속도→도…',
 ].map(line=>'봇·'+line));
+// A short caption gives a setting and identifies the resident. All
+// three continuations belong to visitors. No cell on the reader's own
+// line is touched, even by a space at the beginning of a line.
+export const paperWords = [
+  ['처마 밑','소나기'], ['막차','밤바다'], ['언덕','자전거'], ['우표','손편지'],
+].map(([title,word])=>['봇·'+title,...word].join('\n'));
 const QUIET = 8500, PAUSE = 90000, DISTRICT = 15*60000;
 const near = (a,b,x,y) => Math.abs(a.x-b.x)<=x && Math.abs(a.y-b.y)<=y;
 const inside = (p,r) => r.has ? r.has(p) : p.x>=r.x0 && p.x<=r.x1 && p.y>=r.y0 && p.y<=r.y1;
@@ -41,6 +47,27 @@ function space(world, p, area, text) {
     if (clear) return {x,y,text};
   }
   return null;
+}
+
+function roomForWord(world,x,y) {
+  // Reject even a single occupied or reserved continuation. Do not
+  // wedge a new word into a column that is already being read.
+  for (let dy=-1;dy<=4;dy++) for(let dx=-4;dx<19;dx++) {
+    if (occupiedCell(world.getCell(x+dx,y+dy))) return false;
+  }
+  return true;
+}
+function hangWord(world,p,area,text) {
+  const y=p.y-4;
+  for (const dx of [-5,-3,-7,-9]) {
+    const x=p.x+dx;
+    // One final Enter leaves the ordinary cursor below the three lines.
+    // Otherwise its label covers a second opening while the bot waits.
+    if (!roomForWord(world,x,y) || !inside({x,y:y+4},area) ||
+        writePlan(text,x,y,world).cells.some(c=>!inside(c,area))) continue;
+    const label=writePlan(text.split('\n')[0],0,0,world).cursor.x;
+    return {x,y,text:text+'\n',label};
+  }
 }
 
 export class Invitations {
@@ -96,6 +123,15 @@ export class Invitations {
       if (spot) return {best,spot,call};
       return;
     }
+    const roll=this.random();
+    // Replace a small share of ordinary idle offers. A conversation, a
+    // greeting, or a recently seen line always has priority over a game.
+    if (roll>=5/6 && now-(best.sawOtherInkAt??-Infinity)>=45000 &&
+        now-(best.lastInkAt??-Infinity)>=DISTRICT) {
+      const i=Math.min(paperWords.length-1,Math.floor((6*roll-5)*paperWords.length));
+      const spot=hangWord(this.world,p,area,paperWords[i]);
+      if (spot) return {best,spot};
+    }
     const text=fragments[Math.floor(this.random()*fragments.length)];
     const spot=space(this.world,p,area,text);
     if (spot) return {best,spot};
@@ -104,7 +140,8 @@ export class Invitations {
     const {world}=this, {spot,best}=offer;
     const {x,y,text}=spot;
     // Revalidate immediately before the normal movement and write budgets.
-    if (best.closed || best.detached || !near(best.peer,spot,offer.call?21:10,2)) return false;
+    if (best.closed || best.detached || !near(best.peer,spot,offer.call?21:10,spot.label?4:2)) return false;
+    if (spot.label && (best.peer.y!==y+4 || !roomForWord(world,x,y))) return false;
     if (offer.call) {
       const check=loneCall(world,best,world.now());
       if (check?.x!==offer.call.x || check.y!==offer.call.y ||
@@ -123,7 +160,7 @@ export class Invitations {
     try {
       // Keep only the two spans, so a partial erasure breaks the stitch.
       // No visitor name, author id, quote or place is stored on the bot.
-      const spans=offer.call?'reply:'+(best.peer.x-x)+':'+writePlan(text,0,0,world).cursor.x+':':'';
+      const spans=spot.label ? 'verse:'+spot.label+':' : offer.call?'reply:'+(best.peer.x-x)+':'+writePlan(text,0,0,world).cursor.x+':':'';
       result=actor.policy.acceptWrite({x,y,text,layout:2,id:actor.peer.id+':invitation:'+spans+randomUUID(),epoch:world.epoch});
     } catch(error) { presence(actor);throw error; }
     actor.writing.reset(actor.peer);

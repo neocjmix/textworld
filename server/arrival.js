@@ -87,7 +87,7 @@ export function inkArrival(world,target,hint,traces) {
     const heads=traces.starts.get(index);
     if (!heads) continue;
     for (const c of heads.values()) {
-      if (c.version!==first || wrap(c.x-box.x,width)>=box.cols ||
+      if (c.version!==first || !browserInk(c) || wrap(c.x-box.x,width)>=box.cols ||
           wrap(c.y-box.y,height)>=box.rows) continue;
       if (match) return target;
       match={x:wrap(c.x+span,width),y:c.y};

@@ -8,7 +8,7 @@ import { residentInk, terminal } from '../server/traces.js';
 import { gpsToCell } from '../shared/world.js';
 
 let now = Date.now();
-const app=createTextworld({gmToken:'invitation-test',storagePath:':memory:',now:()=>now});
+const app=createTextworld({gmToken:'invitation-test',gmRandom:()=>.25,storagePath:':memory:',now:()=>now});
 const {port}=await app.listen(0,'127.0.0.1');
 const browser=await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'});
 const errors=[],shots=process.env.SHOTS;
