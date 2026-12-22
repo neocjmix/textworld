@@ -4,7 +4,7 @@ import { REGION, chunkColumns, chunksIn, chunkOf } from '../shared/regions.js';
 // subscribe to their text or send remote ids, exact positions, or names.
 // Build the same compact packet once per occupied chunk, at most once a second.
 const RX = 5, RY = 5;
-export function horizonPackets(world, clients, actors, hub, send) {
+export function horizonPackets(world, clients, actors, hub, send, traces) {
   const people = new Map(), others = new Map(), viewers = [];
   for (const [socket, actor] of clients) {
     if (actor.closed || actor.detached || !actor.hello) continue;
@@ -28,7 +28,7 @@ export function horizonPackets(world, clients, actors, hub, send) {
     bin[1]++;
     people.set(key, bin);
   }
-  const cache = new Map();
+  const cache = new Map(), signs = traces?.sample();
   for (const [socket, actor] of viewers) {
     if (socket.bufferedAmount > 64000) continue;
     const key = chunkOf(actor.peer.x, actor.peer.y, world.width);
@@ -50,8 +50,10 @@ export function horizonPackets(world, clients, actors, hub, send) {
       const ids = others.get(index);
       if (ids) agents.push(...ids);
     }
-    const body = JSON.stringify(['horizon', world.epoch, bins, agents]);
-    if (actor.lastHorizon !== body && (actor.lastHorizon || bins.length || agents.length)) {
+    const visible = hub.subs.get(socket)?.chunks;
+    const lines = signs && visible ? signs(actor, visible) : null;
+    const body = JSON.stringify(['horizon', world.epoch, bins, agents, ...(lines ? [lines] : [])]);
+    if (actor.lastHorizon !== body && (actor.lastHorizon || bins.length || agents.length || lines)) {
       if (send(socket, body)) actor.lastHorizon = body;
     }
   }

@@ -1,0 +1,115 @@
+import { cellKey, wrap } from '../shared/world.js';
+import { REGION, chunkColumns } from '../shared/regions.js';
+import { profileColor } from '../shared/profile-colors.js';
+import { project, edgePosition } from './paper-projection.js';
+
+const ns = 'http://www.w3.org/2000/svg';
+const hue = index => profileColor(index)?.ink || '#535e65';
+const closeTo = (p, q) => Math.abs(p.x - q.x) < 42 && Math.abs(p.y - q.y) < 26;
+const traceKey = c => c.x + ',' + c.y + '/' + c.version;
+const find = (s, p) => {
+  const c = p && s.cells.get(cellKey(p[0], p[1]));
+  return c && c.version === p[2] && c.width && c.text?.trim() ? c : null;
+};
+const occupied = (state,x,y) => {
+  const c = state.cells.get(cellKey(wrap(x,state.world.width),wrap(y,state.world.height)));
+  return c && (c.width === 0 || c.text?.trim());
+};
+
+export function traceMarks(state, data, people, holes) {
+  const { world, camera, size, cell, regions, cursor } = state;
+  const [visible, distant] = data;
+  const marks = [], bearings = [];
+  const onPage = c => project(c, world, camera, cell, size);
+  const color = c => hue(regions.versions.get(c.version)?.palette);
+  for (const [start, end, answer, resident] of visible) {
+    const a = find(state,start), e = find(state,end), b = find(state,answer);
+    if (!a || !e || answer && !b) continue;
+    const p = onPage(a), q = onPage(e);
+    if (!p.inside && !q.inside && !b) bearings.push({ ...q, color:color(e) });
+    if (!p.inside || !q.inside || marks.length >= 3) continue;
+    // The narrow margin on the outside of a line belongs to its neighbours.
+    // Never put a joining stroke over an occupied column or the local caret.
+    const r = b && onPage(b);
+    if (r && (!r.inside || Math.abs(r.y - p.y) > cell.height * 2.1)) continue;
+    const lateral = b && a.y === b.y;
+    const margin = !lateral && r && r.x < p.x ? b : a;
+    const x = onPage(margin).x - cell.width * 1.18;
+    const h = lateral ? 0 : r ? r.y - p.y : cell.height;
+    if (x < 8 || p.y < 8 || p.y + h >= size.height - 7) continue;
+    let busy = false;
+    for (let i = 0; i <= Math.round(h / cell.height); i++) {
+      const mx = wrap(margin.x - 1, world.width), my = wrap(a.y + i,world.height);
+      if (occupied(state, mx, my) || (cursor.x === mx && cursor.y === my)) busy = true;
+    }
+    if (busy || marks.some(m => closeTo(m, { x, y:p.y }))) continue;
+    marks.push({ key: traceKey(a) + (b ? '+' + traceKey(b) : ''), x, y:p.y, h, first:color(a),
+      second:b ? color(b) : null, resident:!!resident, paired:!!b });
+  }
+  const cols = chunkColumns(world.width);
+  if (!marks.length && people.length < 3) for (const [index,palette] of distant) {
+    if (regions.chunks.has(index)) continue;
+    const x = index % cols * REGION.cols, y = Math.floor(index / cols) * REGION.rows;
+    const p = onPage({ x:x + (Math.min(REGION.cols,world.width-x)-1)/2, y:y + (Math.min(REGION.rows,world.height-y)-1)/2 });
+    if (!p.inside) bearings.push({ ...p, color:hue(palette) });
+  }
+  if (!marks.length && people.length < 3) for (const p of bearings.sort((a,b) => Math.hypot(a.dx,a.dy)-Math.hypot(b.dx,b.dy))) {
+    const pos = edgePosition(p, size, holes, 22, 18);
+    if (pos && !people.some(q => closeTo(pos,q))) {
+      marks.push({ ...pos, key:'rim', first:p.color, edge:true });
+      break;
+    }
+  }
+  return marks;
+}
+
+function createMark() {
+  const svg = document.createElementNS(ns,'svg');
+  svg.classList.add('trace-mark');
+  for (let i = 0; i < 2; i++) svg.append(document.createElementNS(ns, 'path'));
+  return svg;
+}
+
+export function createTraceLayer(host) {
+  let data, last = [];
+  const active = new Map();
+  function clear() { data = null; last = []; for (const node of active.values()) node.remove(); active.clear(); }
+  return {
+    clear,
+    receive(value) { if (!value) clear(); else data = value; },
+    draw(state, people, holes) {
+      if (!data) return last;
+      last = traceMarks(state, data, people, holes);
+      const used = new Set();
+      for (const p of last) {
+        const { key, x, y, h, first, second } = p;
+        used.add(key);
+        let svg = active.get(key);
+        if (!svg) { svg = createMark(); host.append(svg); active.set(key,svg); }
+        svg.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+        const sig = [first,second,h,p.angle].join(':');
+        if (svg.dataset.signature === sig) continue;
+        svg.dataset.signature = sig;
+        const [a,b] = svg.children;
+        a.setAttribute('stroke',first); b.setAttribute('stroke',second || first);
+        svg.classList.toggle('edge', !!p.edge);
+        svg.classList.toggle('paired',p.paired === true);
+        if (p.edge) {
+          a.setAttribute('d','M-6 0h.3M-1 0h.3M4 0h.3');
+          b.setAttribute('d','M9 -3l3 3-3 3');
+          b.setAttribute('transform','rotate(' + p.angle * 180 / Math.PI + ')');
+        } else if (h < 1) {
+          a.setAttribute('d','M4 -5q-5 0-5 5'); b.setAttribute('d','M-1 0q0 5 5 5');
+        } else {
+          const mid = h / 2;
+          a.setAttribute('d', 'M3 0 Q-2 0 -2 5 V' + (mid-4) + ' q0 4 -3 4');
+          b.setAttribute('d', 'M-5 ' + mid + ' q3 0 3 4 V' + (h-5) + ' q0 5 5 5');
+          if (!second) b.setAttribute('stroke-dasharray','1 4');
+        }
+      }
+      for (const [k,n] of active) if (!used.has(k)) { n.remove(); active.delete(k); }
+      return last;
+    },
+    inspect: () => last.map(({edge,paired,resident}) => ({edge:!!edge,paired:!!paired,resident:!!resident})),
+  };
+}

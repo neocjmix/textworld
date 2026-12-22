@@ -26,6 +26,7 @@ import { expire, EXPIRY_BATCH } from './expiration.js';
 import { attachWeathering, weatheringConfig } from './weathering/runtime.js';
 import { pruneRecords } from './retention.js';
 import { DENSITY } from './density.js';
+import { TraceIndex } from './traces.js';
 import { horizonPackets } from './horizon.js';
 import { createOverview, createPresence } from './overview.js';
 import { adaptOnline, stopResize } from './resize-online.js';
@@ -97,9 +98,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   // World laws 3.1: event weathering, observed from outside the engine.
   const weathering = attachWeathering(world, { config: weathering_config ?? weatheringConfig(),
     publishCells: cells => hub.cells(cells), record: (name, value) => measurements.record(name, value) });
+  const traces = new TraceIndex(world);
   const commit = world.commit.bind(world);
   // Every committed change reaches the region hub, whatever path produced it.
-  world.commit = (...args) => {const started=performance.now();try {const result=commit(...args);hub.cells(result.cells);measurements.record('commit.count');measurements.record('commit.cells',result.cells.length);return result;}finally {measurements.record('commit.ms',performance.now()-started);}};
+  world.commit = (...args) => {const started=performance.now();try {const result=commit(...args);hub.cells(result.cells);traces.changed(result.cells);measurements.record('commit.count');measurements.record('commit.cells',result.cells.length);return result;}finally {measurements.record('commit.ms',performance.now()-started);}};
   const resizeWorld=world.resize.bind(world);
   world.resize=(width,height,participants=peers(),options)=>{
     const started=performance.now();
@@ -108,6 +110,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         view: viewRectangle(world, actor.peer, actor.observer.view) }]));
       const result=resizeWorld(width,height,[...new Set([...participants,...peers()])],options);
       if(result.changed){
+        traces.reset();
         gm?.remap(result);
         measurements.record('topology.changed');measurements.record('topology.lost_text_cells',result.lostTextCells);measurements.record('topology.broken_adjacencies',result.brokenAdjacencies);measurements.record('topology.destroyed_cells',result.destroyedCells);measurements.record('topology.surviving_cells',result.survivingCells);
         const relocations = new Map();
@@ -586,7 +589,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           catch { throw new PolicyError('BAD_INPUT', '네이티브 입력 범위를 확인할 수 없습니다.'); }
           measurements.record('input.plan_ms', performance.now() - plannedAt);
           const landing = actor.source === 'public_ws' && actor.hello && message.sequence === 1 && message.action.kind === 'goto';
-          const result = policy.acceptCursorPlan(plan, `${peer.id}:input:${message.sequence}`, { landing });
+          const channel = actor.source === 'public_ws' ? 'input' : 'play';
+          const result = policy.acceptCursorPlan(plan, `${peer.id}:${channel}:${message.sequence}`, { landing });
           actor.input.restore(plan.next.snapshot());
           measurements.record('input.cursor_actions');
           measurements.record('input.context_entries', actor.input.native.entries.length);
@@ -648,7 +652,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   };
   const measurementTimer=metricsEnabled?setInterval(()=>{sampleMeasurements();measurements.flush();},60000):null;
   measurementTimer?.unref();
-  const horizon = setInterval(() => horizonPackets(world, clients, actors, hub, writeEncoded), 900);
+  const horizon = setInterval(() => horizonPackets(world, clients, actors, hub, writeEncoded, traces), 900);
   horizon.unref?.();
   const heartbeat = setInterval(() => {
     networks.prune();

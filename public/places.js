@@ -1,7 +1,7 @@
 import { CITIES } from './place-points.js';
 import { placeDrawing } from './place-art.js';
 import { gpsToCell, wrap, cellKey } from '../shared/world.js';
-import { edgePosition, project } from './wayfinding.js';
+import { edgePosition, project } from './paper-projection.js';
 
 const CONTINENTS = [
   ['아시아', 39, 97, 0], ['유럽', 50, 15, 0], ['아프리카', 6, 20, 0],
