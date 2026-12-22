@@ -23,6 +23,7 @@
     "experiment:doorstep": "node experiments/doorstep.mjs",
     "experiment:cue": "CONTINUOUS=1 node experiments/cue.mjs",
     "experiment:sight": "node experiments/sight.mjs",
+    "experiment:quiet-paper": "node experiments/quiet-paper.mjs",
     "experiment:replies": "node experiments/ordinary-replies.mjs",
     "experiment:ink-range": "node experiments/ink-range.mjs",
     "experiment:walks": "node experiments/walks.mjs",

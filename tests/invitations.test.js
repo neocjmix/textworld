@@ -262,3 +262,15 @@ test('both hands and all three rows are rechecked immediately before the shared 
     assert.equal(invitations.leave(gm,offer,assert.fail,assert.fail),false,kind);
   }
 });
+
+test('a pair leaves an older row intact and finds spare paper below both cursors, waiting until the ink is old',t=>{
+  const {invitations,w,gm,put,set}=fixture(t);
+  const people=[reader(3492,398),reader(3492,400)].map(a=>({...a,horizon:true}));
+  const old=[...put('꽃 집 나무',3483,396).cells,...put('나무 꽃 집',3483,399).cells];
+  assert.ok(!invitations.choose(people,area));
+  set(3700000);
+  const offer=invitations.choose(people,area);
+  assert.ok(offer?.spot.y>401);
+  assert.ok(invitations.leave(gm,offer,()=>{},assert.fail));
+  for (const c of old) assert.equal(w.getCell(c.x,c.y).version,c.version);
+});

@@ -8,7 +8,7 @@ import {residentInk} from '../server/traces.js';
 
 let offset=0;
 const app=createTextworld({now:()=>Date.now()+offset,storagePath:':memory:',metricsEnabled:false,gmToken:'fixture',
-  gmRandom:()=>.85});
+  gmRandom:()=>Number(process.env.ROLL||.85)});
 const {port}=await app.listen(0,'127.0.0.1'), w=app.world;
 const browser=process.env.ENGINE==='webkit' ? await webkit.launch() :
   await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
@@ -47,6 +47,12 @@ async function take(p){
 const waitLines=(p,n)=>p.waitForFunction(n=>textworld.inspect().discovery.traces.some(
   t=>t.verse && [...t.verse].filter(c=>c==='1').length===n && t.kite===(n===3)),n,{timeout:4200});
 try {
+  if (process.env.OLDER) {
+    offset=-3_600_000;
+    for (const [i,dy] of [-3,0].entries()) w.applyWrite({author:'old',x:3483,y:399+dy,
+      epoch:w.epoch,text:['꽃 집 나무','나무 꽃 집'][i],id:'old:input:'+i});
+    offset=0;
+  }
   const a=await visit(0),b=await visit(1);
   const started=performance.now();
   const wait=ms=>a.waitForTimeout(ms);

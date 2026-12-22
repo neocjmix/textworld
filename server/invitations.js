@@ -64,9 +64,15 @@ function waiting(a,now) {
   return a.horizon && !a.closed && !a.detached && !a.draining && a.lastInkAt==null &&
     a.settledAt!=null && now-a.settledAt>=TOGETHER && now-(a.sawOtherInkAt??-Infinity)>=45000;
 }
+// A name can occupy the row immediately below a hand. A word above
+// both hands must keep the last blank line and its caption on the page.
+function wordRows(p,second) {
+  if (!second) return [p.y-4];
+  return [p.y-4,second.y+2,p.y-5,second.y+3,p.y-6,second.y+4].filter(y=>
+    second.y-y<=8 && y-p.y<=6);
+}
 function hangWord(world,p,area,text,second) {
-  const y=p.y-4;
-  for (const dx of [-5,-3,-7,-9]) {
+  for (const y of wordRows(p,second)) for (const dx of [-5,-3,-7,-9]) {
     const x=p.x+dx;
     // One final Enter leaves the ordinary cursor below the three lines.
     // Otherwise its label covers a second opening while the bot waits.
@@ -163,14 +169,14 @@ export class Invitations {
     const {world}=this, {spot,best}=offer;
     const {x,y,text}=spot;
     // Revalidate immediately before the normal movement and write budgets.
-    if (best.closed || best.detached || !near(best.peer,spot,offer.call?21:10,spot.label?4:2)) return false;
+    if (best.closed || best.detached || !near(best.peer,spot,offer.call?21:10,offer.other?6:spot.label?4:2)) return false;
     if (offer.other) {
       const other=offer.other, now=world.now();
       if (!waiting(best,now) || !waiting(other,now) || !near(best.peer,other.peer,8,3) ||
           other.peer.y<best.peer.y || occupiedConversation(world,best.peer,now) ||
           occupiedConversation(world,other.peer,now)) return false;
     }
-    if (spot.label && (best.peer.y!==y+4 || !roomForWord(world,x,y))) return false;
+    if (spot.label && (!wordRows(best.peer,offer.other?.peer).includes(y) || !roomForWord(world,x,y))) return false;
     if (offer.call) {
       const check=loneCall(world,best,world.now());
       if (check?.x!==offer.call.x || check.y!==offer.call.y || check.story!==offer.call.story ||
