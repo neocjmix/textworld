@@ -57,26 +57,24 @@ try {
   assert.equal(row(1),'눈'+words[1]);
   await d.close();
 
-  // All three positions to the right are under the tools. Keep the short
-  // cue on the paper and point to the initial, never to a button above it.
+  // All three openings are underneath tools. The initials are their own
+  // clue. No extra arrows or taps that would target a covered cell.
   world.setAuthorPalette('maker',5);
   world.applyWrite({x:2315,y:690,text:'소\n나\n기',author:'maker',id:'maker:input:1',epoch:world.epoch});
   const e=await arrive(await context('원주',9,412),2300,700);
   await e.setViewportSize({width:412,height:869});
-  await trace(e,{edge:true,cut:true});
-  await snap(e,'47-5-cut');
-  const cue=await e.locator('svg.trace-mark.edge').boundingBox();
-  const bar=await e.locator('.map-actions').boundingBox();
-  assert.ok(cue.x<bar.x-20,'the tip ends before the word');
+  await e.waitForFunction(()=>textworld.inspect().localCells.some(c=>c.text==='소'),null,{timeout:4000});
+  await e.waitForTimeout(1110);
+  assert.equal(await e.locator('.trace-mark.edge').count(),0);
   assert.equal(await e.locator('.reply-dot:not([hidden])').count(),0);
   await go(e,2314,700);
   await e.locator('.reply-dot:not([hidden])').waitFor({timeout:4500});
   assert.equal(await e.locator('.trace-mark.edge').count(),0);
-  // A little lower on glass the thread itself fits too. Keep both.
+  // The thread itself fits. No other mark should intrude.
   await go(e,2302,700);
   await trace(e,{verse:'000'});
-  await trace(e,{edge:true,cut:true});
-  await snap(e,'47-6-thread','.trace-mark.edge');
+  assert.equal(await e.locator('.trace-mark.edge').count(),0);
+  await snap(e,'47-6-thread');
   await e.context().close();
 
   // The last syllable of the lower sentence fits in the subscription.
@@ -90,9 +88,9 @@ try {
   ink(3637,392,words[2],'dawn');
   const f=await arrive(await context('인천',3),3621,393);
   await trace(f,{verse:'101'});
-  await trace(f,{edge:true,cut:true});
+  assert.equal(await f.locator('.trace-mark.edge').count(),0);
   assert.equal(await f.locator('.reply-dot:not([hidden])').count(),0);
-  await snap(f,'47-7-broken','.trace-mark.edge');
+  await snap(f,'47-7-broken');
   await go(f,3635,393);
   await f.locator('.reply-dot:not([hidden])').waitFor({timeout:4200});
   assert.equal(await f.locator('.trace-mark.edge').count(),0);

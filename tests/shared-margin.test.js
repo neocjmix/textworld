@@ -78,25 +78,22 @@ test('a later layer supersedes the brace and preserves an unread response withou
   assert.deepEqual(marks[0].note,[end.version,reply.version]);
 });
 
-test('a clipped end keeps a short horizontal cue only on a free edge until the whole line arrives',t=>{
+test('a visible fragment across the seam replaces its bearing on either rim',t=>{
   const {write,sample,state}=setup(t);
   write('a',1018,0,'하늘은 무슨 색이야?');
   const packet=sample();
-  const marks=(holes=[],memory)=>traceMarks(state,packet,[],holes,memory);
-  state.camera.x=2;
-  const left=marks()[0];
-  assert.ok(left.edge && left.cut);
-  assert.equal(left.angle,Math.PI);
-  assert.equal(marks([],{own:()=>true}).length,0);
-  assert.equal(marks([{left:0,right:44,top:0,bottom:844}]).length,0);
-  write('b',2,1,'잉크');
-  assert.ok(marks()[0].y<left.y);
-  write('b',2,511,'잉크');
-  assert.equal(marks().length,0);
-  state.camera.x=981;
-  assert.equal(marks()[0].angle,0);
-  state.camera.x=1000;
-  assert.equal(marks()[0].edge,undefined);
+  const edge=()=>traceMarks(state,packet,[],[]).some(m=>m.edge);
+  for (const camera of [2,981,1000]) {
+    state.camera.x=camera;
+    assert.equal(edge(),false,'camera '+camera);
+  }
+  // Both ends outside, the middle of the question on the paper.
+  state.size.width=72;
+  state.camera.x=1023;
+  assert.equal(edge(),false);
+  state.size.width=390;
+  state.camera.x=945;
+  assert.equal(edge(),true);
 });
 
 test('two quiet lines can meet without punctuation, a third advances the same drawing',t=>{
@@ -165,7 +162,7 @@ test('a plain pair, two alternating people and questions get different priority'
   assert.equal(sample(none)[1][0].length,2);
 });
 
-test('a clipped verse keeps the short cue even where its last line runs under the controls',t=>{
+test('a partially visible verse by the controls needs no additional direction',t=>{
   const {write,sample,state}=setup(t);
   write('a',17,0,'굿모닝');
   write('b',17,1,'내일 또 만나');
@@ -173,10 +170,9 @@ test('a clipped verse keeps the short cue even where its last line runs under th
   const data=sample();
   state.camera.x=-21;
   const box={left:328,right:381,top:220,bottom:385};
-  const cut=traceMarks(state,data,[],[box]).find(p=>p.cut);
-  assert.ok(cut && cut.x+11<box.left && cut.angle===0 && cut.paired);
+  assert.equal(traceMarks(state,data,[],[box]).some(m=>m.edge),false);
   state.camera.x=0;
-  assert.equal(traceMarks(state,data,[],[box]).find(p=>p.cut),undefined);
+  assert.equal(traceMarks(state,data,[],[box]).some(m=>m.edge),false);
 });
 
 test('a distant bearing hands off to its newly observed ink without blinking or surviving an erasure',t=>{
@@ -194,7 +190,7 @@ test('a distant bearing hands off to its newly observed ink without blinking or 
   state.regions.versions.set(a.version,{palette:6});
   assert.equal(edge(),true);
   state.camera.x=29;
-  assert.equal(edge(),true,'the second column of a wide glyph is still clipped');
+  assert.equal(edge(),false,'the first column of a wide glyph already shows');
   state.camera.x=30;
   assert.equal(edge(),false);
   state.camera.x=0;
@@ -218,14 +214,18 @@ test('a multi-input question recalls the third line only with matching surviving
   assert.equal(traceMarks(state,sample(),[],[],memo)[0].unseen,undefined);
 });
 
-test('a half-visible row on either rim still has a direction and cannot be read behind a control', t=>{
+test('a partial row needs no direction and cannot be read behind a control', t=>{
   const {write,sample,state}=setup(t);
   const start=write('a',0,0,'안녕');
   const packet=[[],[],[],[],[start[0],start[2]].map(c=>[c.x,c.y,c.version])];
   for (const y of [4,840]) {
     state.camera.y=.5-y/26;
     const rim=traceMarks(state,packet,[],[]).find(p=>p.edge);
-    assert.ok(rim && Math.sign(rim.angle)===Math.sign(y-422),'a clipped greeting at '+y);
+    assert.equal(rim,undefined,'a clipped greeting at '+y);
+    const out=y<10?-22:866;
+    state.camera.y=.5-out/26;
+    const beyond=traceMarks(state,packet,[],[]).find(p=>p.edge);
+    assert.equal(Math.sign(beyond.angle),Math.sign(out-422));
   }
   state.camera.y=-11;
   assert.equal(traceMarks(state,packet,[],[]).length,0);
@@ -238,6 +238,8 @@ test('a half-visible row on either rim still has a direction and cannot be read 
   const hidden=[{left:160,right:202,top:312,bottom:338}];
   assert.equal(traceMarks(state,visible,[],hidden,memo).some(m=>m.note),false);
   state.camera.y=.5-812/26;
+  assert.equal(traceMarks(state,visible,[],[],memo).some(m=>m.note || m.edge),false);
+  state.camera.y=.5-830/26;
   const edge=traceMarks(state,visible,[],[],memo);
   assert.ok(edge.some(m=>m.edge && m.unseen));
   assert.equal(edge.some(m=>m.note),false);
@@ -375,7 +377,7 @@ test('a very long row requires a legible start rather than an impossible fit',t=
   assert.deepEqual(notice(),[a.version,b.version]);
 });
 
-test('a bot label cannot swallow the last direction at the top or bottom of the page',t=>{
+test('human fragments need no directions even below a bot label',t=>{
   const {write,state,index}=setup(t);
   write('gm',1017,509,'봇·오늘의 행운은…','invitation');
   const reply=write('a',1,510,'잠깐의 햇살')[0];
@@ -383,24 +385,14 @@ test('a bot label cannot swallow the last direction at the top or bottom of the 
   const data=()=>index.sample(new Map())(visitor,state.regions.chunks,true);
   const dots=holes=>traceMarks(state,data(),[],holes);
   assert.equal(data()[4][0][2],reply.version);
-  for(const y of [2,842,853]) {
+  for(const y of [2,842,500]) {
     state.camera.y=510.5-y/26;
-    const turn=dots([]).find(m=>m.cut);
-    assert.ok(turn,'at '+y+' '+JSON.stringify(dots([])));
-    assert.equal(turn.edge,true);
-    assert.equal(Math.sign(Math.sin(turn.angle)),Math.sign(y-422));
-    assert.equal(!!dots([{left:0,right:390,top:0,bottom:844}]).find(m=>m.cut),false);
-    assert.ok(!dots([]).some(m=>m.note));
+    assert.ok(!dots([]).some(m=>m.edge || m.note));
   }
-  state.camera.y=510.5;
-  const dock={left:245,right:306,top:60,bottom:205};
-  const under=dots([dock]).find(m=>m.cut);
-  assert.ok(under.angle<0 && Math.cos(under.angle)>.5);
-  state.camera.y=500;
-  assert.equal(dots([]).some(m=>m.cut),false);
+  state.camera.y=510.5+2;
+  assert.ok(dots([]).some(m=>m.edge),'all the ink is out of sight');
   write('b',1,511,'산책 중이야');
   state.camera.x=-34;
   state.camera.y=511.5-850/26;
-  const corner=dots([]).find(m=>m.cut);
-  assert.ok(corner?.paired && corner.angle>0 && corner.angle<Math.PI/2);
+  assert.ok(!dots([]).some(m=>m.edge || m.note));
 });

@@ -15,11 +15,16 @@ export function project(point, world, camera, cell, size) {
 // enough room for the printed character (including its wide second cell).
 export function inkPoint(c,{world,camera,cell,size},holes) {
   const p=project(c,world,camera,cell,size);
-  if (!p.inside || !c.width) return p;
+  if (!c.width) return p;
   const left=p.x-.44*cell.width,right=p.x+(c.width-.56)*cell.width;
   const top=p.y-.38*cell.height,bottom=p.y+.38*cell.height;
   p.inside=left>=0 && right<=size.width && top>=0 && bottom<=size.height &&
     !holes.some(box=>left<box.right && right>box.left && top<box.bottom && bottom>box.top);
+  // A word crossing the screen edge shows its own direction. Even
+  // when it is too early to mark as read, let its ink replace the arrow.
+  p.shows=p.inside || right>0 && left<size.width && bottom>0 && top<size.height &&
+    !holes.some(b=>Math.max(0,left)>=b.left && Math.min(size.width,right)<=b.right &&
+      Math.max(0,top)>=b.top && Math.min(size.height,bottom)<=b.bottom);
   return p;
 }
 
