@@ -278,3 +278,23 @@ test('no simultaneous exception for diagonal rows, older foundations, or two wri
     assert.ok(!sample()?.[2]?.some(([rows])=>rows.length>2),kind);
   }
 });
+
+test('a compact keyboard view can follow the visible end without consuming a covered reply',t=>{
+  const {write,sample,state}=setup(t);
+  const stamps=[];
+  for(let i=0;i<6;i++)stamps.push(write('abc'[i%3],1022,i,'안녕')[0].version);
+  state.camera.y=.5-56/26;
+  state.size.height=290;
+  const packet=sample();
+  const read=(id,holes)=>{
+    const memory=createReplyMemory();
+    memory.remember(id);
+    return traceMarks(state,packet,[],holes,memory).find(m=>m.colors);
+  };
+  const holes=[{left:8,right:160,top:14,bottom:51}];
+  const clipped=read(stamps[0],holes);
+  assert.equal(clipped.colors.length,5);
+  assert.equal(clipped.note,undefined);
+  assert.deepEqual(read(stamps[4],holes).note,[stamps[4],stamps[5]]);
+  assert.deepEqual(read(stamps[0],[]).note,[stamps[0],stamps[5]]);
+});

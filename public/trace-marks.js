@@ -128,32 +128,45 @@ export function traceMarks(state, data, people, holes, memory) {
     // A reader remembers the punctuation they sent. A verse on the wire
     // starts with the first glyph, often a different input operation. Only
     // use the ending of the same still-visible question and its exact reply.
-    const contact=memory?.together?.(heads.map((head,i)=>{
+    const versions=heads.map((head,i)=>{
       if (heads[i+1]) for(const [start,end,reply,resident] of visible) {
         if (resident || find(state,start)!==head || find(state,reply)!==heads[i+1]) continue;
         const e=find(state,end);
         if (e && memory.own(e.version)) return e.version;
       }
       return head.version;
-    }));
+    });
+    const contact=memory?.together?.(versions);
     const note=contact?.note;
-    const off=heads.map(onPage).find(p=>!p.inside);
+    // A short screen can lose the oldest rows under the top controls.
+    // Keep the visible end alive without ever acknowledging an unseen row.
+    const glass=heads.map(onPage);
+    const hidden=glass.findLastIndex(p=>!p.inside);
+    let shown=heads, room;
+    for(let i=0;i<heads.length-1;i++) {
+      if(i && glass[i-1].y>3*cell.height)break;
+      if(i<=hidden)continue;
+      const tail=i?heads.slice(i):heads;
+      room=sharedMargin(state,tail,obstacles);
+      if(room) {shown=tail;break;}
+    }
+    const knows=!note || shown===heads || note.every(id=>versions.indexOf(id)>=heads.length-shown.length);
+    const off=room && knows ? null : glass.find(p=>!p.inside);
     let cut;
     if (note || invite && !contact) {
       if (people.length<3 && !marks.length && (!off || heads.every(c=>centre(c).inside)))
-        cut=groupCut(state,heads,centre,obstacles,people);
+        cut=groupCut(state,shown,centre,obstacles,people);
       if(cut)marks.push({...cut,key:'row-cut/'+traceKey(heads.at(-1)),first:color(heads.at(-2)),
         second:color(heads.at(-1)),paired:true,edge:true,cut:true,unseen:!!note});
       else if (off) bearings.push({...off,color:color(heads.at(-2)),second:color(heads.at(-1)),unseen:!!note});
     }
-    const room=!off && sharedMargin(state,heads,obstacles);
     if (!room || marks.some(m=>Math.abs(m.x-room.x)<34 && m.y<room.y+room.h+28 && room.y<m.y+m.h+28)) continue;
-    const colors=heads.map(color);
-    const mark={...room,key:'leaf/'+heads.map(traceKey).join('/'),colors,flower:!!flower,first:colors[0],second:colors[1],paired:true};
+    const colors=shown.map(color);
+    const mark={...room,key:'leaf/'+shown.map(traceKey).join('/'),colors,flower:!!flower && shown.length>=3,first:colors[0],second:colors[1],paired:true};
     if (contact) mark.mine=true;
-    if (note && !cut) Object.assign(mark,{note,unseen:true});
+    if (note && knows && !cut) Object.assign(mark,{note,unseen:true});
     marks.push(mark);
-    for (const c of heads) linked.set(traceKey(c),mark);
+    for (const c of shown) linked.set(traceKey(c),mark);
   }
   for (const [start, end, answer, resident, origin] of visible) {
     const a = find(state,start), e = find(state,end), b = find(state,answer);

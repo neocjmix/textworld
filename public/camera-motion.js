@@ -47,7 +47,11 @@ export function createCameraMotion({
     // Ease out of a single keyboard animation stall. If frames stay scarce
     // and the destination is unchanged, show the cell on the next paint.
     previousFrameStalled = stalled;
-    const fraction = -Math.expm1(-(continuous ? Math.min(elapsed, 20) : elapsed) / timeConstant);
+    // A late keyboard event can expose a much taller step than one line.
+    // Limit the first and subsequent moving frames in painted CSS pixels,
+    // independent of zoom. A second long stall still settles above.
+    const eased = -Math.expm1(-(continuous ? Math.min(elapsed, 20) : elapsed) / timeConstant);
+    const fraction = continuous ? Math.min(eased,24/Math.max(1,distance())) : eased;
     position.x += (target.x - position.x) * fraction;
     position.y += (target.y - position.y) * fraction;
     if (distance() <= tolerance) { finish(); return; }

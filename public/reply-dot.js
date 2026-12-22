@@ -49,7 +49,10 @@ export function nextDot(state,data,memory,holes,find,color) {
   }
   for(const [rows] of groups) {
     const run=rows.map(c=>find(state,c));
-    if(run.every(Boolean))offer(run[0],run.at(-1),0);
+    if(!run.every(Boolean))continue;
+    // An old line can scroll behind a control as the paper fills up.
+    // Require the final exchange on glass, still validating every stamp.
+    offer(run.at(-2),run.at(-1),0);
   }
   for(const [start,end,answer,resident] of questions) {
     const a=find(state,start),z=find(state,end);

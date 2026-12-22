@@ -157,3 +157,19 @@ test('invalid coordinates or parameters cannot poison a running camera, and expo
   assert.deepEqual(h.motion.target, { x: 2, y: 4 });
   h.finish(); assert.deepEqual(h.motion.position, { x: 2, y: 4 });
 });
+
+test('a taller mobile writing margin still moves less than one normal line per keyboard frame',()=>{
+  for(const scale of [1,15.6,26,52]) {
+    const h=harness();
+    const y=(844*.43-228)/scale;
+    h.motion.setTarget({x:0,y},{continuous:true,timeConstant:90,scale:{x:1,y:scale}});
+    h.finish(21);
+    let before=0;
+    for(const p of h.positions) {
+      assert.ok((p.y-before)*scale<=24.01);
+      assert.ok(p.y>=before);
+      before=p.y;
+    }
+    assert.equal(before,y);
+  }
+});

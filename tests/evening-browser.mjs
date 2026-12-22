@@ -31,7 +31,8 @@ try {
       await p.waitForTimeout(160);
       if([2,9,13,17].includes(i))await snap(p,i);
       const r=await dot.boundingBox();
-      assert.ok(r && r.y>=0 && r.y+r.height<=height,'visible dot on turn '+i);
+      const glass=await p.evaluate(()=>visualViewport.height);
+      assert.ok(r && r.y>=0 && r.y+r.height<=glass,'visible dot on turn '+i);
       await p.touchscreen.tap(r.x+r.width/2,r.y+r.height/2);
     } else await p.locator('#input').focus();
     await p.locator('#input:focus').waitFor({timeout:1000});
