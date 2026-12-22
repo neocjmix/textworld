@@ -141,3 +141,32 @@ nav+.enter { margin-left:14px; color:var(--teal) }
   .street-legend { margin-top:0 }
 }
 @media(max-width:380px) { header { gap:7px } nav { gap:10px } nav a:first-child {display:none} .stops button {font-size:12px} }
+
+#links { margin-top:38px; border-top:1px solid var(--ink); padding-top:1px }
+#links-title { font-size:clamp(30px,4vw,50px); letter-spacing:-.065em; line-height:1.16 }
+.shelf { display:flex; gap:24px; border-bottom:1px solid var(--line); margin-bottom:20px }
+.shelf button { padding:12px 4px; font-size:16px; color:var(--mute); font-weight:600; letter-spacing:-.04em }
+.shelf [aria-pressed=true] { color:var(--teal); box-shadow:0 2px var(--teal) }
+.reel { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:22px; margin-bottom:12px }
+.reel button { width:100%; display:block; position:relative; overflow:hidden; cursor:zoom-in; border:1px solid #bdceca; border-radius:5px; height:clamp(175px,21vw,235px); background:white }
+.reel button::after { content:"↗"; color:var(--mute); position:absolute; right:10px; top:7px; font:16px system-ui }
+.reel button:hover::after { color:var(--teal); font-weight:700 }
+.reel button img { position:absolute; width:182%; top:50%; left:50%; border:0; max-width:none; border-radius:0; box-shadow:none }
+.reel .hands img { width:320% }
+.reel .long img { width:146% }
+.reel h3 { font-size:17px; margin:16px 0 5px; letter-spacing:-.04em }
+.reel p { color:var(--mute); line-height:1.7; font-size:15px }
+@media(max-width:760px) {
+  .shelf { justify-content:space-between; gap:0; margin-bottom:16px }
+  .shelf button { font-size:14px; padding:11px 3px }
+  .reel { grid-template-columns:1fr; gap:21px }
+  .reel button { height:174px }
+  .reel button img { width:min(156%,580px) }
+  .reel .long img { width:min(134%,500px) }
+  .reel .hands img { width:min(260%,870px) }
+  .reel h3 { font-size:16px; margin:9px 0 2px }
+  .reel p { font-size:14px; line-height:1.55 }
+  nav { gap:10px }
+}
+@media(max-width:415px) { nav a:first-child {display:none} }
+@media(max-width:340px) { .shelf button { font-size:13px } nav { gap:8px } .brand { font-size:19px } }

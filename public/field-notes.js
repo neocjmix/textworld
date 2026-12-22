@@ -23,7 +23,8 @@ const chapters=[
   ['02b-open','윗줄에 적힌 지금 어디로 가요와 열린 괄호','두 사람을 발견한 뒤 짧게 한 번 더 밀었다. 오른쪽에 걸려 있던 질문의 끝이 보였다.'],
   ['02c-answer','지금 어디로 가요 아래 다른 색으로 쓴 바다가 보이는 쪽으로','첫 문장 바로 아래에 다른 사람이 글을 썼다. 두 가지 색으로 이어진 괄호가 줄 사이에 남았다.'],
   ['02d-return','두 사람이 자리를 옮긴 뒤에도 남은 두 줄','쓰던 두 사람은 다른 곳으로 갔다. 돌아온 독자의 화면에는 두 줄과 그 사이의 흔적이 여전히 남았다.'],
-  ['10-landing','다음 역은 아래에 달맞이역이라고 쓰인 지도','별도 실험이다. 도착한 곳의 첫 줄이 차 있었다. 자리 확인 응답이 늦는 사이에 쓴 달맞이역이 바로 아래 한 번만 남았다.']
+  ['10-landing','다음 역은 아래에 달맞이역이라고 쓰인 지도','별도 실험이다. 도착한 곳의 첫 줄이 차 있었다. 자리 확인 응답이 늦는 사이에 쓴 달맞이역이 바로 아래 한 번만 남았다.'],
+  ['02a-cut','오른쪽에 잘린 질문과 같은 색의 두 점','처음 두 번 밀면 두 사람은 보이지만 질문의 끝은 아직 화면 밖이다. 잘린 줄 끝의 파란 두 점과 아래쪽 커서의 파란 막대가 나란히 보인다.']
 ];
 const panels=[
   {el:$('k-map'),x:3500,y:416,color:'#087962',light:'#bfe2d5',cities:[['서울',37.5665,126.978,-1],['부산',35.1796,129.0756,-1]]},
@@ -148,13 +149,13 @@ observer.observe(panels[0].el);
 stage(current,true);
 const buttons=[...document.querySelectorAll('[data-shot]')];
 function shot(i) {
-  buttons.forEach((btn,n)=>btn.setAttribute('aria-pressed',String(i===n)));
+  buttons.forEach(btn=>btn.setAttribute('aria-pressed',String(i===Number(btn.dataset.shot))));
   const [path,alt,caption]=chapters[i];
   $('photo').src='/images/field/'+path+'.png';
   $('photo').alt=alt;
   $('caption').textContent=caption;
 }
-for(const [i,btn] of buttons.entries()) btn.onclick=()=>shot(i);
+for(const btn of buttons) btn.onclick=()=>shot(Number(btn.dataset.shot));
 shot(2);
 
 const visitFrames={
@@ -188,10 +189,66 @@ function showVisit() {
 }
 visitToggles.forEach(btn=>btn.onclick=()=>{edition=btn.dataset.version;showVisit();});
 stops.forEach((btn,i)=>btn.onclick=()=>{visit=i;showVisit();});
-$('enlarge').onclick=()=>{
-  $('uncut').src=print.src;
-  $('uncut').alt=print.alt;
+function enlarge(image) {
+  $('uncut').src=image.src;
+  $('uncut').alt=image.alt;
   modal.showModal();
-};
+}
+$('enlarge').onclick=()=>enlarge(print);
 modal.onclick=e=>{if(e.target===modal)modal.close();};
 showVisit();
+
+const reels={
+  chain:[
+    ['24-wave',43,44,'도와 도','서로 다른 두 사람이 같은 글자로 단어를 잇자 ‘도’와 ‘도’ 밑에 짧은 선이 생겼다.'],
+    ['25-clock',43,40,'시와 시','세 번째 사람이 ‘시계’를 보탰다. 가운데 ‘도시’를 ‘편지’로 덮었더니 두 곳의 밑줄이 모두 사라졌다.'],
+    ['26-walk',50,40,'봇이 첫말을 건넨다면','다른 장소에 봇의 첫 줄을 놓았다. 산책, 책방. 아직 두 사람이라 잎만 나 있다.'],
+  ],
+  later:[
+    ['27-return-path',100,45,'도시를 쓴 사람이 돌아왔다','이번에는 각자 한 줄씩 쓰고 나갔다. 오른쪽 가장자리에 두 색의 점이 나타났다.'],
+    ['28-return',37,37,'한 줄이 더 생겼다','글이 있는 자리로 돌아오니 주황색 ‘시계’가 보였다. 창을 가려 둔 시간에는 읽었다고 처리하지 않는다.'],
+    ['32-season',42,38,'다시 한 줄을 두고 간다','‘도시’를 썼던 사람이 ‘계절’을 이었다. 자기 손으로 이은 말에는 새 소식 표시가 붙지 않았다.'],
+  ],
+  verse:[
+    ['13-bud',43,43,'두 손, 세 줄','한 사람이 ‘다음 역은…’이라고 썼다. 다른 사람이 ‘달맞이역’을 적고 첫 사람이 ‘문이 열리면’을 이었다.'],
+    ['14-meeting',42,42,'내가 마중 나갈게','세 번째 사람이 마지막 줄을 썼다. 첫 줄 곁에 세 색이 섞인 작은 꽃이 폈다.'],
+    ['15-flower',41,33,'모두 떠난 뒤','나중에 지나가던 사람에게도 꽃이 보였다. 그가 둘째 줄을 지우자 꽃도 사라졌다.'],
+  ],
+  together:[
+    ['29-together',50,43,'여름의 화면','여름의 파란색 아래로 바다의 초록색이 보인다. 같은 칸에 들어온 순간이다.'],
+    ['30-together',50,43,'바다의 화면','같은 순간, 바다 쪽에서는 색이 반대로 보인다. 두 사람이 동시에 글을 쓰면 나중에 반영된 글이 남는다.'],
+    ['31-twins',50,43,'같은 색을 고른 두 사람','빈칸에서 만난 여름과 구름 사이에 흰 선이 남았다. 글자가 있는 곳에선 글을 가리지 않도록 색을 가르지 않는다.'],
+  ],
+  city:[
+    ['18-detail',50,38,'서울 · 경복궁','서울이 보이는 지도를 손으로 확대했다. 궁궐 지붕과 작은 이름이 나타났다.'],
+    ['20-bridge',50,38,'부산 · 광안대교','실험을 위해 다리가 있는 위치로 옮겼다. 지명의 기준점은 지도 칸이 늘어도 같은 위도와 경도를 따른다.'],
+    ['21-stars',50,38,'경주 · 첨성대','작은 표식에는 이동 버튼이 없다. 그 위에서도 그대로 종이를 밀거나 글을 쓸 수 있다.'],
+  ],
+};
+const reelButtons=[...document.querySelectorAll('[data-reel]')];
+function selectReel(id) {
+  for (const btn of reelButtons) btn.setAttribute('aria-pressed',String(btn.dataset.reel===id));
+  const frames=reels[id].map(([file,x,y,title,caption])=>{
+    const frame=document.createElement('div'), label=document.createElement('h3');
+    const btn=document.createElement('button'), img=new Image(), note=document.createElement('p');
+    btn.type='button';
+    btn.setAttribute('aria-haspopup','dialog');
+    btn.setAttribute('aria-label',title+' 전체 화면 보기');
+    img.loading='lazy';
+    img.alt=title+' · '+caption;
+    img.src='/images/field/'+file+'.png';
+    img.style.transform='translate(-'+x+'%,-'+y+'%)';
+    if (x===100) img.style.left='100%';
+    if (id==='together') btn.className='hands';
+    if (id==='verse') btn.className='long';
+    btn.append(img);
+    btn.onclick=()=>enlarge(img);
+    label.textContent=title;
+    note.textContent=caption;
+    frame.append(btn,label,note);
+    return frame;
+  });
+  document.querySelector('.reel').replaceChildren(...frames);
+}
+for (const btn of reelButtons) btn.onclick=()=>selectReel(btn.dataset.reel);
+selectReel('chain');

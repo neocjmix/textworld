@@ -43,6 +43,26 @@ try {
     }
     if (shots) await snap('street-'+era);
   }
+  for (const width of [1150,768,390,320,660]) {
+    await p.setViewportSize({width,height:width>760?940:844});
+    for (const name of ['chain','later','verse','together','city']) {
+      await p.click('[data-reel="'+name+'"]');
+      await p.locator('#links').evaluate(el=>el.scrollIntoView());
+      await p.locator('.reel img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
+      assert.equal(await p.locator('.shelf [aria-pressed=true]').count(),1);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      assert.ok(await p.locator('.reel img').evaluateAll(nodes=>nodes.length===3 && nodes.every(img=>img.naturalWidth===780)));
+      if (shots && [1150,390,320].includes(width)) await snap('links-'+name+'-'+width);
+      if (width===390) for (const target of await p.locator('.reel button').all()) {
+        await target.click();
+        await p.locator('#uncut').evaluate(img=>img.decode());
+        assert.equal(await p.locator('#uncut').getAttribute('src'),await target.locator('img').evaluate(el=>el.src));
+        assert.equal(await p.locator('#original').isVisible(),true);
+        await p.keyboard.press('Escape');
+      }
+    }
+  }
+  await p.setViewportSize({width:430,height:844});
   await p.locator('#atlas').evaluate(el=>el.scrollIntoView());
   await snap('atlas');
   await p.locator('#frame').focus();
@@ -59,7 +79,7 @@ try {
   await p.click('#next');
   assert.equal(await p.locator('#frame').inputValue(),'1');
   await p.click('#prev');
-  for (let i=0;i<5;i++) {
+  for (let i=0;i<6;i++) {
     await p.click('[data-shot="'+i+'"]');
     await p.locator('#photo').scrollIntoViewIfNeeded();
     await p.locator('#photo').evaluate(img=>img.decode());
@@ -67,5 +87,5 @@ try {
     if(i===2) await snap('voice');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, controls, 5 encounter photographs, no socket or API request',url);
+  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, controls, 15 original details, 6 encounter photographs, no socket or API request',url);
 } finally {await browser.close();await app?.close();}

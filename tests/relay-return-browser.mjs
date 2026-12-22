@@ -42,6 +42,7 @@ try {
   await trace(again,{lines:4,unseen:false});
   await again.waitForTimeout(300);
   assert.equal(await again.locator('.fresh-reply').count(),0);
+  await snap(again,'32-season');
   assert.deepEqual(errors,[]);
   console.log('PASS four visits, an ordinary relay, hidden time, no self echo and no persistent solo note');
 } finally {await close();}

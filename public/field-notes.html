@@ -13,8 +13,8 @@
 <body>
 <header>
   <a href="/" class="brand" aria-label="Literally 지도 열기">Litera<i>l</i><b>l</b>y<span>.</span></a>
-  <span class="edition">관찰 기록 &nbsp; 02</span>
-  <nav aria-label="기록 목차"><a href="#street">시 한 편</a><a href="#atlas">45일</a><a href="#voices">두 사람</a></nav>
+  <span class="edition">관찰 기록 &nbsp; 03</span>
+  <nav aria-label="기록 목차"><a href="#street">시 한 편</a><a href="#links">이어서</a><a href="#atlas">45일</a><a href="#voices">두 사람</a></nav>
   <a class="enter" href="/">지도 열기 ↗</a>
 </header>
 <main>
@@ -45,7 +45,7 @@
       </div>
       <p id="street-caption" aria-live="polite"></p>
     </div>
-    <dialog id="original" aria-label="전주 실험의 휴대폰 화면">
+    <dialog id="original" aria-label="실험에서 촬영한 전체 화면">
       <form method="dialog"><button aria-label="닫기" autofocus>×</button></form>
       <img alt="" id="uncut">
     </dialog>
@@ -56,6 +56,24 @@
     <p>변경 전에는 셋째 문장이 첫 문장 위에 놓였다. 변경 뒤에는 여섯 곳 중 다섯 곳에서 위에서 아래로 읽는 순서가 쓰는 순서와 같았다. 청주는 세 번째 위치가 한 줄 위의 빈칸이어서 그 자리에 남았다. 양쪽 실험 모두 24줄의 내용과 작성자가 그대로였다.</p>
     <p>네 줄은 실험용으로 지은 문장이다. 이것으로 실제 방문자의 대화 의향이나 재미를 판단할 수 없다. 모든 화면은 실제 서비스와 같은 코드를 실행한 임시 지도에서 찍었다. 이 기록을 열어도 공개 지도에는 접속하지 않는다.</p>
   </details>
+  <section id="links" aria-labelledby="links-title">
+    <div class="intro">
+      <div>
+        <div class="kicker"><i></i> 서로 다른 손이 남긴 것</div>
+        <h2 id="links-title">파도, 도시, 시계.<br>다음은 무슨 말일까?</h2>
+      </div>
+      <p>‘파도’라고 썼다. 한 줄 아래에 누군가 ‘도시’를 적자 두 글자 밑에 가는 선이 그어졌다. 둘이 시작한 놀이를 세 번째 사람이 발견하면 어떻게 될까?</p>
+    </div>
+    <div class="shelf" role="group" aria-label="확대해서 볼 장면">
+      <button type="button" data-reel="chain" aria-pressed="true">끝말잇기</button>
+      <button type="button" data-reel="later" aria-pressed="false">다시 온 날</button>
+      <button type="button" data-reel="verse" aria-pressed="false">한 줄씩</button>
+      <button type="button" data-reel="together" aria-pressed="false">같은 칸</button>
+      <button type="button" data-reel="city" aria-pressed="false">지명</button>
+    </div>
+    <div class="reel" aria-live="polite"></div>
+    <p class="footnote">확대된 장면을 누르면 휴대폰 화면 전체가 열린다. 임시 지도에서 브라우저별로 자리를 지정하고 정해 둔 말을 썼다. 같은 장소에 실제 사람들이 모였다는 뜻은 아니다.</p>
+  </section>
   <section class="atlas" id="atlas" aria-labelledby="title">
     <div class="intro">
       <div>
@@ -112,10 +130,11 @@
     <div class="sequence">
       <div class="steps">
         <button type="button" data-shot="0" aria-pressed="false"><span>01</span>동쪽의 두 사람</button>
-        <button type="button" data-shot="1" aria-pressed="false"><span>02</span>지금 어디로 가요?</button>
-        <button type="button" data-shot="2" aria-pressed="true"><span>03</span>바다가 보이는 쪽으로</button>
-        <button type="button" data-shot="3" aria-pressed="false"><span>04</span>다시 찾은 자리</button>
-        <button type="button" data-shot="4" aria-pressed="false"><span>05</span>다른 날의 첫 줄</button>
+        <button type="button" data-shot="5" aria-pressed="false"><span>02</span>오른쪽 끝의 두 점</button>
+        <button type="button" data-shot="1" aria-pressed="false"><span>03</span>지금 어디로 가요?</button>
+        <button type="button" data-shot="2" aria-pressed="true"><span>04</span>바다가 보이는 쪽으로</button>
+        <button type="button" data-shot="3" aria-pressed="false"><span>05</span>다시 찾은 자리</button>
+        <button type="button" data-shot="4" aria-pressed="false"><span>06</span>다른 날의 첫 줄</button>
         <p id="caption" aria-live="polite"></p>
       </div>
       <figure><img id="photo" width="390" height="844" src="/images/field/02c-answer.png" loading="lazy" alt="두 사람이 다른 색으로 이은 질문과 답" /></figure>
