@@ -124,8 +124,8 @@ try {
   }
   for (const width of [1150,768,390,320,660]) {
     await p.setViewportSize({width,height:width>760?940:844});
-    for (const name of ['chain','later','verse','together','call','city','hello','race','home','train','busy','address']) {
-      const id=['hello','race','home','train','busy','address'].includes(name)?'live':'links';
+    for (const name of ['chain','later','verse','together','call','city','hello','race','home','train','busy','address','shade','night']) {
+      const id=['hello','race','home','train','busy','address','shade','night'].includes(name)?'live':'links';
       const section=p.locator('#'+id);
       await section.locator('[data-reel="'+name+'"]').click();
       await section.evaluate(el=>el.scrollIntoView());
@@ -133,6 +133,17 @@ try {
       assert.equal(await section.locator('.shelf [aria-pressed=true]').count(),1);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       assert.ok(await section.locator('.reel img').evaluateAll((nodes,w)=>nodes.length===3 && nodes.every(img=>img.naturalWidth===w),name==='train'?640:780));
+      if(name==='shade' || name==='night') {
+        const ratios=name==='shade' ? [[.394,.45],[.16,.388],[.026,.37]] : [[.945,.447],[.318,.327],[.235,.332]];
+        const frames=section.locator('.reel button');
+        for(const [i,[x,y]] of ratios.entries()) {
+          const rect=await frames.nth(i).boundingBox();
+          const img=await frames.nth(i).locator('img').boundingBox();
+          assert.ok(img.x+img.width*x>rect.x && img.x+img.width*x<rect.x+rect.width,name+' margin '+i);
+          assert.ok(img.y+img.height*y>rect.y && img.y+img.height*y<rect.y+rect.height,name+' row '+i);
+        }
+        assert.ok(await section.locator('.shelf button').evaluateAll(buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth+1)));
+      }
       if(name==='city') {
         assert.equal(await p.locator('.towns svg path').count(),12);
         assert.equal(await p.locator('.towns button').count(),12);
@@ -156,7 +167,7 @@ try {
       }
     }
   }
-  for (const id of ['train','busy','address','city']) {
+  for (const id of ['train','busy','address','shade','night','city']) {
     await p.goto(url+'#'+id);
     await p.reload();
     await p.locator('#'+id+'[aria-pressed="true"]').waitFor();
@@ -197,5 +208,5 @@ try {
     if(i===2) await snap('voice');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 36 reel frames, 13 acrostic originals, 12 landmark originals, 3 pairs of taps, 3 alternate views, 6 encounter photographs, no socket or API request',url);
+  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 42 reel frames, 13 acrostic originals, 12 landmark originals, 3 pairs of taps, 3 alternate views, 6 encounter photographs, no socket or API request',url);
 } finally {await browser.close();await app?.close();}

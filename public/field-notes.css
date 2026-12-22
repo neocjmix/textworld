@@ -293,3 +293,6 @@ nav+.enter { margin-left:14px; color:var(--teal) }
   #kite-moments button { font-size:13px }
   #kite-caption { font-size:14px }
 }
+
+#live .shelf {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0}
+@media(max-width:760px) { #live .shelf {grid-template-columns:repeat(4,minmax(0,1fr))} }
