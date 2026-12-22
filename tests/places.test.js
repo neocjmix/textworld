@@ -204,3 +204,25 @@ test('rounded writing cells and clipped roofs cannot toggle names while the pape
     assert.ok(selected.length);
   }
 });
+
+test('a rim name that crossed ink waits for a clear line before returning',()=>{
+  const world={width:4143,height:2095,projection:1,geography:[[3488,416,17,17],[3552,416,30,30]]};
+  const list=atlas(world).filter(p=>['서울','수원','원주','청주'].includes(p.label));
+  const size={width:390,height:844}, cell={width:9,height:26};
+  const cursor={x:3519,y:398};
+  const cells=new Map([[cellKey(3525,414),{text:'글',width:2}],[cellKey(3526,414),{text:'',width:0}]]);
+  let last=[];
+  function down(pixels) {
+    const camera={x:3519.5-195/9,y:398.5-(363+pixels)/26};
+    last=placeLayout(list,{...state,size,cell,world,cursor,cells,camera,placeAnchorY:363},[],[],last);
+    return last.some(p=>p.label==='청주' && !p.inside);
+  }
+  assert.equal(down(-26),true);
+  assert.equal(down(0),true);
+  assert.equal(down(27),false);
+  for(let i=0;i<5;i++) {
+    assert.equal(down(0),false,'the word is still too close');
+    assert.equal(down(27),false);
+  }
+  assert.equal(down(-26),true);
+});

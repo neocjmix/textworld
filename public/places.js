@@ -218,7 +218,8 @@ export function placeLayout(atlas, state, people, holes, previous=[]) {
       continue;
     }
     // Ink and roofs can mute an illustration, but cannot move or resize it.
-    p.room.dim=!clearPaper(center,rx,ry,paper) || blocked(center,sceneryBoxes,rx,ry);
+    const fade=prior.get(p.point)?.room?.dim?5:0;
+    p.room.dim=!clearPaper(center,rx+fade,ry+fade,paper) || blocked(center,sceneryBoxes,rx+fade,ry+fade);
     p.pin=clearPaper(p,6,6,paper) && !blocked(p,sceneryBoxes,5,5);
     boxes.push(p.room.box,footprint(p,9,9));
     result.push(p);
@@ -231,8 +232,11 @@ export function placeLayout(atlas, state, people, holes, previous=[]) {
     const rx=Math.min(62,Math.max(23,p.label.length*5.4+12));
     const rim=edgePosition(p,size,holes,rx+6,18);
     const pad=held?0:5;
-    if (!rim || !clearPaper(rim,rx+pad,10+pad,state) || blocked(rim,sceneryBoxes,rx+pad,12+pad) ||
-        blocked(rim,boxes,rx+(held?0:16),16+(held?0:28)) || blocked(rim,reserved,rx+pad,16+pad) ||
+    // A word passing the rim has priority. Wait for at least a row of
+    // space before showing the name again, even at full magnification.
+    const mx=held?0:Math.max(16,cell.width), my=held?0:Math.max(28,cell.height);
+    if (!rim || !clearPaper(rim,rx+mx,10+my,paper) || blocked(rim,sceneryBoxes,rx+mx,12+my) ||
+        blocked(rim,boxes,rx+mx,16+my) || blocked(rim,reserved,rx+pad,16+pad) ||
         edge.some(e=>Math.cos(e.angle-rim.angle)>(held ? .84 : .72))) continue;
     edge.push({...p,...rim});
     reserved.push(footprint(rim,rx+12,24));
