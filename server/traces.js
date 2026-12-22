@@ -51,34 +51,100 @@ export function readTrace(world, end) {
   return { anchor, end, reply, resident:residentInk(end), index:chunkOf(end.x,end.y,world.width) };
 }
 
-// Only punctuation is indexed. A mark disappears with its ink. Limit work on
-// a crowded chunk, even if someone fills a whole rectangle with question marks.
+// Keep a few beginnings with a two-column margin. A sequence of hands
+// can form without anybody knowing a keyword or using punctuation.
+function beginning(world,c) {
+  return c?.width && browserInk(c) && ink(c) && !ink(world.getCell(c.x-1,c.y)) && !ink(world.getCell(c.x-2,c.y));
+}
+function gathering(world,head) {
+  const line=[head];
+  // Stay in a single narrow lane. A column of a drawing left by one hand,
+  // an older line underneath, an empty row or an agent breaks the sequence.
+  for(let row=1;row<Math.min(world.height,6);row++) {
+    let next;
+    for(const dx of [0,-1,1,-2,2,-3,3]) {
+      const c=world.getCell(head.x+dx,head.y+row);
+      if(beginning(world,c)) {next=c;break;}
+    }
+    const last=line.at(-1);
+    if(!next || next.author===last.author || next.version<=last.version) break;
+    line.push(next);
+  }
+  return line.length>=3 ? line : null;
+}
+
+// Both indexes are derived from surviving ink. Work per visible chunk and
+// the amount sent over the wire are bounded even for densely dotted paper.
 export class TraceIndex {
   constructor(world) { this.world = world; this.reset(); }
   reset() {
     this.epoch = this.world.epoch;
     this.bins = new Map();
-    this.changed(this.world.cells.values());
+    this.starts = new Map();
+    this.headCount=0;
+    this.changed(this.world.cells.values(),true);
   }
-  changed(cells) {
-    const { world, bins } = this;
+  track(c) {
+    if (!c) return;
+    const index=chunkOf(c.x,c.y,this.world.width);
+    const bin=this.starts.get(index);
+    if (!c.width && !bin) return;
+    const key=cellKey(c.x,c.y);
+    if (bin?.delete(key)) this.headCount--;
+    if (beginning(this.world,c)) {
+      const heads=bin || new Map();
+      heads.set(key,c);
+      this.headCount++;
+      if (heads.size>48) { heads.delete(heads.keys().next().value); this.headCount--; }
+      if (!bin) this.starts.set(index,heads);
+    } else if (bin && !bin.size) this.starts.delete(index);
+  }
+  changed(cells, rebuilding=false) {
+    const { world } = this;
     for (const c of cells) {
-      const index = chunkOf(c.x, c.y, world.width);
-      const bin = bins.get(index);
-      const possible=ending(c,world);
-      if (!possible && !bin) continue;
-      const key = cellKey(c.x, c.y);
-      const entry = bin || new Map();
-      entry.delete(key);
-      if (possible) entry.set(key,c);
-      if (entry.size) bins.set(index,entry); else bins.delete(index);
+      this.track(c);
+      if (!rebuilding) for (let dx=1;dx<=2;dx++) {
+        // A space or erasure can expose another head on the right or
+        // complete ASCII '...' across two operations.
+        const right=world.getCell(c.x+dx,c.y);
+        if (!right?.width) continue;
+        this.track(right);
+        if (right.text==='.') this.trackPunctuation(right);
+      }
+      this.trackPunctuation(c);
     }
+  }
+  trackPunctuation(c) {
+    const {world,bins}=this;
+    const index = chunkOf(c.x, c.y, world.width);
+    const bin = bins.get(index);
+    const possible=ending(c,world);
+    if (!possible && !bin) return;
+    const key = cellKey(c.x, c.y);
+    const entry = bin || new Map();
+    entry.delete(key);
+    if (possible) entry.set(key,c);
+    if (entry.size) bins.set(index,entry); else bins.delete(index);
   }
   sample() {
     if (this.epoch !== this.world.epoch) this.reset();
     const { world, bins } = this;
-    if (!bins.size) return null;
-    const rows = new Map();
+    if (!bins.size && this.headCount < 3) return null;
+    const rows = new Map(), groups = new Map();
+    const together = index=>{
+      if (groups.has(index)) return groups.get(index);
+      const heads=this.starts.get(index);
+      if (!heads || this.headCount<3) return [];
+      const found=[];
+      for (const c of [...heads.values()].reverse()) {
+        if (world.getCell(c.x,c.y)?.version!==c.version || !beginning(world,c)) continue;
+        const line=gathering(world,c);
+        if (line) found.push(line);
+        if (found.length>=6) break;
+      }
+      groups.set(index,found);
+      return found;
+    };
     // Share the derived pairs between viewers, but send a mark's cell and
     // version only to a participant already subscribed to both endpoints.
     const inChunk = index => {
@@ -97,7 +163,7 @@ export class TraceIndex {
       return hits;
     };
     return (actor, chunks) => {
-      const close = [], distant = [], exchanges=[];
+      const close = [], distant = [], exchanges=[], shared=[];
       const visible = c => chunks.has(chunkOf(c.x,c.y,world.width));
       for (const index of chunks) {
         for (const { anchor, end, reply, resident } of inChunk(index)) {
@@ -105,6 +171,13 @@ export class TraceIndex {
           close.push([packed(anchor), packed(end), reply && packed(reply), resident ? 1 : 0]);
         }
         if (close.length >= 10) break;
+      }
+      if (this.headCount>=3) for (const index of chunks) {
+        for (const line of together(index)) {
+          if (!line.every(visible)) continue;
+          shared.push(line);
+        }
+        if (shared.length>=8) break;
       }
       const { x, y, id } = actor.peer;
       const cols = Math.ceil(world.width / REGION.cols), rowsCount = Math.ceil(world.height / REGION.rows);
@@ -127,6 +200,16 @@ export class TraceIndex {
         }
       }
       if (!distant.length) distant.push(...exchanges);
+      if (shared.length) {
+        const used=new Set(), paths=[];
+        for (const line of shared.sort((a,b)=>b.length-a.length)) {
+          if (line.some(c=>used.has(c))) continue;
+          line.forEach(c=>used.add(c));
+          paths.push([line.map(packed), new Set(line.map(c=>c.author)).size>=3 ? 1 : 0]);
+          if (paths.length===3) break;
+        }
+        return [close,distant,paths];
+      }
       return close.length || distant.length ? [close, distant] : null;
     };
   }

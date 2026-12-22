@@ -1,0 +1,78 @@
+import { strict as assert } from 'node:assert';
+import test from 'node:test';
+import { World } from '../server/world.js';
+import { TraceIndex } from '../server/traces.js';
+import { traceMarks } from '../public/trace-marks.js';
+import { chunkOf } from '../shared/regions.js';
+
+function setup(t) {
+  const w=new World({width:1024,height:512});
+  t.after(()=>w.close());
+  const index=new TraceIndex(w), viewer={peer:{x:2,y:0,id:'reader'},horizon:true};
+  const keys=new Set();
+  const write=(author,x,y,text,kind='input')=>{
+    const cells=w.applyWrite({author,id:[author,kind,w.seq+1].join(':'),epoch:w.epoch,x,y,text}).cells;
+    for (const c of cells) keys.add(chunkOf(c.x,c.y,w.width));
+    index.changed(cells);
+    return cells;
+  };
+  const sample=(chunks=keys)=>index.sample()?.(viewer,chunks) ?? null;
+  const state={world:w,camera:{x:1006,y:501},cell:{width:9,height:26},size:{width:390,height:844},
+    regions:{versions:new Map(),chunks:keys},cells:w.cells,cursor:{x:4,y:5}};
+  return {w,index,write,sample,state};
+}
+test('alternating voices cross both seams, rooms bloom only with a third hand and retract on overwrite',t=>{
+  const {write,index,sample,state}=setup(t);
+  write('a',1023,510,'하나');
+  write('b',0,511,'둘');
+  assert.equal(sample(),null);
+  write('a',1,0,'셋');
+  const group=sample();
+  assert.equal(group[2][0][0].length,3);
+  assert.equal(group[2][0][1],0);
+  assert.equal(sample(new Set()),null);
+  assert.equal(sample(new Set([0])),null);
+  assert.equal(traceMarks(state,group,[],[])[0].colors.length,3);
+  write('c',1022,1,'넷');
+  const bloomed=sample();
+  assert.equal(bloomed[2].length,1);
+  assert.equal(bloomed[2][0][1],1);
+  assert.equal(traceMarks(state,bloomed,[],[])[0].flower,true);
+  index.reset();
+  assert.deepEqual(sample(),bloomed);
+  state.cursor={x:1020,y:511};
+  assert.equal(traceMarks(state,bloomed,[],[]).length,0);
+  state.cursor={x:2,y:5};
+  write('e',1020,510,'옆');
+  assert.equal(traceMarks(state,bloomed,[],[]).length,0);
+  write('e',1020,510,'   ');
+  write('b',0,511,'  ');
+  assert.equal(traceMarks(state,bloomed,[],[]).length,0);
+  assert.equal(sample(),null);
+});
+test('one hand, older ink, nonbrowser ink and distant alignments never leave a flower',t=>{
+  const {write,sample}=setup(t);
+  for (let y=0;y<6;y++) write('a',1,y,'이리');
+  assert.equal(sample(),null);
+  write('b',1,3,'저리');
+  assert.equal(sample(),null);
+  write('gm',1,4,'저기','invitation');
+  write('c',1,5,'달빛');
+  assert.equal(sample(),null);
+  write('b',1,10,'종이');
+  write('c',6,11,'날다');
+  write('d',1,12,'슥');
+  assert.equal(sample(),null);
+});
+test('a later layer supersedes the brace and preserves an unread response without sending a name',t=>{
+  const {write,sample,state}=setup(t);
+  const end=write('very_private',0,0,'누구?').at(-1);
+  const reply=write('friend',0,1,'나야')[0];
+  write('third',0,2,'그리고 나');
+  const packet=sample();
+  assert.equal(JSON.stringify(packet).includes('very_private'),false);
+  const marks=traceMarks(state,packet,[],[],{own:()=>true,waiting:()=>true});
+  assert.equal(marks.length,1);
+  assert.equal(marks[0].flower,true);
+  assert.deepEqual(marks[0].note,[end.version,reply.version]);
+});

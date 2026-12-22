@@ -1,3 +1,4 @@
+import { sharedMargin, drawSprig } from './shared-margin.js';
 import { createReplyMemory } from './reply-memory.js';
 import { cellKey, wrap } from '../shared/world.js';
 import { REGION, chunkColumns } from '../shared/regions.js';
@@ -43,16 +44,32 @@ export function answerShift(opening,cursor,width,cols) {
 
 export function traceMarks(state, data, people, holes, memory) {
   const { world, camera, size, cell, regions, cursor } = state;
-  const [visible, distant] = data;
+  const [visible, distant, groups=[]] = data;
   const marks = [], bearings = [];
   const onPage = c => project(c, world, camera, cell, size);
   const color = c => hue(regions.versions.get(c.version)?.palette);
+  const linked=new Map();
+  for (const [rows,flower] of groups) {
+    const heads=rows.map(p=>find(state,p));
+    if (heads.some(c=>!c)) continue;
+    const room=sharedMargin(state,heads,holes);
+    if (!room || marks.some(m=>Math.abs(m.x-room.x)<34 && m.y<room.y+room.h+28 && room.y<m.y+m.h+28)) continue;
+    const colors=heads.map(color);
+    const mark={...room,key:'leaf/'+heads.map(traceKey).join('/'),colors,flower:!!flower,first:colors[0],second:colors[1],paired:true};
+    marks.push(mark);
+    for (const c of heads) linked.set(traceKey(c),mark);
+  }
   for (const [start, end, answer, resident] of visible) {
     const a = find(state,start), e = find(state,end), b = find(state,answer);
     if (!a || !e || answer && !b) continue;
     const p = onPage(a), q = onPage(e);
     const own=memory?.own(e.version);
     const unseen=!!b && memory?.waiting(e.version,b.version);
+    const group=linked.get(traceKey(a));
+    if (group && b && group===linked.get(traceKey(b))) {
+      if (unseen) Object.assign(group,{unseen:true,note:[e.version,b.version]});
+      continue;
+    }
     if (!p.inside && !q.inside && (!b && !own || b && !resident && (unseen || !own))) {
       bearings.push({ ...p, color:color(e), second:b?color(b):null, unseen });
     }
@@ -143,14 +160,15 @@ export function createTraceLayer(host, repaint) {
         if (!svg) { svg = createMark(); host.append(svg); active.set(key,svg); }
         svg.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
         dwell(svg,p.note);
-        const sig = [first,second,h,p.angle,p.unseen].join(':');
+        const sig = [first,second,h,p.angle,p.unseen,p.scale,p.colors,p.flower].join(':');
         if (svg.dataset.signature === sig) continue;
         svg.dataset.signature = sig;
-        const [a,b] = svg.children;
-        a.setAttribute('stroke',first); b.setAttribute('stroke',second || first);
         svg.classList.toggle('edge', !!p.edge);
         svg.classList.toggle('fresh-reply',!!p.unseen);
         svg.classList.toggle('paired',p.paired === true);
+        if (p.colors) { drawSprig(svg,p); continue; }
+        const [a,b] = svg.children;
+        a.setAttribute('stroke',first); b.setAttribute('stroke',second || first);
         if (p.edge) {
           a.setAttribute('d',second?'M-6 -2h.3M-1 -2h.3M4 -2h.3':'M-6 0h.3M-1 0h.3M4 0h.3');
           b.setAttribute('d',second?'M-6 3h.3M-1 3h.3M4 3h.3M9 -3l3 3-3 3':'M9 -3l3 3-3 3');
@@ -168,6 +186,7 @@ export function createTraceLayer(host, repaint) {
       for (const [k,n] of active) if (!used.has(k)) { forget(n); active.delete(k); }
       return last;
     },
-    inspect: () => last.map(({edge,paired,resident,unseen}) => ({edge:!!edge,paired:!!paired,resident:!!resident,unseen:!!unseen})),
+    inspect: () => last.map(({edge,paired,resident,unseen,colors,flower}) => ({edge:!!edge,paired:!!paired,resident:!!resident,unseen:!!unseen,
+      ...(colors ? {lines:colors.length,flower} : {})})),
   };
 }

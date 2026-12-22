@@ -104,7 +104,7 @@ export function placeLayout(atlas, state, people, holes) {
   const { world, camera, size, cell, peers, selfId, scenery, zoom } = state;
   if (size.width < 190 || size.height < 155) return [];
   const near = [], out = [];
-  const boxes = [...holes, ...people.map(p => footprint(p, 28, 21))];
+  const boxes = [...holes, ...people.map(p => p.box || footprint(p, 28, 21))];
   for (const peer of peers.values()) {
     if (peer.id === selfId) continue;
     const q = project(peer, world, camera, cell, size);
