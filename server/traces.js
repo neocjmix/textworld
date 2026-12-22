@@ -184,18 +184,33 @@ export class TraceIndex {
       const cx = Math.floor(x / REGION.cols), cy = Math.floor(y / REGION.rows);
       // Outside the observation: a coarse direction of ink. No phrase, name,
       // exact coordinate or version. Never signal your own question to you.
-      for (let radius = 1; radius <= 2; radius++) for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+      // A sentence can extend over a chunk seam. Its end may already be
+      // subscribed while the beginning is still outside. In that case show
+      // the missing chunk, never the coordinate of the unobserved glyph.
+      function coarse(t) {
+        if (visible(t.end)) return visible(t.anchor)?null:chunkOf(t.anchor.x,t.anchor.y,world.width);
+        if (visible(t.anchor)) return t.index;
+        const mid=wrap(t.anchor.x+Math.floor(wrap(t.end.x-t.anchor.x,world.width)/2),world.width);
+        const k=chunkOf(mid,t.end.y,world.width);
+        return chunks.has(k)?t.index:k;
+      }
+      // About three ordinary phone drags. The adjacent bin is needed for
+      // a line whose punctuation is on the far side of its starting chunk.
+      for (let radius = 0; radius <= 3; radius++) for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
         if (Math.max(Math.abs(dx),Math.abs(dy)) !== radius || distant.length >= 3) continue;
         const k = wrap(cy + dy,rowsCount) * cols + wrap(cx + dx,cols);
-        if (chunks.has(k) || !bins.has(k)) continue;
+        if (!bins.has(k)) continue;
         const hits=inChunk(k);
-        const t = hits.find(t => !t.reply && t.end.author !== id);
-        if (t && !distant.some(d => d[0] === k)) distant.push([k, world.authorColorAt(t.end.author,t.end.version)]);
-        else if (actor.horizon && !t && !exchanges.length) {
+        const t = hits.find(t => !t.reply && t.end.author !== id && coarse(t)!=null);
+        if (t) {
+          const direction=coarse(t);
+          if (!distant.some(d=>d[0]===direction)) distant.push([direction,world.authorColorAt(t.end.author,t.end.version)]);
+        } else if (actor.horizon && !exchanges.length) {
           // Anyone in the area can discover the colours of a recent human
           // exchange. Only the two coarse palette numbers leave the chunk.
-          const pair=hits.find(t=>t.reply && !t.resident && t.reply.author!==id && world.now()-t.reply.updatedAt<45*60000);
-          if (pair) exchanges.push([k,world.authorColorAt(pair.end.author,pair.end.version),
+          const pair=hits.find(t=>t.reply && !t.resident && t.reply.author!==id && t.end.author!==id &&
+            world.now()-t.reply.updatedAt<45*60000 && coarse(t)!=null);
+          if (pair) exchanges.push([coarse(pair),world.authorColorAt(pair.end.author,pair.end.version),
             world.authorColorAt(pair.reply.author,pair.reply.version)]);
         }
       }

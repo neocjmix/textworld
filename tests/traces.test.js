@@ -60,3 +60,20 @@ test('outside a subscription only a bin and palette travel, inside only current 
   assert.equal(traceMarks(state,traces,[],[]).length,0);
   assert.equal(index.sample(),null);
 });
+
+test('a reply invitation still has a bearing when only one end of the line is subscribed', t=>{
+  const {w,index,write}=fixture(t);
+  const q=write('a',90,33,'하늘은 무슨 색이야?').at(-1);
+  const actor={peer:{x:18,y:33,id:'walker'},horizon:true};
+  const first=chunkOf(90,33,w.width), last=chunkOf(q.x,q.y,w.width);
+  assert.notEqual(first,last);
+  const sample=index.sample();
+  assert.deepEqual(sample(actor,new Set([last])),[[],[[first,0]]]);
+  assert.deepEqual(sample(actor,new Set([first])),[[],[[last,0]]]);
+  assert.deepEqual(sample(actor,new Set()),[[],[[last,0]]]);
+  const full=sample(actor,new Set([first,last]));
+  assert.equal(full[0].length,1);
+  assert.equal(full[1].length,0);
+  assert.equal(sample({peer:{...actor.peer,id:'a'},horizon:true},new Set()),null);
+  assert.equal(sample({peer:{...actor.peer,x:320},horizon:true},new Set()),null);
+});
