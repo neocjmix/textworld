@@ -40,15 +40,17 @@ test('server automatically expires text and publishes removals to a live client'
   // Wall-clock expiry path (TEXTWORLD_WEATHERING=ttl).
   const app = createTextworld({ storagePath: ':memory:', now: () => time, weathering: { mode: 'ttl', backstopMs: 86400000, profile: {} } });
   t.after(() => app.close());
-  app.world.applyWrite({ author: 'old', id: 'old', epoch: 1, x: 64, y: 32, text: '한' });
+  // Use the subscribed centre with either the compact or geographic chart.
+  const x=app.world.width>>1, y=app.world.height>>1;
+  app.world.applyWrite({ author: 'old', id: 'old', epoch: 1, x, y, text: '한' });
   const address = await app.listen(0, '127.0.0.1');
   const client = connect(`ws://127.0.0.1:${address.port}/ws`);
   await client.next(message => message.type === 'snapshot');
   const after = client.messages.length;
   time += EXPIRY_AGE_MS + 5001;
-  const removal = await client.next(message => message.type === 'view' && message.observation.forget.some(p => p.x === 64 && p.y === 32), after, 8000);
-  assert.ok(removal.observation.forget.some(p => p.x === 65 && p.y === 32));
-  assert.equal(app.world.getCell(64, 32).text, '');
+  const removal = await client.next(message => message.type === 'view' && message.observation.forget.some(p => p.x === x && p.y === y), after, 8000);
+  assert.ok(removal.observation.forget.some(p => p.x === x+1 && p.y === y));
+  assert.equal(app.world.getCell(x,y).text, '');
 });
 
 test('author colors survive restart without storing color on every cell', async t => {

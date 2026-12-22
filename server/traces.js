@@ -87,7 +87,7 @@ function plainPair(world,[a,b]) {
 // connect the hands above and below, never count as a third human hand.
 // Verify both original spans from surviving cells on every read. Even a
 // single missing letter or a later replacement turns it back into paper.
-function caller(world,bot) {
+export function caller(world,bot) {
   if (!residentInk(bot) || bot.text!=='봇') return;
   const parts=/:invitation:reply:(\d{1,2}):(\d{1,2}):/.exec(bot.group);
   if (!parts) return;

@@ -206,3 +206,59 @@ test('attached initials stay attributed until the answer leaves, without blockin
   assert.equal(text(world,1,0),'');
   assert.equal(runtime.policy.automatic,0);
 });
+
+test('only a still legible invitation between two distinct hands can outlast the resident',async t=>{
+  let now=10000000;
+  const w=new World({width:1024,height:512,now:()=>now});
+  t.after(()=>w.close());
+  const runtime=attachWeathering(w,{config:config()});
+  runtime.automaticAuthors.add('gm');
+  const bot='봇·그늘에 남은 건…';
+  const {writePlan}=await import('../shared/world.js');
+  const span=writePlan(bot,0,0,w).cursor.x;
+  const add=(author,x,y,text,source='input')=>w.applyWrite({author,x,y,text,epoch:w.epoch,id:author+':'+source+':'+w.seq});
+  const ask=(x,y)=>{
+    add('a',x,y,'나무');
+    return add('gm',x,y+1,bot,'invitation:reply:4:'+span).seq;
+  };
+  const original=ask(1023,511);
+  for(let x=50;x<=350;x+=50)ask(x,41);
+  add('gm',400,42,bot,'invitation');
+  now+=90000;
+  const reply=add('b',1023,1,'반쯤 읽은 책').seq;
+  add('a',100,43,'혼자');
+  add('b',151,43,'옆집');
+  add('b',200,43,'나무 집');
+  add('b',250,43,'산책');add('c',252,41,'비');
+  add('b',300,43,'열매');add('c',302,42,'색');
+  add('b',350,43,'새벽');
+  add('b',400,43,'다른 답');
+  await settle();
+  now+=EXPIRY_AGE_MS+6000;
+  while(expire(w,()=>{},2)) {}
+  assert.equal(w.getCell(1023,0).version,original);
+  assert.equal(w.getCell(1023,1).version,reply);
+  for(let x=50;x<=300;x+=50)assert.equal(text(w,x,42),'');
+  assert.equal(text(w,302,42),'색');
+  assert.equal(text(w,400,42),'');
+  assert.equal(text(w,350,42),'봇');
+  add('c',350,43,'밤하늘');
+  add('b',1023,1,' '.repeat(12));
+  await settle();
+  while(expire(w)) {}
+  assert.equal(text(w,350,42),'');
+  assert.equal(text(w,350,43),'밤');
+  assert.equal(text(w,1023,0),'');
+  assert.equal(text(w,1023,511),'나');
+  const next=ask(700,51);
+  add('b',700,53,'산책');
+  await settle();
+  now+=EXPIRY_AGE_MS+6000;
+  while(expire(w)) {}
+  assert.equal(w.getCell(700,52).version,next);
+  now+=24*3600000;
+  while(expire(w)) {}
+  assert.equal(text(w,700,52),'');
+  assert.equal(text(w,700,53),'');
+  assert.equal(runtime.policy.automatic,0);
+});

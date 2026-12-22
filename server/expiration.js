@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { EXPIRY_AGE_MS } from '../shared/freshness.js';
 import { firstFreshVersion } from './retention.js';
 import { readAcrostic } from './acrostic.js';
-import { browserInk } from './traces.js';
+import { browserInk, caller } from './traces.js';
+import { isolatedEnd } from '../shared/short-line.js';
 
 export const EXPIRY_BATCH = 64;
 
@@ -22,16 +23,27 @@ export function expire(world, publish = () => {}, limit = EXPIRY_BATCH, recordLa
   return result.cells.length;
 }
 
-// Only the three initials of an intact resident word are part of what
-// visitors wrote. Keep their attribution with them. Never make a new
-// copy or reset their age. A missing caption or last answer removes the
-// exception. Finding the first cell uses the existing author/group index.
-function partOfVerse(world,candidate) {
+// A shared word can need its initials, and a short reply can need the
+// question between two visitors. Keep only that original, fading ink.
+// Find the attribution once per version via the existing author/group index.
+function sharedInk(world,candidate) {
   const c=world.getCell(candidate.x,candidate.y);
-  if (!c || c.version!==candidate.version || !c.group?.startsWith(c.author+':invitation:verse:')) return false;
+  if (!c || c.version!==candidate.version) return false;
+  const prefix=c.author+':invitation:';
+  const reply=c.group?.startsWith(prefix+'reply:');
+  if (!reply && !c.group?.startsWith(prefix+'verse:')) return false;
   const at=world.statement("SELECT x,y FROM cells WHERE author=? AND groupId=? AND version=? AND text='봇' LIMIT 1")
     .get(c.author,c.group,c.version);
   if (!at) return false;
+  if (reply) {
+    const bot=world.getCell(at.x,at.y);
+    const first=caller(world,bot);
+    const next=world.getCell(at.x,at.y+1);
+    // Do not prolong an idle monologue, ambiguous offset, drawing list or
+    // a new line someone places in a vacated row much later on.
+    return !!(first && next && next.author!==first.author && next.version>bot.version &&
+      next.updatedAt<=bot.updatedAt+EXPIRY_AGE_MS && isolatedEnd(world,next,browserInk,true));
+  }
   const poem=readAcrostic(world,world.getCell(at.x,at.y+1),browserInk);
   return !!(poem?.label && poem.hands>0 && poem.heads[0].version===c.version);
 }
@@ -55,7 +67,7 @@ export function wallClockCandidates(world, cutoff, { fromSeq, backstopMs }, limi
   for (const row of rows) {
     if (row.version!==version) {
       version=row.version;
-      held=version>=fromSeq && version>=backstopFence && partOfVerse(world,row);
+      held=version>=fromSeq && version>=backstopFence && sharedInk(world,row);
     }
     if (held) continue;
     candidates.push(row);
