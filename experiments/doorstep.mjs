@@ -46,7 +46,7 @@ async function street(index) {
   async function sample(p,i) {
     await p.waitForTimeout(1120);
     const marks=await p.evaluate(()=>window.textworld.inspect().discovery.traces);
-    seen.push(marks.map(m=>m.flower?'flower':m.lines?'bud':m.paired?'pair':'open'));
+    seen.push(marks.map(m=>m.flower?'flower':m.lines===2?'leaves':m.lines?'bud':m.paired?'pair':'open'));
     if(save)await p.screenshot({path:save+'/arrival-'+index+'-'+i+'.png',scale:'css'});
   }
   try {
@@ -77,6 +77,7 @@ async function street(index) {
     if(save)await writeFile(save+'/doorstep.json',JSON.stringify(rows,null,2));
     if(process.env.REQUIRE_FLOW) assert.equal(intact,4);
     if(process.env.REQUIRE_FLOW && index<4)assert.ok(order&&flower);
+    if(process.env.REQUIRE_FLOW && (index===1||index===3))assert.ok(seen[1].includes('leaves'));
   } finally {
     for(const p of visitors) if(!p.isClosed())await p.close();
     await app.close();

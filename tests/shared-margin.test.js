@@ -97,3 +97,31 @@ test('a clipped end keeps a short horizontal cue only on a free edge until the w
   state.camera.x=1000;
   assert.equal(marks()[0].edge,undefined);
 });
+
+test('two quiet lines can meet without punctuation, a third advances the same drawing',t=>{
+  const {write,sample,state}=setup(t);
+  write('a',1023,511,'너는 바다에');
+  assert.equal(sample(),null);
+  write('b',0,0,'나');
+  assert.equal(sample(),null);
+  write('b',2,0,'는 모래에');
+  const packet=sample();
+  assert.equal(packet[2][0][0].length,2);
+  assert.equal(sample(new Set([0])),null);
+  const [mark]=traceMarks(state,packet,[],[]);
+  assert.equal(mark.colors.length,2);
+  assert.ok(mark.paired && !mark.flower);
+  write('third',0,1,'발자국 두 개');
+  const after=traceMarks(state,sample(),[],[]);
+  assert.equal(after.length,1);
+  assert.equal(after[0].flower,true);
+});
+test('keep one margin when a pair already has a question or a third row is unrelated',t=>{
+  const {write,sample,state}=setup(t);
+  write('a',2,0,'너는 어디에?');
+  write('b',2,1,'나는 여기에');
+  assert.equal(sample()[2],undefined);
+  const [answer]=traceMarks(state,sample(),[],[]);
+  assert.equal(answer.colors,undefined);
+  assert.equal(answer.paired,true);
+});

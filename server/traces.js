@@ -56,6 +56,25 @@ export function readTrace(world, end) {
 function beginning(world,c) {
   return c?.width && browserInk(c) && ink(c) && !ink(world.getCell(c.x-1,c.y)) && !ink(world.getCell(c.x-2,c.y));
 }
+// Two unpunctuated rows can be a beginning, too. Be conservative here:
+// leave a long column, prior neighbour, single initial and existing question
+// alone. Only a later, aligned second hand can make this small stitch.
+function plainPair(world,[a,b]) {
+  if (world.getCell(a.x,a.y-1)?.text?.trim() || world.getCell(b.x,b.y+1)?.text?.trim()) return false;
+  for (const c of [a,b]) {
+    let letters=0,gap=0;
+    for(let i=0;i<Math.min(44,world.width);i++) {
+      const g=world.getCell(c.x+i,c.y);
+      if (!ink(g)) { if (++gap>=2) break; continue; }
+      if (g.author!==c.author || !browserInk(g)) return false;
+      if (ending(g,world)) return false;
+      if (g.width && /[\p{L}\p{N}]/u.test(g.text)) letters++;
+      gap=0;
+    }
+    if (letters<2) return false;
+  }
+  return true;
+}
 function gathering(world,head) {
   const line=[head];
   // Stay in a single narrow lane. A column of a drawing left by one hand,
@@ -70,7 +89,7 @@ function gathering(world,head) {
     if(!next || next.author===last.author || next.version<=last.version) break;
     line.push(next);
   }
-  return line.length>=3 ? line : null;
+  return line.length>=3 || line.length===2 && plainPair(world,line) ? line : null;
 }
 
 // Both indexes are derived from surviving ink. Work per visible chunk and
@@ -129,12 +148,16 @@ export class TraceIndex {
   sample() {
     if (this.epoch !== this.world.epoch) this.reset();
     const { world, bins } = this;
-    if (!bins.size && this.headCount < 3) return null;
+    if (!bins.size && this.headCount < 2) return null;
+    if (!bins.size && this.headCount === 2) {
+      const candidates=[...this.starts.values()].flatMap(chunk=>[...chunk.values()]);
+      if (!candidates.some(head=>gathering(world,head))) return null;
+    }
     const rows = new Map(), groups = new Map();
     const together = index=>{
       if (groups.has(index)) return groups.get(index);
       const heads=this.starts.get(index);
-      if (!heads || this.headCount<3) return [];
+      if (!heads || this.headCount<2) return [];
       const found=[];
       for (const c of [...heads.values()].reverse()) {
         if (world.getCell(c.x,c.y)?.version!==c.version || !beginning(world,c)) continue;
@@ -172,7 +195,7 @@ export class TraceIndex {
         }
         if (close.length >= 10) break;
       }
-      if (this.headCount>=3) for (const index of chunks) {
+      if (this.headCount>=2) for (const index of chunks) {
         for (const line of together(index)) {
           if (!line.every(visible)) continue;
           shared.push(line);

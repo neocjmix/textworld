@@ -28,6 +28,8 @@ try {
   const x=await arrive(one,3456), y=await arrive(two,3456,400), z=await arrive(three,3455,401);
   await write(x,'발끝에');
   await write(y,'참 작은');
+  await trace(x,{lines:2,flower:false});
+  await snap(x,'23-leaves');
   await write(z,'여름이 닿았다');
   await trace(z,{lines:3,flower:true});
   await snap(z,'16-no-question');

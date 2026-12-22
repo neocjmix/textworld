@@ -9,17 +9,19 @@ export function sharedMargin(state, heads, holes) {
   const points=heads.map(page);
   if (points.some((p,i)=>!p.inside || Math.abs(p.y-points[0].y-i*cell.height)>1)) return;
   const left=points.reduce((k,p,i)=>p.x<points[k].x?i:k,0);
+  const pair=heads.length===2;
   const scale=Math.min(1.25,cell.width/9);
-  const x=points[left].x-2.35*cell.width, y=points[0].y;
+  const x=points[left].x-(pair?1.6:2.35)*cell.width, y=points[0].y;
   const h=(heads.length-1)*cell.height;
-  const box={left:x-14*scale,right:x+13*scale,top:y-23*scale,bottom:y+h+8*scale};
+  const box=pair ? {left:x-8*scale,right:x+7*scale,top:y-4*scale,bottom:y+h+5*scale} :
+    {left:x-14*scale,right:x+13*scale,top:y-23*scale,bottom:y+h+8*scale};
   if (box.left<3 || box.top<3 || box.bottom>size.height-3 ||
       holes.some(b=>b.left<box.right && b.right>box.left && b.top<box.bottom && b.bottom>box.top)) return;
   for (const peer of peers?.values() || []) {
     const p=page(peer);
     if(p.x+7>box.left && p.x-7<box.right && p.y-28<box.bottom && p.y+14>box.top) return;
   }
-  for (let i=1;i<=4;i++) for(let j=-1;j<heads.length;j++) {
+  for (let i=1;i<=(pair?3:4);i++) for(let j=pair?0:-1;j<heads.length;j++) {
     const X=wrap(heads[left].x-i,world.width), Y=wrap(heads[0].y+j,world.height);
     const c=cells.get(cellKey(X,Y));
     if (cursor.x===X && cursor.y===Y || c && (c.width===0 || c.text?.trim())) return;
@@ -46,6 +48,14 @@ export function drawSprig(svg,{colors,h,scale,flower}) {
     g.append(line);
   };
   const height=h/scale, step=height/(colors.length-1);
+  if (colors.length===2) {
+    // A small two-tone stem with two leaves. It shares the drawing language
+    // of a longer exchange but carries neither bud nor blossom.
+    const m=height/2;
+    stroke(colors[0],`M0 ${m} Q-2 5 1 2 M1 2 Q-5 1 -6 -3 Q0 -3 1 2Z`,true);
+    stroke(colors[1],`M0 ${m} Q2 ${height-5} 0 ${height} M0 ${height} q1 -6 6 -5 q-1 4 -6 5`,true);
+    return;
+  }
   for (let i=0; i<colors.length;i++) {
     const top=i===0?-8:step*(i-.5);
     const bottom=i===colors.length-1?height+4:step*(i+.5);
