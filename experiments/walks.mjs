@@ -39,7 +39,7 @@ const staticRelease=await readAssetRelease(root,directory);
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 const results=[];
 const modes=(process.env.SCENES||'person,question').split(',');
-const angles=async p=>p.evaluate(()=>{
+const angles=async p=>p.evaluate(followCut=>{
  const peers=[...document.querySelectorAll('.bearing:not([hidden]) i')];
  const question=document.querySelector('.trace-mark.edge path:last-child');
  // CSS and SVG point east at zero.
@@ -47,8 +47,11 @@ const angles=async p=>p.evaluate(()=>{
    const t=new DOMMatrix(getComputedStyle(el).transform);
    return Math.atan2(t.b,t.a);
  };
- return [...peers.map(el=>({kind:'person',angle:rotation(el)})),...(question?[{kind:'question',angle:rotation(question)}]:[])];
-});
+ // Two dots, shorter than a long-range three-dot cue, call for a short
+ // pull in the strategy that also follows cut-off words.
+ const short=followCut && question && question.previousElementSibling.getTotalLength()<.75;
+ return [...peers.map(el=>({kind:'person',angle:rotation(el)})),...(question?[{kind:short?'cut':'question',angle:rotation(question)}]:[])];
+},process.env.FOLLOW_CUT==='1');
 // Optional second strategy. If a row has ink at one glass edge and a few
 // readable characters leading to it, try a shorter pull towards the cut.
 // No membership, word, coordinates or authorship outside the glass is tested.

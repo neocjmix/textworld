@@ -3,7 +3,7 @@ import { createReplyMemory } from './reply-memory.js';
 import { cellKey, wrap } from '../shared/world.js';
 import { REGION, chunkColumns } from '../shared/regions.js';
 import { profileColor } from '../shared/profile-colors.js';
-import { project, edgePosition, clearBearing } from './paper-projection.js';
+import { project, edgePosition, clearBearing, clearPaper } from './paper-projection.js';
 
 const ns = 'http://www.w3.org/2000/svg';
 const hue = index => profileColor(index)?.ink || '#535e65';
@@ -42,6 +42,22 @@ export function answerShift(opening,cursor,width,cols) {
   return Math.max(0,Math.min(readingRoom(cols),n+2.7-cols/2));
 }
 
+// When only a fragment has reached the glass, keep a short tail in the
+// margin of that row. Keep it level even near a corner. Do not cue a line
+// too long for this zoom, since both ends could send the reader back and forth.
+function clippedLine(p,q,end,state,holes,avoid) {
+  const {size,cell}=state;
+  if (p.inside===q.inside || q.x<p.x || q.x-p.x+cell.width*end.width>size.width-12) return;
+  const left=q.inside, x=left?13:size.width-13;
+  for (const dir of [1,-1]) {
+    const y=p.y+dir*Math.max(15,.83*cell.height);
+    const at={x,y};
+    if (y<10 || y>size.height-10 || avoid.some(a=>closeTo(at,a))) continue;
+    if (holes.some(r=>x+11>r.left && x-11<r.right && y+7>r.top && y-7<r.bottom)) continue;
+    if (clearPaper(at,10,6,state)) return {...at,angle:left?Math.PI:0};
+  }
+}
+
 export function traceMarks(state, data, people, holes, memory) {
   const { world, camera, size, cell, regions, cursor } = state;
   const [visible, distant, groups=[]] = data;
@@ -70,7 +86,15 @@ export function traceMarks(state, data, people, holes, memory) {
       if (unseen) Object.assign(group,{unseen:true,note:[e.version,b.version]});
       continue;
     }
-    if (!p.inside && !q.inside && (!b && !own || b && !resident && (unseen || !own))) {
+    const guide=!b && !own || b && !resident && (unseen || !own);
+    if (guide && !marks.length && people.length<3 && p.inside!==q.inside) {
+      const cut=clippedLine(p,q,e,state,holes,people);
+      if (cut) {
+        marks.push({...cut,edge:true,cut:true,key:'cut/'+traceKey(e),first:color(e),second:b?color(b):null,paired:!!b,unseen});
+        continue;
+      }
+    }
+    if (!p.inside && !q.inside && guide) {
       bearings.push({ ...p, color:color(e), second:b?color(b):null, unseen });
     }
     if (!p.inside || marks.length >= 3) continue;
@@ -162,7 +186,7 @@ export function createTraceLayer(host, repaint) {
         if (!svg) { svg = createMark(); host.append(svg); active.set(key,svg); }
         svg.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
         dwell(svg,p.note);
-        const sig = [first,second,h,p.angle,p.unseen,p.scale,p.colors,p.flower].join(':');
+        const sig = [first,second,h,p.angle,p.cut,p.unseen,p.scale,p.colors,p.flower].join(':');
         if (svg.dataset.signature === sig) continue;
         svg.dataset.signature = sig;
         svg.classList.toggle('edge', !!p.edge);
@@ -172,9 +196,9 @@ export function createTraceLayer(host, repaint) {
         const [a,b] = svg.children;
         a.setAttribute('stroke',first); b.setAttribute('stroke',second || first);
         if (p.edge) {
-          a.setAttribute('d',second?'M-6 -2h.3M-1 -2h.3M4 -2h.3':'M-6 0h.3M-1 0h.3M4 0h.3');
-          b.setAttribute('d',second?'M-6 3h.3M-1 3h.3M4 3h.3M9 -3l3 3-3 3':'M9 -3l3 3-3 3');
-          a.setAttribute('transform',second?'rotate(' + p.angle * 180 / Math.PI + ')':'');
+          a.setAttribute('d',p.cut?'M-5 0h.3M0 0h.3':second?'M-6 -2h.3M-1 -2h.3M4 -2h.3':'M-6 0h.3M-1 0h.3M4 0h.3');
+          b.setAttribute('d',p.cut?'M4 -3l3 3-3 3':second?'M-6 3h.3M-1 3h.3M4 3h.3M9 -3l3 3-3 3':'M9 -3l3 3-3 3');
+          a.setAttribute('transform','rotate(' + p.angle * 180 / Math.PI + ')');
           b.setAttribute('transform','rotate(' + p.angle * 180 / Math.PI + ')');
         } else if (h < 1) {
           a.setAttribute('d','M4 -5q-5 0-5 5'); b.setAttribute('d','M-1 0q0 5 5 5');

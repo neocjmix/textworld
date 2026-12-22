@@ -76,3 +76,24 @@ test('a later layer supersedes the brace and preserves an unread response withou
   assert.equal(marks[0].flower,true);
   assert.deepEqual(marks[0].note,[end.version,reply.version]);
 });
+
+test('a clipped end keeps a short horizontal cue only on a free edge until the whole line arrives',t=>{
+  const {write,sample,state}=setup(t);
+  write('a',1018,0,'하늘은 무슨 색이야?');
+  const packet=sample();
+  const marks=(holes=[],memory)=>traceMarks(state,packet,[],holes,memory);
+  state.camera.x=2;
+  const left=marks()[0];
+  assert.ok(left.edge && left.cut);
+  assert.equal(left.angle,Math.PI);
+  assert.equal(marks([],{own:()=>true}).length,0);
+  assert.equal(marks([{left:0,right:44,top:0,bottom:844}]).length,0);
+  write('b',2,1,'잉크');
+  assert.ok(marks()[0].y<left.y);
+  write('b',2,511,'잉크');
+  assert.equal(marks().length,0);
+  state.camera.x=981;
+  assert.equal(marks()[0].angle,0);
+  state.camera.x=1000;
+  assert.equal(marks()[0].edge,undefined);
+});
