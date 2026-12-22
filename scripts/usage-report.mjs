@@ -52,7 +52,8 @@ function printReport(report) {
         '평균동접': format(s.averageConcurrent, 2), '종료': s.closed, '첫글률': percent(s.firstWriteFraction),
         '관찰/이동/편집': MODES.map(mode => percent(s.timeFraction[mode])).join('/'),
         '타인보임': percent(s.sharedViewFraction), '쓰기/이동/삭제': [s.actions.write, s.actions.move, s.actions.erase].map(a => a.accepted).join('/'),
-        '작성/이음/동석/재답/셋째/봇': s.lines ? ['writers','joined','live','again','third','resident'].map(k=>s.lines[k]).join('/') : '—',
+        '작성/인접/동석/교대/셋째/봇': s.lines ? ['writers','joined','live','again','third','resident'].map(k=>s.lines[k]).join('/') : '—',
+        '작성/방문자 원/봇 원': s.picks ? ['writers','visitor','resident'].map(k=>s.picks[k]).join('/') : '—',
         '행동429': rejected, '서버준비': format(row.service.readyMs.p95Upper),
         'CPU코어': format(row.service.averageCores, 3) });
     }

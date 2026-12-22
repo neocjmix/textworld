@@ -11,6 +11,7 @@ import { VIEW_LIMITS } from '../shared/participant-rules.js';
 import { Budget, LIMITS, NetworkBudgets, ParticipantPolicy, PolicyError } from './participant-policy.js';
 import { Observer, contains, viewRectangle, validateView } from './visibility.js';
 import { arrival, inkArrival, replyArrival } from './arrival.js';
+import { notePick } from './line-usage.js';
 import { SpatialSubscriptions } from './spatial-subscriptions.js';
 import { RegionHub } from './regions.js';
 import { WIRE_VERSION } from '../shared/wire.js';
@@ -135,6 +136,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           actor.policy.remap(result, oldCursor);
           remapWriting(actor.writing, oldCursor, actor.peer, result);
           actor.input.cursor = { x: actor.peer.x, y: actor.peer.y };
+          actor.pickedStart = undefined;
           actor.input.native.remap(result, actor.peer, (x,y) => world.spanAt(x,y));
           actor.input.nativeBase = relocation ? translateTrail(actor.input.nativeBase, relocation) : [];
         }
@@ -569,7 +571,12 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         // Request throttling also consumes a valid stream ordinal, so a 429
         // cannot create a permanent hole in subsequent input sequences.
         newInput = message?.type === 'input' && Number.isSafeInteger(message.sequence) && message.sequence === actor.inputSequence + 1;
-        if (newInput) actor.inputSequence = message.sequence;
+        // A tap can qualify only its next input, including failed attempts.
+        const pickedStart = actor.pickedStart;
+        if (newInput) {
+          actor.inputSequence = message.sequence;
+          actor.pickedStart = undefined;
+        }
         policy.acceptRequest({ message });
         if (!message || typeof message !== 'object' || Array.isArray(message)) throw new WorldError('BAD_MESSAGE', '잘못된 요청입니다.');
         const mode = message.type === 'input' ? 'cursor'
@@ -614,7 +621,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           catch { throw new PolicyError('BAD_INPUT', '네이티브 입력 범위를 확인할 수 없습니다.'); }
           measurements.record('input.plan_ms', performance.now() - plannedAt);
           const landing = actor.source === 'public_ws' && actor.hello && message.sequence === 1 && message.action.kind === 'goto';
-          let placement;
+          let placement, picked;
           const reply=actor.horizon && message.epoch===world.epoch && message.action.kind==='move' &&
             message.action.newOrigin===true && message.action.reply;
           const ink=actor.source==='public_ws' && actor.horizon && message.epoch===world.epoch &&
@@ -622,7 +629,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           if (landing && message.action.nearby===true || reply || ink) {
             const at=plan.next.cursor;
             const clear=ink ? inkArrival(world,at,message.action.ink,traces) : reply
-              ? replyArrival(world,at,reply,spatial.nearArrival(at,actor,11),hub.subs.get(socket)?.chunks)
+              ? replyArrival(world,at,reply,spatial.nearArrival(at,actor,11),hub.subs.get(socket)?.chunks,version=>{ picked=version; })
               : arrival(world,at,spatial.nearArrival(at,actor));
             if (clear!==at) {
               plan=actor.input.plan({kind:'goto',...clear},world,world.cells);
@@ -631,6 +638,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           }
           const channel = actor.source === 'public_ws' ? 'input' : 'play';
           const result = policy.acceptCursorPlan(plan, `${peer.id}:${channel}:${message.sequence}`, { landing });
+          if (actor.horizon && policy.usage && message.epoch===world.epoch) {
+            if (pickedStart!==undefined) notePick(world,pickedStart,actor.input.cursor,peer.id,result.cells,policy.usage.picks);
+            actor.pickedStart=picked;
+          }
           actor.input.restore(plan.next.snapshot());
           if (actor.horizon) {
             actor.settledAt = world.now();

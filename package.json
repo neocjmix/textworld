@@ -64,6 +64,7 @@
     "test:voices": "node tests/voices-browser.mjs && node tests/busy-lines-browser.mjs",
     "test:live-lines": "node tests/live-lines-browser.mjs",
     "test:same-dot": "node tests/same-dot-browser.mjs",
+    "test:pick": "node tests/pick-browser.mjs",
     "test:reply-dot": "node tests/reply-dot-browser.mjs",
     "test:meeting": "node tests/meeting-place.mjs",
     "test:arrival": "node tests/arrival-browser.mjs",

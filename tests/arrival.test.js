@@ -78,7 +78,8 @@ test('only a verified on-paper reply can offer up to two adjacent and subscribed
   put(127,63,'누구 있어?', 'a');
   const version=w.getCell(127,63).version;
   const chunks=chunksIn({x:123,y:60,cols:18,rows:9},128,64);
-  const ask=(people,room=2,area=chunks,v=version)=>replyArrival(w,target,{version:v,room},people,area);
+  const picks=[];
+  const ask=(people,room=2,area=chunks,v=version)=>replyArrival(w,target,{version:v,room},people,area,s=>picks.push(s));
   assert.equal(ask([]),target);
   assert.equal(ask([target],3),target);
   assert.equal(ask([target],1,chunks,version+1),target);
@@ -92,4 +93,5 @@ test('only a verified on-paper reply can offer up to two adjacent and subscribed
   assert.deepEqual(ask([]),{x:127,y:2});
   put(127,2,'건너','d');
   assert.equal(ask([]),target);
+  assert.deepEqual(picks,[version]);
 });

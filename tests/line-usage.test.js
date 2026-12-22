@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { World } from '../server/world.js';
 import { TraceIndex } from '../server/traces.js';
-import { noteLines } from '../server/line-usage.js';
+import { noteLines, notePick } from '../server/line-usage.js';
 import { createTextworld } from '../server/index.js';
 import { chunksIn } from '../shared/regions.js';
 import { WIRE_VERSION } from '../shared/wire.js';
@@ -87,8 +87,37 @@ test('a WebSocket A-B-A-C, a resident reply, a silent reader and a solo writer y
   assert.equal(totals.length,1);
   const result=totals[0].sources.public_ws.lines;
   assert.deepEqual(result,{writers:5,joined:3,live:3,again:1,third:1,resident:1});
+  // Every stroke was made by navigating to an address. None picked a dot.
+  assert.deepEqual(totals[0].sources.public_ws.picks,{writers:5,visitor:0,resident:0});
+  const earlier=rows.filter(r=>!r.metric.includes('.picks.'));
+  const legacy=usageReport(earlier,{period:86400,since:0,before:Date.now()}).totals[0].sources.public_ws;
+  assert.deepEqual(legacy.lines,result);
+  assert.equal(legacy.picks,null);
   const raw=JSON.stringify(rows);
   for(const str of ['은행나무역','문득 혼자','돌다리',...participants.map(c=>c.state.selfId)])assert.ok(!raw.includes(str));
   const old=rows.filter(row=>!row.metric.includes('.lines.'));
   assert.equal(usageReport(old,{period:86400,since:0,before:Date.now()}).totals[0].sources.public_ws.lines,null);
+});
+
+test('only ink at the chosen caret under a surviving start counts, across both wraps',t=>{
+  const w=new World({width:128,height:64});
+  t.after(()=>w.close());
+  const at={x:127,y:0};
+  const put=(y,author,text,source='input')=>w.applyWrite({author,id:author+':'+source+':'+w.seq,x:127,y,text,epoch:w.epoch}).cells;
+  const [q]=put(63,'a','어디?');
+  const picked=(version,cells,here=at)=>{
+    const flags={};
+    notePick(w,version,here,'b',cells,flags);
+    return flags;
+  };
+  assert.deepEqual(picked(q.version,put(0,'b',' ')),{});
+  const ink=put(0,'b','여기');
+  assert.deepEqual(picked(q.version,ink),{visitor:true});
+  assert.deepEqual(picked(q.version,ink,{x:0,y:0}),{});
+  assert.deepEqual(picked(q.version,undefined),{});
+  const [self]=put(63,'b','어디?');
+  assert.deepEqual(picked(q.version,ink),{});
+  assert.deepEqual(picked(self.version,ink),{});
+  const [bot]=put(63,'gm','봇·오늘은…','invitation');
+  assert.deepEqual(picked(bot.version,ink),{resident:true});
 });

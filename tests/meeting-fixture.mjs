@@ -2,7 +2,10 @@ import { chromium, devices, webkit } from 'playwright';
 import { createTextworld } from '../server/index.js';
 import { mkdir } from 'node:fs/promises';
 
-const app=createTextworld({storagePath:':memory:',gmToken:'',metricsEnabled:false});
+const measure=process.env.MEASURE_PICKS==='1';
+const app=createTextworld({storagePath:':memory:',gmToken:'',metricsEnabled:measure,
+  // End the sample at teardown even when a phone closes without a frame.
+  ...(measure?{metricsToken:'fixture',resumeGraceMs:0}:{})});
 const port=(await app.listen(0,'127.0.0.1')).port;
 const browser=process.env.ENGINE==='webkit' ? await webkit.launch() : await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'});
 const shots=process.env.SHOTS;

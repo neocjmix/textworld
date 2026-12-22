@@ -5,6 +5,7 @@ export const ACTIONS = ['write', 'erase', 'move'];
 export const MODES = ['observing', 'moving', 'editing'];
 export const ROLES = ['observer', 'mover', 'editor', 'writer'];
 export const LINE_FLAGS = ['joined','live','again','third','resident'];
+export const PICK_FLAGS = ['visitor','resident'];
 export const USAGE_SAMPLE = 'usage.v1_sample';
 export const usageMetrics = new Set([USAGE_SAMPLE, ...SOURCES.flatMap(source => {
   const suffixes = [
@@ -15,7 +16,8 @@ export const usageMetrics = new Set([USAGE_SAMPLE, ...SOURCES.flatMap(source => 
     ...ACTIONS.flatMap(action => [action + '.ok', action + '.gap_ms']),
     ...[...ACTIONS, 'other'].flatMap(action => [action + '.busy', action + '.limited']),
   ];
-  if (source==='public_ws') suffixes.push('lines.writers',...LINE_FLAGS.map(flag=>'lines.'+flag));
+  if (source==='public_ws') suffixes.push('lines.writers',...LINE_FLAGS.map(flag=>'lines.'+flag),
+    'picks.writers',...PICK_FLAGS.map(flag=>'picks.'+flag));
   return suffixes.map(key => 'usage.' + source + '.' + key);
 })]);
 
@@ -55,6 +57,7 @@ export class UsageSession {
     this.firstWriteMs = null;
     this.lastAction = {};
     this.lines = {};
+    this.picks = {};
     this.record('opened');
   }
 
@@ -103,6 +106,8 @@ export class UsageSession {
       if (at - this.started < 60000) this.record('short_stay');
       if (this.firstWriteMs !== null) this.record('first_write_ms', this.firstWriteMs);
       if (horizon && this.role==='writer' && this.prefix==='usage.public_ws.') {
+        this.record('picks.writers');
+        for(const name of PICK_FLAGS) if(this.picks[name])this.record('picks.'+name);
         this.record('lines.writers');
         for(const name of LINE_FLAGS) if(this.lines[name])this.record('lines.'+name);
       }

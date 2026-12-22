@@ -51,7 +51,7 @@ export function arrival(world, target, nearby) {
 // this move reaches us another hand can have taken that exact start or
 // already begun to write. Use only extra rows both ends can see as free.
 // No locks or text operations. The active cursor is the sole occupant.
-export function replyArrival(world,target,reply,nearby,chunks) {
+export function replyArrival(world,target,reply,nearby,chunks,onPicked) {
   const {width,height}=world, {x,y}=target;
   const visible=(i,j)=>chunks?.has(chunkOf(wrap(i,width),wrap(j,height),width));
   if (![1,2].includes(reply?.room) || !Number.isSafeInteger(reply.version) || !visible(x,y-1)) return target;
@@ -70,7 +70,11 @@ export function replyArrival(world,target,reply,nearby,chunks) {
       if (!visible(x+j,row))return target;
       if (occupiedCell(world.getCell(x+j,row)))busy=true;
     }
-    if(!busy)return i?{x,y:row}:target;
+    if(!busy) {
+      // An alternate row after a race isn't the place the reader picked.
+      if(i===0)onPicked?.(from.version);
+      return i?{x,y:row}:target;
+    }
   }
   return target;
 }

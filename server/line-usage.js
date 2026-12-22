@@ -1,5 +1,17 @@
 import { wrap } from '../shared/world.js';
 import { chunkOf } from '../shared/regions.js';
+import { browserInk, residentInk } from './traces.js';
+
+// Count an accepted choice only if the very next input put ink at that
+// caret and the chosen start still exists. Never use arrival or proximity
+// to infer a tap. Keep the two sources separate even in a mixed passage.
+export function notePick(world,version,at,id,cells,flags) {
+  if(!cells?.some(c=>c.x===at.x && c.y===at.y && c.width && c.text?.trim() && c.author===id))return;
+  const above=world.getCell(at.x,at.y-1);
+  if(!above || above.version!==version || !above.width || !above.text?.trim() || above.author===id)return;
+  if(browserInk(above))flags.visitor=true;
+  if(residentInk(above))flags.resident=true;
+}
 
 // Reduce a local packet that was already sent, never the whole map. Only
 // flags reach the usage counter. Nothing ties a participant to a later visit.
