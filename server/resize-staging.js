@@ -1,5 +1,6 @@
 // Build the next layout in the same database. The only publication point is
 // the transaction which also writes the topology event and advances the epoch.
+import { residual } from './geographic-carry.js';
 const shadow = 'resize_next_cells', retired = 'resize_old_cells';
 const alternate = 'resize_shadow_';
 const quote = name => '"' + name.replaceAll('"', '""') + '"';
@@ -38,12 +39,13 @@ export class ResizeStaging {
         const name = index.name.startsWith(alternate) ? index.name.slice(alternate.length) : alternate + index.name;
         db.exec(indexOn(index, name, shadow));
       }
-      this.insert = db.prepare(`INSERT INTO ${shadow}(x,y,text,version,author,updatedAt,groupId,width,leadX) VALUES(?,?,?,?,?,0,?,?,?)`);
+      this.insert = db.prepare(`INSERT INTO ${shadow}(x,y,text,version,author,updatedAt,groupId,width,leadX,carryX,carryY) VALUES(?,?,?,?,?,0,?,?,?,?,?)`);
       this.remove = db.prepare(`DELETE FROM ${shadow} WHERE x=? AND y=?`);
     } catch (error) { db.exec(`DROP TABLE ${shadow}`); throw error; }
   }
   put(cell) {
-    this.insert.run(cell.x, cell.y, cell.text, cell.version, cell.author, cell.group, cell.width, cell.leadX);
+    const d = residual.get(cell);
+    this.insert.run(cell.x, cell.y, cell.text, cell.version, cell.author, cell.group, cell.width, cell.leadX, d?.x ?? null, d?.y ?? null);
   }
   install() {
     const triggers = this.db.prepare("SELECT name,sql FROM sqlite_schema WHERE type='trigger' AND tbl_name='cells'").all();

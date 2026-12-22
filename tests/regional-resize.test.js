@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { reproject } from '../shared/geography.js';
 import { World } from '../server/world.js';
 import { wrap, cellKey, gpsToCell } from '../shared/world.js';
 import { RegionalDensity, district } from '../server/regional-density.js';
@@ -106,4 +107,28 @@ test('unmodified geometry does not move a horizontal even-length phrase by one t
   const c=write(w,3490,400,'A한B').cells;
   const plan=layout(c,box,box);
   assert.deepEqual(plan.point(3490,400),{x:3490,y:400});
+});
+
+test('216 steps including one-tile retreats do not accumulate rounding drift for ink or a still reader', async t => {
+  const dir=mkdtempSync(join(tmpdir(),'regional-residual-'));
+  const open=()=>new World({...box,storagePath:join(dir,'cells.sqlite')});
+  let w=open(), controller=new RegionalDensity(w);
+  t.after(()=>{w.close();rmSync(dir,{force:true,recursive:true});});
+  const home={x:3492,y:399}, distant={x:1500,y:650}, start={x:2079,y:270}, reader={...start};
+  write(w,home.x,home.y,'S'); write(w,distant.x,distant.y,'D');
+  let steps=0;
+  for (const [region,delta,n] of [[key,8,12],[other,8,12],[key,-1,96],[other,-1,96]]) {
+    for (let i=0;i<n;i++) {
+      const result=await reshapeRegion(w,()=>[reader],controller,{key:region,delta});
+      assert.equal(result.changed,true);
+      if (++steps===67) { w.close(); w=open(); controller=new RegionalDensity(w); }
+      for (const [origin,char] of [[home,'S'],[distant,'D']]) {
+        const p=reproject(origin,box,w);
+        assert.equal(w.getCell(p.x,p.y)?.text,char,'step '+steps+' '+char);
+        assert.ok(!('carryX' in w.getCell(p.x,p.y)));
+      }
+      assert.deepEqual(reader,reproject(start,box,w));
+    }
+  }
+  assert.deepEqual(reader,start);
 });

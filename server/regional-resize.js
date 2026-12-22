@@ -3,6 +3,7 @@ import { cellKey, wrap, occupiedCell } from '../shared/world.js';
 import { geography } from '../shared/geography.js';
 import { ResizeStaging, releaseRetired } from './resize-staging.js';
 import { allocate } from './regional-density.js';
+import { residual, idleAnchor } from './geographic-carry.js';
 import { inkArea } from './density.js';
 
 const keyOf = (x,y,size) => wrap(y,size.height)*size.width + wrap(x,size.width);
@@ -30,11 +31,13 @@ export function* layoutSteps(source, from, to) {
   }
   for (const node of positions.values()) {
     if (node.island) continue;
-    const island = {nodes:[node],sx:0,sy:0};
+    const island = {nodes:[node],sx:0,sy:0,rx:0,ry:0,anchors:0};
     node.island = island; node.x = node.c.x; node.y = node.c.y;
     for (let i=0;i<island.nodes.length;i++) {
       const it = island.nodes[i];
       island.sx += it.x; island.sy += it.y;
+      const remainder = residual.get(it.c);
+      if (remainder) { island.rx += remainder.x; island.ry += remainder.y; island.anchors++; }
       for (const [dx,dy] of around) {
         const x = it.x+dx, y = it.y+dy;
         const other = positions.get(keyOf(x,y,from));
@@ -57,7 +60,9 @@ export function* layoutSteps(source, from, to) {
   let ink = 0;
   for (const island of islands) {
     const cx = island.sx/island.nodes.length, cy = island.sy/island.nodes.length;
-    const loc = xy(cx,cy);
+    // Feed back subcell rounding error. Otherwise 96 one-column retreats
+    // can strand a remote phrase dozens of tiles from its original address.
+    const loc = xy(cx+island.rx/(island.anchors||1),cy+island.ry/(island.anchors||1));
     // Apply a single integer translation even when the centroid is fractional.
     const dx0 = Math.round(loc.x-cx), dy0 = Math.round(loc.y-cy);
     let found = false;
@@ -79,13 +84,15 @@ export function* layoutSteps(source, from, to) {
       it.at = {x,y};
       const c = { ...it.c, x, y };
       if (c.width === 0) c.leadX = wrap(x-1,to.width);
+      if (it === island.nodes[0]) residual.set(c, {x:loc.x-cx-island.dx,y:loc.y-cy-island.dy});
       cells.set(cellKey(x,y),c); ink += inkArea(c);
       reserved.add(id);
       for (const [ox,oy] of around) reserved.add(keyOf(x+ox,y+oy,to));
       if (!(++count%128)) yield;
     }
   }
-  function point(x,y) {
+  const tracking = new Map();
+  function point(x,y,peer) {
     const it = positions.get(keyOf(x,y,from));
     if (it) return {...it.at};
     // Preserve a caret following a line or between two halves of a draft.
@@ -96,11 +103,18 @@ export function* layoutSteps(source, from, to) {
         if (!taken.has(keyOf(a,b,to))) return {x:a,y:b};
       }
     }
-    const dest = xy(x,y);
+    const last = peer && idleAnchor.get(peer);
+    // Stationary readers keep the same place even through many tiny steps.
+    // A deliberate move or following a nearby line supersedes the old hint.
+    const rest = last && last.x===x && last.y===y && last.epoch===from.epoch;
+    const dest = rest ? xy(x+last.dx,y+last.dy) : xy(x,y);
     const target = {x:wrap(Math.round(dest.x),to.width),y:wrap(Math.round(dest.y),to.height)};
     for (const [dx,dy] of nudge) {
       if (!taken.has(keyOf(target.x+dx,target.y+dy,to))) {
-        return {x:wrap(target.x+dx,to.width),y:wrap(target.y+dy,to.height)};
+        const next = {x:wrap(target.x+dx,to.width),y:wrap(target.y+dy,to.height)};
+        if (peer) tracking.set(peer,{...next,epoch:from.epoch+1,
+          dx:dest.x-Math.round(dest.x)-dx,dy:dest.y-Math.round(dest.y)-dy});
+        return next;
       }
     }
     return target;
@@ -127,7 +141,11 @@ export function* layoutSteps(source, from, to) {
     if (!(++count%192)) yield;
   }
   return {
-    geography:to.geography, cells, ink, point, cursor:({x,y}) => point(x,y),
+    geography:to.geography, cells, ink, point, cursor:peer => point(peer.x,peer.y,peer),
+    settle() {
+      for (const [peer,at] of tracking) idleAnchor.set(peer,at);
+      tracking.clear();
+    },
     // Empty space is elastic. Conservatively send a new observation instead
     // of claiming that every empty address retained a rigid translation.
     translates:() => false,
@@ -197,6 +215,7 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
       const clocks = controller.transaction(decision.key,world.now(),to);
       plan.install = () => { staging.install(); clocks.install(); };
       const result = world.resize(to.width,to.height,getPeers(),{ prepared:plan,seed:0 });
+      plan.settle();
       clocks.published();
       await releaseRetired(world.db,job,pause);
       return Object.assign(result,{ step, preservation:'text' });

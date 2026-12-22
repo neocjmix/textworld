@@ -2,6 +2,7 @@ import { firstFreshVersion, indexMaintenance } from './retention.js';
 import { remesh } from './topology.js';
 import { selectResize } from './resize-plan.js';
 import { recoverResizeTables } from './resize-staging.js';
+import { residual } from './geographic-carry.js';
 import { regionalFloor } from './regional-density.js';
 import { DensityController, inkArea } from './density.js';
 import { DatabaseSync } from 'node:sqlite';
@@ -100,6 +101,9 @@ export class World {
         if (!columns.has('width')) this.db.exec(`ALTER TABLE ${table} ADD COLUMN width INTEGER NOT NULL DEFAULT 1`);
         if (!columns.has('leadX')) this.db.exec(`ALTER TABLE ${table} ADD COLUMN leadX INTEGER`);
       }
+      for (const name of ['carryX','carryY']) {
+        if (!columnsByTable.get('cells').has(name)) this.db.exec(`ALTER TABLE cells ADD COLUMN ${name} REAL`);
+      }
       this.db.exec('COMMIT');
     } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
     // Time belongs to a committed change, not to each addressed cell.
@@ -141,9 +145,11 @@ export class World {
       if (known !== undefined) return known;
       strings.set(value, value); return value;
     };
-    for (const row of this.db.prepare('SELECT c.x,c.y,c.text,c.width,c.leadX,c.version,c.author,t.updatedAt,c.groupId AS "group" FROM cells c JOIN change_times t ON t.version=(SELECT MAX(version) FROM change_times WHERE version<=c.version)').iterate()) {
-      this.cells.set(cellKey(row.x, row.y), { x: row.x, y: row.y, text: share(row.text), width: row.width, leadX: row.leadX, version: row.version,
-        author: share(row.author), updatedAt: row.updatedAt, group: share(row.group) });
+    for (const row of this.db.prepare('SELECT c.x,c.y,c.text,c.width,c.leadX,c.carryX,c.carryY,c.version,c.author,t.updatedAt,c.groupId AS "group" FROM cells c JOIN change_times t ON t.version=(SELECT MAX(version) FROM change_times WHERE version<=c.version)').iterate()) {
+      const cell = { x: row.x, y: row.y, text: share(row.text), width: row.width, leadX: row.leadX, version: row.version,
+        author: share(row.author), updatedAt: row.updatedAt, group: share(row.group) };
+      this.cells.set(cellKey(row.x, row.y), cell);
+      if (row.carryX != null && row.carryY != null) residual.set(cell,{x:row.carryX,y:row.carryY});
     }
     strings.clear();
     this.lastAuthorVersion = new Map();
