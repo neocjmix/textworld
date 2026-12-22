@@ -64,3 +64,25 @@ test('the overview names the same place through a change of scale',()=>{
     assert.equal(names.continents.length,7);
   }
 });
+
+test('a close look reveals one of the co-located buildings and a growing city separates them',()=>{
+  const layout=(world,zoom,lat,lon)=>{
+    const cursor=gpsToCell(lat,lon,world);
+    const cell={width:9*zoom,height:26*zoom};
+    const camera={x:cursor.x+.5-195/cell.width,y:cursor.y+.5-363/cell.height};
+    return placeLayout(atlas(world),{...state,world,zoom,cursor,camera,cell},[],[]);
+  };
+  const grown={width:4194,height:2146,geography:[[3488,416,98,98]]};
+  const palace=[37.57988,126.9768], tower=[37.55122,126.98828];
+  assert.ok(layout(base,1,...palace).some(p=>p.label==='서울'));
+  const first=layout(base,2,...palace);
+  assert.equal(first.filter(p=>p.title).length,1);
+  assert.equal(first[0].title,'서울 · 경복궁');
+  assert.equal(first[0].col,seoul.x);
+  assert.equal(first[0].row,seoul.y);
+  assert.equal(layout(grown,2,...palace)[0].label,'경복궁');
+  assert.equal(layout(grown,2,...tower)[0].label,'남산서울타워');
+  assert.equal(layout(base,2,35.14633,129.12864)[0].label,'광안대교');
+  assert.equal(layout(base,2,35.83472,129.219)[0].label,'첨성대');
+  assert.ok(!layout({width:1024,height:512},2,...palace).some(p=>p.title));
+});

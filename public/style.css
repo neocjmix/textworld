@@ -455,3 +455,14 @@ svg.trace-mark.sprig { stroke-width:1.12; opacity:.84; }
 .bearing.over-ink { opacity:.56; }
 .bearing.over-ink b:empty { width:3px; height:7px; box-shadow:none; }
 .bearing.over-ink b:not(:empty) { padding:0 1px; font-size:10px; }
+
+/* Let the outside of a line pass under the controls while reading on a drag.
+   Do not resize the target or change hit testing. */
+#app[data-panning] :is(.top-controls,.action-dock):not(:focus-within) { opacity:.32; }
+@media (prefers-reduced-motion:no-preference) {
+  .top-controls,.action-dock { transition:opacity .22s ease-out; }
+  #app[data-panning] :is(.top-controls,.action-dock) { transition-duration:.12s; }
+}
+@media (prefers-contrast:more) {
+  #app[data-panning] :is(.top-controls,.action-dock):not(:focus-within) { opacity:1; }
+}

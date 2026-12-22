@@ -954,7 +954,9 @@ canvas.addEventListener('pointerdown', event => {
   event.preventDefault();
   // A primary pointer starts a new gesture: any finger still listed is a phantom
   // whose end never reached the map, and would turn every touch into a pinch.
-  if (event.isPrimary && pointers.size) { pointers.clear(); drag = null; pinch = null; }
+  if (event.isPrimary && pointers.size) {
+    pointers.clear(); drag = null; pinch = null; app.removeAttribute('data-panning');
+  }
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   try { canvas.setPointerCapture(event.pointerId); } catch {}
   if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false };
@@ -974,7 +976,7 @@ canvas.addEventListener('pointermove', event => {
   if (!drag || drag.id !== event.pointerId) return;
   const totalX = event.clientX - drag.startX, totalY = event.clientY - drag.startY;
   if (!drag.moved && Math.hypot(totalX, totalY) > 6) {
-    drag.moved = true; motion.drag(-totalX, -totalY);
+    drag.moved = true; app.setAttribute('data-panning',''); motion.drag(-totalX, -totalY);
   } else if (drag.moved) motion.drag(drag.x - event.clientX, drag.y - event.clientY);
   drag.x = event.clientX; drag.y = event.clientY;
 });
@@ -992,6 +994,7 @@ function endPointer(event, cancelled = false) {
     grabCamera();
   } else if (!pointers.size) {
     drag = null; pinch = null; dragCameraOffset = null;
+    app.removeAttribute('data-panning');
     if (!motion.active) center();
   }
 }
