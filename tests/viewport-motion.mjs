@@ -144,7 +144,7 @@ try {
     const frames = await finishTrace(page), after = await snapshot(page);
     smoothTransition(before, frames.filter(frame => frame.fieldHeight === 440), after, 'y');
     assert.deepEqual(after.cursor, before.cursor); assert.equal(app.world.seq, seq);
-    close(after.fieldHeight, 440); close(after.cursorY, 384);
+    close(after.fieldHeight, 440); close(after.cursorY, 368);
     const nativeDelta = { x: before.native.left - before.cursorLeft, y: before.native.top - before.cursorTop };
     for (const frame of frames.filter(frame => frame.native)) {
       close(frame.native.left - frame.cursorLeft, nativeDelta.x, .25, 'composition follows the same world cell x during resize');
@@ -223,15 +223,15 @@ try {
     await keyboard([195, 210, 175, 190]); await settled(page);
     close((await snapshot(page)).cursorY, before.cursorY);
     await keyboard([0, 398, 390, 446]); await settled(page);
-    close((await snapshot(page)).cursorY, 342);
+    close((await snapshot(page)).cursorY, 326);
     await viewport(page, { height: 398 }); await settled(page);
-    close((await snapshot(page)).cursorY, 342);
+    close((await snapshot(page)).cursorY, 326);
     // A rectangle starting at 398 does not corroborate a reported bottom of 178.
     await trace(page); await viewport(page, { height: 178 }, false); await delay(page, 150);
     await viewport(page, { height: 398 }, false); await settled(page);
     const frames = await finishTrace(page);
     assert.ok(frames.length > 2 && frames.every(frame => frame.fieldHeight === 398));
-    for (const frame of frames) close(frame.cursorY, 342);
+    for (const frame of frames) close(frame.cursorY, 326);
   });
 
   await fixture('an abrupt small viewport brings the addressed cell back continuously', async ({ page }) => {
@@ -251,7 +251,7 @@ try {
     smoothTransition(before, smaller, after, 'y');
     const revealed = smaller.find(frame => frame.cursorY <= 287);
     assert.ok(revealed && revealed.time - smaller[0].time < 350, 'the cell promptly emerges above the keyboard');
-    assert.deepEqual(after.cursor, before.cursor); close(after.cursorY, 244);
+    assert.deepEqual(after.cursor, before.cursor); close(after.cursorY, 228);
     evidence.push({ name: 'keyboard-small', before, after, frames });
   });
 
@@ -264,7 +264,7 @@ try {
       close(frame.markerY - frame.fieldTop, before.markerY - before.fieldTop, .25, 'vertical screen position');
       close(frame.markerX - frame.fieldLeft, before.markerX - before.fieldLeft, .25, 'horizontal screen position');
     }
-    close(after.cursorY, 464); close(after.cursorX, 215); assert.deepEqual(after.cursor, before.cursor);
+    close(after.cursorY, 448); close(after.cursorX, 215); assert.deepEqual(after.cursor, before.cursor);
     evidence.push({ name: 'viewport-offset', before, after, frames });
   });
 
@@ -273,9 +273,9 @@ try {
     await viewport(page, { height: 440 }); await delay(page, 45); await viewport(page, { height: 600 }); await settled(page);
     const frames = await finishTrace(page), after = await snapshot(page);
     assert.ok(frames.some(frame => frame.fieldHeight === 440), 'intermediate keyboard viewport must be exercised');
-    assert.ok(frames.some(frame => frame.fieldHeight === 600 && Math.abs(frame.cursorY - 544) > 1), 'new target must retain an intermediate camera frame');
+    assert.ok(frames.some(frame => frame.fieldHeight === 600 && Math.abs(frame.cursorY - 528) > 1), 'new target must retain an intermediate camera frame');
     assert.ok(frames.every(frame => Number.isFinite(frame.markerY)), 'retargeted world positions remain finite');
-    close(after.cursorY, 544); assert.equal(after.zoom, before.zoom); assert.deepEqual(after.cursor, before.cursor);
+    close(after.cursorY, 528); assert.equal(after.zoom, before.zoom); assert.deepEqual(after.cursor, before.cursor);
     evidence.push({ name: 'keyboard-retarget', before, after, frames });
   });
 
@@ -325,7 +325,7 @@ try {
   await fixture('reduced motion keeps viewport and wheel changes immediate', async ({ page }) => {
     const before = await snapshot(page); await viewport(page, { height: 440 });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    let after = await snapshot(page); close(after.cursorY, 384); assert.equal(after.zoom, before.zoom);
+    let after = await snapshot(page); close(after.cursorY, 368); assert.equal(after.zoom, before.zoom);
     await page.locator('#field').dispatchEvent('wheel', { deltaX: 90, deltaY: 0, deltaMode: 0 });
     after = await snapshot(page); assert.equal(after.cursor.x, before.cursor.x + 10); close(after.cursorX, after.fieldWidth / 2);
     evidence.push({ name: 'reduced-motion', before, after });

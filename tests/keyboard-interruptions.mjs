@@ -53,7 +53,7 @@ async function checkLayoutResize(page, engine) {
       return { dom: app.clientHeight, map: field.clientHeight, caret: Math.round(caret.top + caret.height / 2),
         clip: app.style.getPropertyValue('--app-height'), cursor: window.textworld.inspect().cursor };
     });
-    const y = height === 714 ? 714 * .43 : Math.max(height / 2, height - 56);
+    const y = height === 714 ? 714 * .43 : Math.max(height / 2, height - 72);
     assert.deepEqual(result, { dom: height, map: height, caret: Math.round(y), clip: '', cursor: first });
     assert.equal(await page.locator('#field').evaluate(field => field.height), backing);
     rows.push([height, result.caret]);
@@ -69,15 +69,15 @@ async function replayPhoneOpenings(page, engine) {
   const first = [[95,406], [179,178], [345,406]], second = [[84,406], [180,178], [346,406]];
   const persistent = second.slice(0,2);
   for (const [name, steps, layouts, endY, expectedPlacement] of [
-    ['first-native', first, [406,406,406], 350, 'layout'],
-    ['second-native', second, [406,406,406], 350, 'layout'],
-    ['switch-while-open', [[84,406], [1000,178], [1166,406]], [406,406,406], 350, 'layout'],
-    ['paused-slide', [[84,600], [229,500], [329,336]], [600,500,336], 280, 'layout'],
+    ['first-native', first, [406,406,406], 334, 'layout'],
+    ['second-native', second, [406,406,406], 334, 'layout'],
+    ['switch-while-open', [[84,406], [1000,178], [1166,406]], [406,406,406], 334, 'layout'],
+    ['paused-slide', [[84,600], [229,500], [329,336]], [600,500,336], 264, 'layout'],
     ['visual-only', first, [714,714,714], 307, 'reveal'],
     ['layout-reversal', second, [406,178,406], null, 'reveal'],
-    ['persistent-visual', persistent, [714,714], 122, 'reveal'],
-    ['persistent-native', persistent, [406,178], 122, 'layout'],
-    ['stale-native', persistent, [406,406], 122, 'reveal'],
+    ['persistent-visual', persistent, [714,714], 106, 'reveal'],
+    ['persistent-native', persistent, [406,178], 106, 'layout'],
+    ['stale-native', persistent, [406,406], 106, 'reveal'],
   ]) {
     await page.evaluate(({ steps, layouts }) => {
       const host = document.querySelector('#input'), field = document.querySelector('#field');
@@ -131,7 +131,7 @@ async function replayPhoneOpenings(page, engine) {
     const accepted = finalHeight === 178 ? result.caretReverse <= 14 && result.cellReverse <= 14
         && result.compactDelay !== null && result.compactDelay >= 0 && result.compactDelay <= 450
       : result.caretReverse <= 2 && result.cellReverse <= 2 && result.gpsReverse <= 2;
-    const correctRow = endY === null ? result.endCaret >= 307 && result.endCaret <= 350 : result.endCaret === endY;
+    const correctRow = endY === null ? result.endCaret >= 307 && result.endCaret <= 334 : result.endCaret === endY;
     if (!accepted || !correctRow || result.placement !== expectedPlacement || result.domAtLow !== layouts[1]
         || !result.focused || !result.sameCell || result.hostOverflow || !result.hostOnCell
         || result.lowFrames < 2 || result.minField !== finalHeight
@@ -284,7 +284,7 @@ try {
         return { interruptedOpen, onePixel, candidates, transientBlur, staleOrigin, staleHeight, retainedFocusClose, restoredToolbar, bufferWrites };
       });
       console.log(engine.name(), JSON.stringify(results));
-      const expected = { interruptedOpen: 342, onePixel: 342, candidates: 342, transientBlur: 342, staleOrigin: 342, staleHeight: 342, retainedFocusClose: 363, restoredToolbar: 322 };
+      const expected = { interruptedOpen: 326, onePixel: 326, candidates: 326, transientBlur: 326, staleOrigin: 326, staleHeight: 326, retainedFocusClose: 363, restoredToolbar: 322 };
       for (const [name, end] of Object.entries(expected)) {
         const track = results[name];
         if (track.detour > 2 || Math.abs(track.end - end) > 1) failures.push({ engine: engine.name(), name, ...track });

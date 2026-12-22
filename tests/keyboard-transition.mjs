@@ -122,7 +122,7 @@ async function checkLateKeyboard(page) {
   console.log('late keyboard', JSON.stringify({ cold, warm, firstLate }));
   for (const result of [cold, warm, firstLate]) {
     assert.ok(result.focus && result.addressedCellUnchanged);
-    assert.equal(result.caret.end, 244); assert.equal(result.map.end, 244);
+    assert.equal(result.caret.end, 228); assert.equal(result.map.end, 228);
     assert.ok(result.hostAtFocus < 100, 'Safari must see a stationary, already-visible editing host at touch focus');
     for (const track of [result.map, result.caret]) {
       assert.ok(track.maxStep <= 26, 'one frame must not teleport the addressed cell');
@@ -197,7 +197,7 @@ try {
         assert.ok(result.mapReversePx <= 2 && result.cursorReversePx <= 2, 'keyboard motion must not double back');
         assert.equal(result.backingWrites, 0, 'the keyboard must clip the existing pixel buffer');
       }
-      assert.equal(open.keyboardVisible, true); assert.ok(Math.abs(open.endY - 342) < 1);
+      assert.equal(open.keyboardVisible, true); assert.ok(Math.abs(open.endY - 326) < 1);
       assert.equal(close.keyboardVisible, false); assert.ok(Math.abs(close.endY - 844 * .43) < 1);
       if (engine === webkit) {
         // Desktop-mode iPadOS uses a Macintosh UA, even with an external keyboard.

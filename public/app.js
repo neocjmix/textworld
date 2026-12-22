@@ -94,7 +94,15 @@ const keyboardViewport = createKeyboardViewport();
 let keyboardVisible = false, keyboardInputReady = false, viewportDpr = 0, viewportFrame = null, sampleUntil = 0;
 let keyboardPlacement = 'reading';
 let viewportAnchorY = 0, controlsHeight = 0, viewportMotion = false;
-function cursorVerticalFraction() { return viewportAnchorY / size.height; }
+// Keep two rows below an ordinary line. Only an intentional tap on
+// the hollow dot gives the following hands more room. Incoming cursors
+// must never move someone else's reading or composition surface.
+let sharingRoom = false;
+function cursorAnchorY() {
+  if(!keyboardVisible || !sharingRoom) return viewportAnchorY;
+  return Math.min(viewportAnchorY, Math.max(size.height/2,size.height-5*dimensions().height));
+}
+function cursorVerticalFraction() { return cursorAnchorY() / size.height; }
 const cursorInput = new CursorInput(cursor);
 const writing = cursorInput.writing, nativeProjection = cursorInput.native;
 let nativeContext = 0;
@@ -737,7 +745,8 @@ function fitVisualViewport() {
   const availableHeight = docked ? Math.max(1, Math.min(visualHeight, rect.top - top)) : visualHeight;
   const geometry = keyboardViewport.sample({ width: layoutWidth, height: availableHeight, layoutHeight,
     pageScale, focused: document.activeElement === input,
-    docked, margin: Math.max(56, dimensions().height * 1.5), reduced: reducedMotion() }, now);
+    docked, margin: Math.max(56, dimensions().height * 1.5),
+    room: Math.max(56, Math.round(dimensions().height * 2.75)), reduced: reducedMotion() }, now);
   const { height } = geometry;
   keepInputInView(Math.min(availableHeight, height));
   keyboardPlacement = geometry.placement;
@@ -756,6 +765,7 @@ function fitVisualViewport() {
     app.style.setProperty('--controls-height', `${controlsHeight}px`);
   }
   const modeChanged = keyboardVisible !== geometry.visible;
+  if (modeChanged && !geometry.visible) sharingRoom=false;
   const readyToPlaceInput = !keyboardInputReady && geometry.inputReady;
   keyboardInputReady = geometry.inputReady;
   if (!resized && !modeChanged && geometry.anchor === viewportAnchorY && viewportDpr === dpr) {
@@ -792,6 +802,7 @@ function sampleViewportOnce() {
 input.addEventListener('focus', queueViewport);
 input.addEventListener('blur', () => {
   keyboardViewport.blur();
+  if(!keyboardVisible)sharingRoom=false;
   delete input.dataset.touchFocus;
   queueViewport();
 });
@@ -1017,6 +1028,7 @@ function endPointer(event, cancelled = false) {
     const seat=drag.dot && !composing && !pending.size && wayfinding.confirm(drag.dot,event,
       {world,cells:localCells,regions,peers,selfId,cursor,cell:dimensions(),size});
     if(seat && connected) {
+      sharingRoom=true;
       move(cursor.x+shortest(seat.x-cursor.x,world.width),cursor.y+shortest(seat.y-cursor.y,world.height),{relative:true,reply:seat.reply});
       haptic();
     }
@@ -1514,6 +1526,6 @@ if (new URLSearchParams(location.search).get('input-trace') === '1') {
 if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {
   import('./keyboard-trace.js').then(({ enableKeyboardTrace }) => {
     enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), layout: app,
-      getAnchor: () => viewportAnchorY, getPlacement: () => keyboardPlacement, notice });
+      getAnchor: cursorAnchorY, getPlacement: () => keyboardPlacement, notice });
   }).catch(() => notice('키보드 기록 도구를 열 수 없습니다.'));
 }

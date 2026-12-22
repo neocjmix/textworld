@@ -26,7 +26,7 @@ async function centered(page) {
   });
   const s = await state(page);
   for (const [axis, span, extent] of [['x', s.viewport.cols, s.world.width], ['y', s.viewport.rows, s.world.height]]) {
-    const vertical = s.keyboardVisible ? Math.max(.5, 1 - 56 / (s.viewport.rows * 26 * s.zoom)) : .43;
+    const vertical = s.keyboardVisible ? Math.max(.5, 1 - Math.max(56,Math.round(2.75*26*s.zoom)) / (s.viewport.rows * 26 * s.zoom)) : .43;
     const distance = s.camera[axis] + span * (axis === 'y' ? vertical : .5) - s.cursor[axis] - .5;
     const wrapped = ((distance + extent / 2) % extent + extent) % extent - extent / 2;
     assert.ok(Math.abs(wrapped) < 1e-6, `${axis} cursor must remain at the map center`);

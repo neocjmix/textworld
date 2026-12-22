@@ -49,6 +49,7 @@
     "test:third-return": "node tests/third-return-browser.mjs",
     "test:revisit": "node tests/revisit-browser.mjs",
     "test:notes": "node tests/field-notes.mjs",
+    "test:evening": "node tests/evening-browser.mjs",
     "test:live-lines": "node tests/live-lines-browser.mjs",
     "test:same-dot": "node tests/same-dot-browser.mjs",
     "test:reply-dot": "node tests/reply-dot-browser.mjs",
