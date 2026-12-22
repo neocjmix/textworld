@@ -1,3 +1,5 @@
+import { radialChart } from './radial-chart.js';
+
 // The reference chart is the original equal-area world. A region is a
 // 64-by-64 square on this chart regardless of the current tile allocation.
 // An entry [x, y, width, height] is its centre and its EXTRA columns/rows.
@@ -129,7 +131,14 @@ const cache = new WeakMap();
 export function geography(world) {
   const {width,height,geography:areas} = world;
   const cached = cache.get(world);
-  if (cached && cached.width === width && cached.height === height && cached.areas === areas) return cached;
+  const bands=world.projection===1;
+  if (cached && cached.width===width && cached.height===height && cached.areas===areas && cached.bands===bands) return cached;
+  if(areas?.length && !bands) {
+    const map=radialChart(world,CHART);
+    map.bands=false;
+    cache.set(world,map);
+    return map;
+  }
   const a = areas || [];
   const xAxis = axis(CHART.width, width, a.filter(p=>p[2]).map(([x,y,w]) =>
     ({center:x, amount:w, cross:y, half:R, period:CHART.height})));
@@ -139,7 +148,7 @@ export function geography(world) {
     const half = Math.max(xAxis.apply(x+R,y)-cross,cross-xAxis.apply(x-R,y));
     return {center:y, amount:h, cross, half, period:width};
   }));
-  const map = { width,height,areas,
+  const map = { width,height,areas,bands,
     forward(x,y) { const X = xAxis.apply(x,y); return {x:X, y:yAxis.apply(y,X)}; },
     inverse(X,Y) { const y = yAxis.undo(Y,X); return {x:xAxis.undo(X,y), y}; },
     area(x,y) { return xAxis.derivative(x,y)*yAxis.derivative(y,xAxis.apply(x,y)); },

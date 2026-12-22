@@ -1,3 +1,4 @@
+import { coreSpan, coreSlope } from '../shared/radial-chart.js';
 import { CHART, cellChart, geography } from '../shared/geography.js';
 import { BACKGROUND, sampleBackground, resizeBackground } from './background-density.js';
 import { DENSITY, inkArea } from './density.js';
@@ -82,7 +83,7 @@ export class RegionalInk {
 export function sampleDistrict({ now, area, extra, ink, authors, before = {} }, policy = REGIONAL) {
   const s = { ...before };
   const density = ink/area;
-  const local = ink / (side + .875*extra) ** 2;
+  const local = ink / (side + .875*coreSpan(extra)) ** 2;
   const high = density > (authors >= 2 ? policy.upper : policy.solo);
   if (high) s.high ??= now;
   else if (!s.growing || density <= policy.target) { delete s.high; delete s.growing; }
@@ -93,7 +94,8 @@ export function sampleDistrict({ now, area, extra, ink, authors, before = {} }, 
   const since = s.last == null ? Infinity : now-s.last;
   let delta = 0;
   if (s.growing && since >= policy.growEveryMs && extra < policy.maxExtra) {
-    const need = Math.ceil((Math.sqrt(ink/policy.target)-Math.sqrt(area))/.875);
+    // Convert through the slope of the local span and recheck each step.
+    const need = Math.ceil((Math.sqrt(ink/policy.target)-Math.sqrt(area))/(.875*coreSlope(extra)));
     delta = Math.min(policy.step,policy.maxExtra-extra,Math.max(1,need));
   } else if (s.low != null && now-s.low >= policy.graceMs && since >= policy.shrinkEveryMs) {
     const elapsed = now-s.low-policy.graceMs;

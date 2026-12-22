@@ -135,6 +135,9 @@ export class World {
     this.persistedAuthors = new Set(this.authorColors.keys());
     const meta = saved ? JSON.parse(saved.value) : { width, height, epoch: 1, seq: 0 };
     Object.assign(this, meta);
+    // Older saves contain tiles already placed on the two-axis chart.
+    // Keep interpreting them there until a successful atomic re-layout.
+    if(this.geography?.length && this.projection==null)this.projection=1;
     // Cells read back are built like the ones a write makes: one shape, and the
     // author, group and glyph strings shared between cells instead of a fresh
     // copy per row (676 -> ~200 heap bytes a cell; experiments/cell-memory.mjs).
@@ -199,7 +202,7 @@ export class World {
     return steps.length;
   }
   metadata() { return { width: this.width, height: this.height, epoch: this.epoch, seq: this.seq, textLayout: 2,
-    ...(this.geography?.length ? { geography:this.geography } : {}) }; }
+    ...(this.geography?.length ? { geography:this.geography,projection:this.projection??2 } : {}) }; }
   snapshot() { return { world: this.metadata(), seq: this.seq, cells: [...this.cells.values()].filter(occupiedCell) }; }
   getCell(x, y) { return this.cells.get(cellKey(wrap(x, this.width), wrap(y, this.height))); }
   saveMeta() { this.db.prepare("INSERT OR REPLACE INTO meta (key,value) VALUES ('world',?)").run(JSON.stringify(this.metadata())); }
@@ -406,7 +409,8 @@ export class World {
     const next = { width, height, epoch: this.epoch + 1, seq: this.seq + 1 };
     const areas = prepared?.geography ?? this.geography;
     if (areas?.length && areas.reduce((n,b)=>n+b[2],0) < width && areas.reduce((n,b)=>n+b[3],0) < height) {
-      next.geography = areas;
+      next.geography=areas;
+      next.projection=prepared?.geography ? 2 : (this.projection??2);
     }
     const relocated = peers.map(peer => plan.cursor(peer));
     this.db.exec('BEGIN IMMEDIATE');
@@ -427,6 +431,7 @@ export class World {
     this.densityController.resized(this.ink, width * height);
     Object.assign(this, next);
     this.geography = next.geography;
+    this.projection = next.projection;
     peers.forEach((peer, index) => Object.assign(peer, relocated[index]));
     this.lastResize = this.now();
     const result = { changed: true, reason: 'density', preservesAddresses: false, from, ...this.metadata(), ...plan.summary };

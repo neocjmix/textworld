@@ -2,8 +2,8 @@ import { sampleLand } from './overview-raster.js';
 
 // One chart at a time. Send nothing about the observer or the ink; a
 // shoreline is determined entirely by the map's public dimensions.
-export function projectLand({width,height,geography},receive) {
-  const chart={width,height,geography};
+export function projectLand({width,height,geography,projection},receive) {
+  const chart={width,height,geography,projection};
   const heavy=geography.length>=5 || geography.some(a=>a[2]>128 || a[3]>128);
   let cancelled=false,timer=0,worker=null,previewReady=false;
   function stopWorker() {
