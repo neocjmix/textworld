@@ -73,7 +73,7 @@ try {
       'text/html': new Blob([richFlavor], { type: 'text/html' }),
     })]);
   }, { original, richFlavor });
-  await writer.keyboard.press('Control+v');
+  await writer.keyboard.press('ControlOrMeta+v');
   await writer.waitForFunction(text => document.getElementById('input').textContent === text && !window.textworld.inspect().pending, original);
   assert.equal(await input.locator('*').count(), 0);
   // Select existing text: HTML-only data must not turn into a deletion.

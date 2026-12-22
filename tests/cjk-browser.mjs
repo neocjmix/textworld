@@ -231,7 +231,7 @@ try {
   await scenario('Reconversion after multiline paste previews and commits on the earlier row without moving the later row', async ({ app, page, observer, context, cdp }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
     await page.evaluate(() => navigator.clipboard.writeText('東京\n日本語'));
-    await page.keyboard.press('Control+v'); await settle(page);
+    await page.keyboard.press('ControlOrMeta+v'); await settle(page);
     assert.equal(await page.locator('#input').textContent(), '東京\n日本語');
     assert.deepEqual((await state(page)).cursor, { x: 16, y: 9 });
     const laterRow = Array.from({ length: 6 }, (_, index) => cellAt(app, 10 + index, 9)), seq = app.world.seq;
