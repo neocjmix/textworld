@@ -132,3 +132,16 @@ test('room under a greeting is left alone if it would cover an old space or a th
   set(265000);
   assert.equal(invitations.choose([a],area),undefined);
 });
+
+test('leave a reader with a human clue more time without postponing a greeting forever', t=>{
+  const {invitations,set}=fixture(t);
+  const a={...reader(),sawOtherInkAt:9200};
+  set(9500);
+  assert.equal(invitations.choose([a],area),undefined);
+  a.sawOtherInkAt=21900;
+  set(22000);
+  assert.ok(invitations.choose([a],area));
+  const b={...reader(),settledAt:30000,sawOtherInkAt:35500};
+  set(39000);
+  assert.ok(invitations.choose([b],area));
+});

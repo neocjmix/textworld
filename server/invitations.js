@@ -74,6 +74,9 @@ export class Invitations {
     for (const a of visitors) {
       if (this.met.has(a) || !inside(a.peer,area) || a.settledAt==null || now-a.settledAt<QUIET ||
           now<(a.nextListen??0)) continue;
+      // A nearby human line already gave this reader a place to look.
+      // Leave time for it to work before offering a separate starting line.
+      if (now-(a.sawOtherInkAt??-Infinity)<2500 && now-a.settledAt<22000) continue;
       const since=now-(a.lastInkAt??-Infinity);
       if (since<45000 && (since<10000 || since>30000 || a.settledAt!==a.lastInkAt)) continue;
       if (!best || best.settledAt>a.settledAt) best=a;

@@ -72,3 +72,40 @@ test('a question or multi-hand work takes priority over a lone line',t=>{
   write('도시',84,33,'b');
   assert.deepEqual(read(),[[],[[chunkOf(84,32,w.width),0,0]]]);
 });
+
+test('a fresh exact pair can be followed while the reader is alone and both writers have gone',t=>{
+  const {w,write,read,advance}=scene(t);
+  write('안녕',78,32,'a');write('반가워요',78,33,'b');
+  const k=chunkOf(78,32,w.width);
+  assert.equal(read([],['a']),null);
+  assert.equal(read([],['b']),null);
+  assert.equal(read([],[],false),null);
+  assert.deepEqual(read(),[[],[[k,0,0]]]);
+  assert.equal(read([k])[2][0][2],1);
+  advance(LINE_LIFE);
+  assert.equal(read(),null);
+  assert.equal(read([k])[2][0][2],0);
+});
+
+test('decorations and a coincidental loose alignment stay local',t=>{
+  const {write,read}=scene(t);
+  write('나무 꽃',78,32,'a');write('어디에',78,33,'b');
+  write('보라',62,28,'c');write('전주에서',64,29,'d');
+  assert.equal(read(),null);
+});
+
+test('a question, a fresh pair or an isolated human line wins over unattended resident prompts',t=>{
+  for(const kind of ['single','pair','question']) {
+    const {w,write,read}=scene(t);
+    const k=chunkOf(70,32,w.width),gm=chunkOf(39,32,w.width);
+    write('봇·어디?',39,32,'gm','invitation');
+    assert.deepEqual(read(),[[],[[gm,0]]]);
+    write(kind==='question'?'지금 뭐해?':'안녕',70,32,'a');
+    if (kind==='pair')write('너도 왔네',70,33,'b');
+    const wanted=[[],[kind==='pair'?[k,0,0]:[k,0]]];
+    assert.deepEqual(read(),wanted);
+    assert.deepEqual(read([gm]),wanted);
+    assert.equal(read([gm,k])[0].length,kind==='question'?1:0);
+    assert.ok(!JSON.stringify(read([gm,k])).includes('안녕'));
+  }
+});

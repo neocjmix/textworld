@@ -5,13 +5,13 @@ import { keywordOf } from '../shared/thing-words.js';
 // location history, separate expiry process or language model.
 export const LINE_LIFE=15*60000;
 const filled=c=>c && (!c.width || !!c.text?.trim());
-export function shortLine(world,start,eligible) {
+export function shortLine(world,start,eligible,paired=false) {
   const age=world.now()-start.updatedAt;
   if (age<0 || age>=LINE_LIFE || !start.width || !eligible(start)) return;
   const at=(x,y=0)=>world.getCell(start.x+x,start.y+y);
   if (at(0)?.version!==start.version || filled(at(-1)) || filled(at(-2))) return;
   // Don't draw attention away from an exchange or towards a vertical list.
-  for (let i=-3;i<=3;i++) if (filled(at(i,-1)) || filled(at(i,1))) return;
+  if (!paired) for (let i=-3;i<=3;i++) if (filled(at(i,-1)) || filled(at(i,1))) return;
   const limit=Math.min(26,world.width-2);
   let letters=0,text='',end;
   for(let i=0;i<=limit;) {

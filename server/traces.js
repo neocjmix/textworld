@@ -205,13 +205,16 @@ export class TraceIndex {
       const bin = bins.get(index);
       if (!bin) return [];
       const hits = [];
+      let bot;
       for (const c of [...bin.values()].slice(-10).reverse()) {
         // A tombstone or replacement wins over a stale copy of the index.
         if (world.getCell(c.x,c.y)?.version !== c.version) continue;
         const t = readTrace(world,c);
-        if (t) hits.push(t);
+        if (t?.resident && !t.reply) bot??=t;
+        else if (t) hits.push(t);
         if (hits.length === 2) break;
       }
+      if(hits.length<2 && bot)hits.push(bot);
       rows.set(index,hits);
       return hits;
     };
@@ -226,6 +229,17 @@ export class TraceIndex {
           !!chain.adjacent(line.at(-2),line.at(-1))));
       }
       return invitations.get(line);
+    }
+    // A short ordinary pair can be found by one later reader even without
+    // a punctuation mark or repeated syllable. Only on deserted paper,
+    // with both writers gone and both complete starts still fresh.
+    const pairs=new Map();
+    function leftTogether(line) {
+      if(!active || line.length!==2)return false;
+      if(!pairs.has(line)) pairs.set(line,
+        line[0].x===line[1].x && wrap(line[1].y-line[0].y,world.height)===1 &&
+        line.every(c=>!active.has(c.author) && !!shortLine(world,c,browserInk,true)));
+      return pairs.get(line);
     }
     const isolated=new Map();
     const quietLine=index=>{
@@ -244,8 +258,11 @@ export class TraceIndex {
       }
       isolated.set(index,null);
     };
-    return (actor, chunks, alone=false) => {
+    return (actor, chunks, alone=false, yieldToReaders) => {
       const close = [], distant = [], exchanges=[], shared=[], threads=[];
+      const prompts=[], automatic=[];
+      let human=false;
+      const invitation=line=>invites(line) || alone && leftTogether(line);
       const visible = c => chunks.has(chunkOf(c.x,c.y,world.width));
       const link=cells=>{
         if (cells && threads.length<5 && cells.every(visible)) threads.push(cells.map(packed));
@@ -257,7 +274,10 @@ export class TraceIndex {
           const opener=resident && caller(world,anchor);
           const entry=[packed(anchor), packed(end), reply && packed(reply), resident ? 1 : 0];
           if (opener && visible(opener)) entry.push(packed(opener));
-          close.push(entry);
+          if(!resident && end.author!==actor.peer.id || reply && reply.author!==actor.peer.id ||
+             opener && opener.author!==actor.peer.id)human=true;
+          if(resident && !reply && !opener)prompts.push(entry);
+          else close.push(entry);
         }
         if (close.length >= 10) break;
       }
@@ -289,7 +309,7 @@ export class TraceIndex {
         if (Math.max(Math.abs(dx),Math.abs(dy)) !== radius || distant.length >= 3) continue;
         const k = wrap(cy + dy,rowsCount) * cols + wrap(cx + dx,cols);
         if (actor.horizon && !distant.length && !exchanges.length && this.starts.has(k)) {
-          const line=together(k).find(row=>!row.every(visible) && !row.some(c=>c.author===id) && invites(row));
+          const line=together(k).find(row=>!row.every(visible) && !row.some(c=>c.author===id) && invitation(row));
           if (line) {
             const missing=line.find(c=>!visible(c));
             const a=line.at(-2), b=line.at(-1);
@@ -299,7 +319,11 @@ export class TraceIndex {
         }
         if (!bins.has(k)) continue;
         const hits=inChunk(k);
-        const t = hits.find(t => !t.reply && t.end.author !== id && coarse(t)!=null);
+        const t = hits.find(t => !t.resident && !t.reply && t.end.author !== id && coarse(t)!=null);
+        if(!automatic.length && !t) {
+          const prompt=hits.find(t=>t.resident && !t.reply && coarse(t)!=null);
+          if(prompt)automatic.push([coarse(prompt),world.authorColorAt(prompt.end.author,prompt.end.version)]);
+        }
         if (t) {
           const direction=coarse(t);
           if (!distant.some(d=>d[0]===direction)) distant.push([direction,world.authorColorAt(t.end.author,t.end.version)]);
@@ -313,6 +337,9 @@ export class TraceIndex {
         }
       }
       if (!distant.length) distant.push(...exchanges);
+      // Only a short-lived hint on the existing socket. The GM receives
+      // no coordinates, identities or text about that other line.
+      if (distant.length || shared.length || human) yieldToReaders?.();
       if (shared.length) {
         const used=new Set(), paths=[];
         for (const line of shared.sort((a,b)=>b.length-a.length)) {
@@ -320,14 +347,15 @@ export class TraceIndex {
           line.forEach(c=>used.add(c));
           for (let i=1;i<line.length;i++) link(chain.adjacent(line[i-1],line[i]));
           paths.push([line.map(packed), new Set(line.map(c=>c.author)).size>=3 ? 1 : 0,
-            invites(line) && !line.some(c=>c.author===id) ? 1 : 0]);
+            invitation(line) && !line.some(c=>c.author===id) ? 1 : 0]);
           if (paths.length===3) break;
         }
         return threads.length ? [close,distant,paths,threads] : [close,distant,paths];
       }
       if (threads.length) return [close,distant,[],threads];
       if (close.length || distant.length) return [close, distant];
-      if (!alone || !active || !actor.horizon) return null;
+      const fallback=()=>prompts.length || automatic.length ? [prompts.slice(0,3),automatic] : null;
+      if (!alone || !active || !actor.horizon) return fallback();
       // Last resort only. A real neighbour, a question or an existing
       // exchange always wins. Never reveal an unsubscribed endpoint.
       for(let r=0;r<=3;r++) {
@@ -340,12 +368,13 @@ export class TraceIndex {
           if (line && line.anchor.author!==id && (!choice || line.anchor.version>choice.anchor.version)) choice=line;
         }
         if (!choice) continue;
+        yieldToReaders?.();
         const k=coarse(choice);
         const {anchor,end}=choice;
         if (k!=null) return [[],[[k,world.authorColorAt(anchor.author,anchor.version)]]];
         return [[],[],[],[],[packed(anchor),packed(end)]];
       }
-      return null;
+      return fallback();
     };
   }
 }
