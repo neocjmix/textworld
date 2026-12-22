@@ -278,6 +278,15 @@ function flushMove() {
   const next = queuedMove; queuedMove = null;
   if (next) send(next);
 }
+// Let the words settle before the scenery catches the eye. No delay is
+// added to the local text, the network operation or another person's cursor.
+let inkPause;
+function foregroundInk() {
+  const viewport = $('viewport');
+  if (!viewport.hasAttribute('data-writing')) viewport.setAttribute('data-writing', '');
+  clearTimeout(inkPause);
+  inkPause = setTimeout(() => viewport.removeAttribute('data-writing'), 1500);
+}
 function perform(action, { defer = false } = {}) {
   if (!connected || !world || socket.readyState !== WebSocket.OPEN) return false;
   if (!defer) flushMove();
@@ -305,6 +314,7 @@ function perform(action, { defer = false } = {}) {
   Object.defineProperty(message, 'prediction', { value: { ...cursor }, configurable: true });
   if (replay !== null) Object.defineProperty(message, 'replay', { value: replay, configurable: true });
   if (plan.operation) {
+    foregroundInk();
     pending.set(message.id, { ...plan.operation, id: message.id });
     browserMeasurements.begin(message.id);
   }
@@ -544,7 +554,7 @@ function draw(cameraFrame = false) {
   const d = dimensions(), v = visible();
   peerCursors.draw(peers, selfId, world, camera, v, d);
   drawThings(d, dpr);
-  wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor });
+  wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor, scenery: thingItems, zoom });
   const startX = Math.floor(camera.x), startY = Math.floor(camera.y);
   const fonts = { normal: `${18 * zoom}px ${mapFont}`, compact: `${9 * zoom}px ${mapFont}`, current: null };
   const glyphs = [], cursors = [];
@@ -852,6 +862,7 @@ nativeInput = createNativeInput(input, {
   onPreedit(text, range) { preedit = text; preeditRange = range; updateNativeSurface(); },
   onCompositionChange(value) {
     composing = value;
+    if (value) foregroundInk();
     if (value) { delete input.dataset.touchFocus; stopPan(); updateCursorSurface(); }
     sampleViewportOnce();
   },

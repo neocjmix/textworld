@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { atlas, placeLayout } from '../public/places.js';
+import { gpsToCell, cellKey } from '../shared/world.js';
+import { CITIES } from '../public/place-points.js';
+
+const base = { width:4096, height:2048 };
+const seoul = gpsToCell(37.5665,126.978,base);
+const camera = { x:seoul.x + .5 - 195 / 9, y:seoul.y + .5 - 390 / 26 };
+const state = { camera, world:base, cell:{width:9,height:26}, size:{width:390,height:840}, peers:new Map(),
+  cells:new Map(), zoom:1, cursor:seoul };
+
+test('atlas spacing goes from continents to capitals to cities and landmark detail', () => {
+  assert.equal(CITIES.length, 589);
+  for (const [label,lat,lon] of CITIES) assert.ok(label && Math.abs(lat) <= 90 && Math.abs(lon) <= 180);
+  const places = width => atlas({ width,height:width/2 });
+  assert.ok(places(512).every(p => !p.tier));
+  assert.ok(places(1024).every(p => p.tier === 1));
+  const local = places(4096);
+  assert.ok(local.some(p => p.label === '서울' && p.x === seoul.x && p.y === seoul.y));
+  assert.ok(local.some(p => p.label === '부산'));
+  assert.ok(!local.some(p => p.label === '인천'));
+  assert.ok(places(16384).some(p => p.label === '인천'));
+  assert.ok(places(16384).some(p => p.label === '롯데월드타워'));
+  assert.ok(places(65536).some(p => p.label === '경복궁'));
+});
+
+test('place pens leave ink, the cursor, peers and their bearings alone', () => {
+  const points = atlas(base);
+  const markers = placeLayout(points, state, [], []);
+  const own = markers.find(p => p.label === '서울');
+  assert.ok(own.room && !own.room.small);
+  assert.ok(markers.filter(p => !p.inside).length <= 2);
+  const other = {x:seoul.x,y:seoul.y,id:'other',name:'옆사람'};
+  assert.ok(!placeLayout(points, {...state,peers:new Map([['other',other]])},[],[]).some(p=>p.label==='서울'));
+  const edge = markers.find(p => !p.inside);
+  assert.ok(!placeLayout(points,state,[edge],[]).some(p => p.label === edge.label));
+  const cells = new Map();
+  for (let i = -11; i <= 11; i++) for (let j = -6; j <= 6; j++) cells.set(cellKey(seoul.x+i, seoul.y+j),{text:'가'});
+  assert.ok(!placeLayout(points,{...state,cells},[],[]).find(p=>p.label==='서울').room);
+  const roof = {x:(seoul.x+.5)*9,y:seoul.y*26,kind:'house'};
+  const moved = placeLayout(points,{...state,scenery:[roof]},[],[]).find(p=>p.label==='서울');
+  assert.ok(!moved.room || moved.room.dy > 0 || moved.room.small);
+});

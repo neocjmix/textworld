@@ -415,3 +415,11 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 @media (prefers-reduced-motion: no-preference) {
   .place { animation: bearing-in .26s ease-out; transition: opacity .18s; }
 }
+
+/* Keep the paper continuous across the scenery cache and its small cut-out. */
+#viewport[data-writing] :is(.things-hole, .things-near) { opacity: .36; }
+#viewport[data-writing] .place { opacity: .36; }
+@media (prefers-reduced-motion: no-preference) {
+  .things-hole, .things-near { transition: opacity .7s ease-out; }
+  #viewport[data-writing] :is(.things-hole, .things-near) { transition-duration: .14s; }
+}

@@ -80,7 +80,7 @@ function roomFor(p, { cell, world, cells, size, cursor }, boxes) {
 }
 
 export function placeLayout(atlas, state, people, holes) {
-  const { world, camera, size, cell, peers, selfId } = state;
+  const { world, camera, size, cell, peers, selfId, scenery, zoom } = state;
   if (size.width < 190 || size.height < 155) return [];
   const near = [], out = [];
   const boxes = [...holes, ...people.map(p => footprint(p, 28, 21))];
@@ -91,17 +91,27 @@ export function placeLayout(atlas, state, people, holes) {
   }
   const limit = Math.min(760, size.height * .9);
   for (const point of atlas) {
+    if (gap(point.x, wrap(camera.x + size.width / (2 * cell.width), world.width), world.width) * cell.width > size.width / 2 + limit + cell.width) continue;
     const q = project(point, world, camera, cell, size);
     const beyond = Math.hypot(Math.max(0, Math.abs(q.dx) - size.width / 2), Math.max(0, Math.abs(q.dy) - size.height / 2));
     if (beyond > limit) continue;
     const p = { ...point, col: point.x, row: point.y, ...q, beyond, dist: Math.hypot(q.dx, q.dy) };
     (q.inside ? near : out).push(p);
   }
+  // Most keyword objects rise above their word. Do not lay a landmark over
+  // the roof of a house just because the cells above it are technically blank.
+  const sceneryBoxes = [];
+  if (near.length && scenery) for (const item of scenery) {
+    if (item.ground || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
+    const q = project({ x: item.x / 9 - .5, y: item.y / 26 - .5 }, world, camera, cell, size);
+    const reach = item.members ? 42 : 22;
+    sceneryBoxes.push(footprint({ x: q.x, y: q.y - 17 * zoom }, reach * zoom, 25 * zoom));
+  }
   const result = [], order = (a, b) => a.dist - b.dist || a.tier - b.tier;
   const maxNear = size.height < 470 ? 2 : 3;
   for (const p of near.sort(order)) {
     if (blocked(p, boxes, 6, 6)) continue;
-    const room = roomFor(p, state, boxes);
+    const room = roomFor(p, state, [...boxes, ...sceneryBoxes]);
     if (room) boxes.push(room.box);
     boxes.push(footprint(p, 9, 9));
     result.push({ ...p, room });
