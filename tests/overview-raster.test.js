@@ -49,4 +49,9 @@ test('cancelled and stale workers cannot publish the old map, no visitor data le
   assert.ok(last.done);
   last.onmessage({data:{field:2,preview:false}});
   assert.deepEqual(results,[[1,true]]);
+  for(const projection of [1,2,undefined,{guest:'example'}]) {
+    const cancel=projectLand({...world,projection,guest:'example'},()=>assert.fail('stale chart'));
+    assert.deepEqual(last.msg,projection===1||projection===2 ? {...world,projection} : world);
+    cancel();
+  }
 });
