@@ -242,7 +242,7 @@ export function createTraceLayer(host, repaint) {
       for (const [k,n] of active) if (!used.has(k)) { forget(n); active.delete(k); }
       return last;
     },
-    inspect: () => last.map(({edge,paired,resident,unseen,colors,flower,thread}) => ({edge:!!edge,paired:!!paired,resident:!!resident,unseen:!!unseen,
+    inspect: () => last.map(({edge,cut,paired,resident,unseen,colors,flower,thread}) => ({edge:!!edge,...(cut?{cut:true}:{}),paired:!!paired,resident:!!resident,unseen:!!unseen,
       ...(colors ? {lines:colors.length,flower} : {}), ...(thread ? {thread:true} : {})})),
   };
 }

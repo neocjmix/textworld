@@ -31,6 +31,10 @@ async function snap(p,name){
     }
     return count;
   },pixels.toString('base64'));
+  if (shots && process.env.ORIGINALS) {
+    await p.waitForTimeout(400);
+    await p.screenshot({path:shots+'/'+name+'.png'});
+  }
   if (colors<5) throw new Error(name+' did not actually paint a trace ('+colors+' coloured pixels)');
 }
 async function context(name,palette) {
@@ -56,7 +60,12 @@ const trace=(p,expected)=>p.waitForFunction(expected=>window.textworld.inspect()
   t=>Object.entries(expected).every(([k,v])=>t[k]===v)),expected,{timeout:5500});
 
 const go=async(p,x,y)=>{
-  await p.evaluate(([x,y])=>{location.hash='x='+x+'&y='+y;},[x,y]);
+  await p.evaluate(([x,y])=>{
+    // Writing moves the hand without changing the URL. Revisit the same
+    // address with a distinct hash so the browser dispatches hashchange.
+    const hash='#x='+x+'&y='+y;
+    location.hash=location.hash===hash?'y='+y+'&x='+x:hash;
+  },[x,y]);
   await p.waitForFunction(([x,y])=>{const c=window.textworld.inspect().cursor; return c.x===x && c.y===y;},[x,y]);
 };
 async function close(){ await browser.close(); await app.close(); }

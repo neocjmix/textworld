@@ -18,7 +18,7 @@ async function see(p,label,image) {
   assert.ok(hit[0]>10);
   if (shots) {
     await mkdir(shots,{recursive:true});
-    await p.screenshot({path:shots+'/'+image+'.png',scale:'css'});
+    await p.screenshot({path:shots+'/'+image+'.png',scale:process.env.ORIGINALS?'device':'css'});
   }
 }
 

@@ -77,13 +77,15 @@ try {
   // There is no answer button. These are plain writes with ordinary cursors.
   await a.touchscreen.tap(182,402);
   await a.keyboard.insertText('지금 어디로 가요?');
-  await reader.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t => !t.paired && !t.edge), null, {timeout:4800});
-  // The first partial view sees the opening brace even with the terminal
-  // punctuation just outside the clip. One short pull reveals the whole line.
+  // Distinguish a clipped sentence on the visible row from a coarse
+  // neighbourhood bearing. One short pull reveals the whole line.
+  await reader.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t => !t.paired && t.edge && t.cut), null, {timeout:4800});
+  await take(reader, '02a-cut');
   await touch('touchStart', 250);
   for (let i=1; i<=4; i++) await touch('touchMove', 250-27*i);
   await touch('touchEnd');
   await reader.waitForTimeout(220);
+  await reader.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t => !t.paired && !t.edge), null, {timeout:4800});
   await take(reader, '02b-open');
   await go(b,3560,400);
   await b.touchscreen.tap(185,390);
