@@ -110,6 +110,8 @@ nav+.enter { margin-left:14px; color:var(--teal) }
 #enlarge { display:block; width:100%; height:clamp(300px,32vw,380px); position:relative; overflow:hidden; cursor:zoom-in }
 #enlarge:focus-visible { outline-offset:-4px }
 #enlarge img { width:158%; max-width:none; position:absolute; top:50%; left:50%; transform:translate(-56%,-35%); border:0; box-shadow:none; border-radius:0; }
+#enlarge::after { content:""; position:absolute; inset:0; pointer-events:none; background:linear-gradient(90deg,#fff 0%,transparent 10%,transparent 88%,#fff 100%); }
+#enlarge span { z-index:1 }
 #enlarge span { position:absolute; right:14px; bottom:10px; color:var(--mute); font-size:12px; background:#fffd; padding:3px 6px }
 .stops { display:grid; grid-template-columns:repeat(4,1fr) 1.6fr; border-top:1px solid var(--line) }
 .stops button { height:54px; font-size:14px; padding:0 4px; font-weight:600; color:var(--mute); text-align:center }

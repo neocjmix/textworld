@@ -37,7 +37,7 @@ try {
       await p.click('#enlarge');
       await p.locator('#uncut').evaluate(img=>img.decode());
       assert.equal(await p.locator('#original').isVisible(),true);
-      assert.ok(await p.locator('#uncut').evaluate(img=>img.naturalHeight>660 && img.height<=innerHeight));
+      assert.ok(await p.locator('#uncut').evaluate(img=>img.naturalHeight>=2000 && img.height<=innerHeight));
       if (i%2) await p.keyboard.press('Escape'); else await p.click('#original button');
       await p.locator('#original').waitFor({state:'hidden'});
     }
