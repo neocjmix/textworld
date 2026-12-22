@@ -13,7 +13,7 @@
 <body>
 <header>
   <a href="/" class="brand" aria-label="Literally 지도 열기">Litera<i>l</i><b>l</b>y<span>.</span></a>
-  <span class="edition">관찰 기록 &nbsp; 10</span>
+  <span class="edition">관찰 기록 &nbsp; 11</span>
   <nav aria-label="기록 목차"><a href="#sight">두 그릇</a><a href="#kite">소나기</a><a href="#live">함께</a><a href="#atlas">45일</a><a href="#links">이어서</a></nav>
   <a class="enter" href="/">지도 열기 ↗</a>
 </header>
@@ -110,7 +110,7 @@
           <tr><th scope="row">더 커진 한반도 · 변경 후</th><td>10 / 12</td><td>10 / 12</td></tr>
         </tbody>
       </table>
-      <p>이 탐색은 지도를 가로세로 순서로 늘리던 시점의 재현이다. 공개 지도에서 크기와 늘어난 두 구역의 크기만 가져왔다. 같은 도시 조합으로 한반도의 한 구역에 가로세로 98칸을 더한 경우도 살폈다. 당시에는 반만 걸린 글자 옆에도 방향을 표시했다. 지금은 글이 화면에 걸리면 표시가 사라진다. 지도의 좌표가 한 바퀴 돌아 0으로 이어질 때도 실제 칸 수로 거리를 계산한다.</p>
+      <p>이 탐색은 지도를 가로세로 순서로 늘리던 시점의 재현이다. 공개 지도에서 크기와 늘어난 두 구역의 크기만 가져왔다. 같은 도시 조합으로 한반도의 한 구역에 가로세로 98칸을 더한 경우도 살폈다. 당시에는 반만 걸린 글자 옆에도 방향을 표시했다. 지금은 <a href="#fragment">글이 화면에 걸리면 표시가 사라진다.</a> 지도의 좌표가 한 바퀴 돌아 0으로 이어질 때도 실제 칸 수로 거리를 계산한다.</p>
       <p>12월 지형에서 목포의 마지막 화면은 ‘도시’가 ‘토시’로 읽혀 멈췄다. <button class="inline" id="missed">눈으로 직접 읽어보기 ↗</button> 한반도가 넓어진 뒤에는 서울에서 대구, 강릉에서 울산으로 이어지는 두 경로가 방향 표시 밖으로 멀어졌다.</p>
     </details>
   </section>
@@ -134,7 +134,7 @@
       <button type="button" id="address" data-reel="address" aria-pressed="false">공유한 곳</button>
     </div>
     <div class="reel" aria-live="polite"></div>
-    <p class="footnote">각 장면을 누르면 전체 화면이 열린다. 같은 좌표와 미리 쓴 대사로 브라우저를 움직여 본 기록이다. 셋이 말할 자리를 만들 수 있는지 확인했다. 실제로 누가 먼저 말할지는 아직 모른다. <a href="#letter">아무 말도 꺼내지 않은 두 사람 보기 ↓</a> · <a href="#voices">서로 찾아가는 과정 보기 ↓</a></p>
+    <p class="footnote">각 장면을 누르면 전체 화면이 열린다. 같은 좌표와 미리 쓴 대사로 브라우저를 움직여 본 기록이다. 셋이 말할 자리를 만들 수 있는지 확인했다. 실제로 누가 먼저 말할지는 아직 모른다. <a href="#morning">나무를 쓴 사람이 다음 아침 돌아오면 ↓</a> · <a href="#letter">아무 말도 꺼내지 않은 두 사람 보기 ↓</a> · <a href="#voices">서로 찾아가는 과정 보기 ↓</a></p>
   </section>
   <section id="kite" aria-labelledby="kite-title">
     <div class="intro">
@@ -218,6 +218,8 @@
       <button type="button" id="verse" data-reel="verse" aria-pressed="false">한 줄씩</button>
       <button type="button" id="together" data-reel="together" aria-pressed="false">같은 칸</button>
       <button type="button" id="call" data-reel="call" aria-pressed="false">봇의 인사</button>
+      <button type="button" id="morning" data-reel="morning" aria-pressed="false">다음 아침</button>
+      <button type="button" id="fragment" data-reel="fragment" aria-pressed="false">잘린 글</button>
       <button type="button" id="city" data-reel="city" aria-pressed="false">지명</button>
     </div>
     <div class="reel" aria-live="polite"></div>

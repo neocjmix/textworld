@@ -20,7 +20,7 @@ try {
   const p=await arrive(await context('연두',4),x-43,y);
   const dev=await p.context().newCDPSession(p);
   const snapshot=async name=>{
-    if(shots)await p.screenshot({path:shots+'/55-'+name+'.png',scale:'css'});
+    if(shots)await p.screenshot({path:shots+'/55-'+name+'.png',scale:process.env.ORIGINALS?'device':'css'});
     const s=await p.evaluate(()=>{
       const t=window.textworld.inspect();
       return {marks:t.discovery.traces,ring:!!document.querySelector('.reply-dot:not([hidden])')};
@@ -46,6 +46,8 @@ try {
     const after=await snapshot(side+'-open');
     const row=[side,before.marks.some(m=>m.edge),before.ring,after.marks.some(m=>m.edge),after.ring];
     records.push(row);console.log(row);
+    assert.equal(before.marks.length,0,'the letters are enough on the '+side);
+    assert.ok(after.marks.some(m=>!m.edge && !m.paired),'the question is readable on the '+side);
   }
   assert.deepEqual(errors,[]);
   assert.ok(records.every(([,edge,ring,edge2,ring2])=>!edge && !ring && !edge2 && ring2));

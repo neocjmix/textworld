@@ -90,7 +90,7 @@ try {
   // The beginning of the question already tells us which way to pull.
   await reader.waitForFunction(() => window.textworld.inspect().localCells.some(c=>c.text==='지'),null,{timeout:4800});
   await reader.waitForTimeout(1150);
-  assert.ok(!(await state(reader)).discovery.traces.some(t=>t.edge));
+  assert.deepEqual((await state(reader)).discovery.traces,[]);
   assert.equal(await reader.locator('.reply-dot:not([hidden])').count(),0);
   await take(reader, '02a-cut');
   await touch('touchStart', 250);

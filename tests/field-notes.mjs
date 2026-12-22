@@ -124,7 +124,7 @@ try {
   }
   for (const width of [1150,768,390,320,660]) {
     await p.setViewportSize({width,height:width>760?940:844});
-    for (const name of ['chain','later','verse','together','call','city','hello','race','home','train','busy','address','shade','night','render']) {
+    for (const name of ['chain','later','verse','together','call','fragment','morning','city','hello','race','home','train','busy','address','shade','night','render']) {
       const id=['hello','race','home','train','busy','address','shade','night','render'].includes(name)?'live':'links';
       const section=p.locator('#'+id);
       await section.locator('[data-reel="'+name+'"]').click();
@@ -133,8 +133,9 @@ try {
       assert.equal(await section.locator('.shelf [aria-pressed=true]').count(),1);
       assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       assert.ok(await section.locator('.reel img').evaluateAll((nodes,w)=>nodes.length===3 && nodes.every(img=>img.naturalWidth===w),name==='train'?640:780));
-      if(name==='shade' || name==='night' || name==='render') {
-        const ratios=name==='render' ? [[.39,.42],[.33,.296],[.33,.296]] : name==='shade' ? [[.394,.45],[.16,.388],[.026,.37]] : [[.945,.447],[.318,.327],[.235,.332]];
+      if(['shade','night','render','fragment','morning'].includes(name)) {
+        const ratios=name==='fragment' ? [[.98,.548],[.97,.52],[.412,.551]] :
+          name==='morning' ? [[.186,.418],[.51,.463],[.45,.405]] : name==='render' ? [[.39,.42],[.33,.296],[.33,.296]] : name==='shade' ? [[.394,.45],[.16,.388],[.026,.37]] : [[.945,.447],[.318,.327],[.235,.332]];
         const frames=section.locator('.reel button');
         for(const [i,[x,y]] of ratios.entries()) {
           const rect=await frames.nth(i).boundingBox();
@@ -167,7 +168,7 @@ try {
       }
     }
   }
-  for (const id of ['train','busy','address','shade','night','render','city']) {
+  for (const id of ['train','busy','address','shade','night','render','fragment','morning','city']) {
     await p.goto(url+'#'+id);
     await p.reload();
     await p.locator('#'+id+'[aria-pressed="true"]').waitFor();
@@ -233,5 +234,5 @@ try {
     if(i===2) await snap('voice');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 45 reel frames, 8 paired views, 13 acrostic originals, 12 landmark originals, 3 pairs of taps, 3 alternate views, 6 encounter photographs, no socket or API request',url);
+  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 51 reel frames, 8 paired views, 13 acrostic originals, 12 landmark originals, 3 pairs of taps, 3 alternate views, 6 encounter photographs, no socket or API request',url);
 } finally {await browser.close();await app?.close();}

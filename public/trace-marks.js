@@ -163,7 +163,9 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     if (guide && !p.shows && !q.shows && !shows(a) && !(b && shows(b))) {
       bearings.push({ ...p, color:color(e), second:b?color(b):null, unseen });
     }
-    if (!p.inside || marks.length >= 3) continue;
+    // A cut-off question already leads the eye. Its open brace should
+    // arrive with the question mark, never in place of the retired arrow.
+    if (!p.inside || !b && !q.inside || marks.length >= 3) continue;
     // The narrow margin on the outside of a line belongs to its neighbours.
     // Never put a joining stroke over an occupied column or the local caret.
     const r = b && onPage(b);

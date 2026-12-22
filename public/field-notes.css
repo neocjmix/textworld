@@ -295,7 +295,10 @@ nav+.enter { margin-left:14px; color:var(--teal) }
   #kite-caption { font-size:14px }
 }
 
-#live .shelf {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:0}
+#links .shelf, #live .shelf {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:0}
+#links .shelf {grid-template-columns:repeat(8,minmax(0,1fr))}
+.reel .cut::after {display:none}
+@media(max-width:760px) { #links .shelf {grid-template-columns:repeat(4,minmax(0,1fr))} }
 @media(max-width:760px) { #live .shelf {grid-template-columns:repeat(3,minmax(0,1fr))} }
 
 #letter {max-width:850px}
