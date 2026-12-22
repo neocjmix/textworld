@@ -12,6 +12,7 @@ import {readAssetRelease} from '../server/asset-release.js';
 import {createTextworld} from '../server/index.js';
 import {chunkOf} from '../shared/regions.js';
 import {TraceIndex} from '../server/traces.js';
+import {read} from './sight/lens.mjs';
 import {look} from './sight/eyes.mjs';
 import {decide} from './sight/reader.mjs';
 
@@ -21,7 +22,7 @@ const sites={
   울산:[35.5395,129.3114],목포:[34.8118,126.3922],대구:[35.8714,128.6014],안동:[36.5684,128.7294],
   수원:[37.2635,127.0286],전주:[35.8242,127.148],창원:[35.2279,128.6818],청주:[36.6424,127.489],
 };
-const trials=[
+const firstRoutes=[
   ['서울','부산','강릉','하늘은 무슨 색이야?'],
   ['강릉','인천','광주','파도'],
   ['광주','부산','서울','뭐 먹을까?'],
@@ -35,6 +36,26 @@ const trials=[
   ['목포','원주','울산','비 온다'],
   ['제주','강릉','수원','다음 역은…'],
 ];
+// Keep a second set out of the calibration pass. It changes both the
+// handwriting pairings and which cities arrive first, second and third.
+const checkRoutes=[
+  ['창원','울산','부산','누구 있어요?'], ['인천','서울','수원','파도'],
+  ['대전','안동','청주','하늘은 무슨 색이야?'], ['대구','강릉','원주','달빛'],
+  ['부산','목포','광주','비 온다'], ['전주','청주','대전','안녕'],
+  ['수원','대전','서울','같이 산책 갈래?'], ['청주','인천','전주','뭐 먹을까?'],
+  ['원주','수원','안동','다음 역은…'], ['광주','제주','목포','파도'],
+  ['서울','대구','부산','비 온다'], ['강릉','울산','대구','하늘은 무슨 색이야?'],
+];
+const charts={
+  base:[],
+  // Dimensions sampled from the public chart. No text or user data.
+  december:[[3488,416,17,17],[3552,416,30,30]],
+  enlarged:[[3488,416,98,98]],
+};
+const chart=process.env.CHART||'base';
+if(!Object.hasOwn(charts,chart))throw new Error('Expected base, december or enlarged');
+const check=process.env.ROUTES==='check';
+const trials=check?checkRoutes:firstRoutes;
 // The four devices rotate independently of any knowledge of the paper.
 // These are fixed tasks, not representative survey respondents.
 const configs=[
@@ -45,7 +66,7 @@ const tmp=await mkdtemp(join(tmpdir(),'sight-'));
 const executable=join(tmp,'read');
 const frames=process.env.SHOTS || tmp;
 const logs=[];
-const align=process.env.STRATEGY==='align';
+const align=process.env.STRATEGY==='align', close=process.env.STRATEGY==='look';
 let browser;
 async function swipe(dev,w,h,{angle,n}) {
   const dx=Math.cos(angle),dy=Math.sin(angle);
@@ -80,14 +101,13 @@ async function visit(url,glass,city,config,prefix,opening) {
   const [latitude,longitude]=sites[city];
   const p=await browser.newPage({...devices['Pixel 7'],viewport:size,screen:size,deviceScaleFactor:2,
     locale:'ko-KR',permissions:['geolocation'],geolocation:{latitude,longitude,accuracy:40}});
-  const report={city,name,w,h,align,steps:[],errors:[]};
+  const report={city,name,w,h,align,close,steps:[],errors:[]};
   p.on('pageerror',e=>report.errors.push(e.message));
   const take=async step=>{
     const path=join(frames,prefix+'-'+step+'.png');
     const data=await p.screenshot({path});
-    const view=await glass.evaluate(look,{png:data.toString('base64'),w,h});
-    view.lines=JSON.parse(execFileSync(executable,[path],{encoding:'utf8',timeout:12000}));
-    return view;
+    const view=await glass.evaluate(look,{png:data.toString('base64'),w,h,close});
+    return read(executable,path,view,join(tmp,'rows.png'));
   };
   try {
     const dev=await p.context().newCDPSession(p);
@@ -99,7 +119,7 @@ async function visit(url,glass,city,config,prefix,opening) {
       const {caret,pitch,lines}=view;
       const choice=opening?(caret?{action:'open',x:Math.round(caret.x),y:Math.round(caret.y),text:opening}
         :{action:'no caret'}):decide(view);
-      report.steps.push({caret,pitch,lines,choice});
+      report.steps.push({caret,pitch,lines,choice,letters:view.letters,rings:view.rings});
       if(choice.action==='sweep' && i<4) {
         await swipe(dev,w,h,choice);
         await p.waitForTimeout(1160);
@@ -142,6 +162,11 @@ function judge(world,visits) {
 async function trial(staticRelease,glass,index) {
   const app=createTextworld({storagePath:':memory:',gmToken:'',staticRelease,metricsEnabled:false});
   try {
+    if(charts[chart].length) {
+      app.world.geography=charts[chart].map(r=>r.slice());
+      const extra=app.world.geography.reduce((n,r)=>n+r[2],0);
+      app.world.resize(4096+extra,2048+extra,[]);
+    }
     const url='http://127.0.0.1:'+(await app.listen(0,'127.0.0.1')).port+'/';
     const visits=[];
     for(let i=0;i<3;i++) {
@@ -150,7 +175,7 @@ async function trial(staticRelease,glass,index) {
       if(!v.wrote)break;
     }
     const result=judge(app.world,visits);
-    logs.push({index,visits,...result});
+    logs.push({index,chart,check,visits,...result});
     console.log(index,trials[index].join(' '),visits.map(v=>
       v.steps.map(s=>s.choice.text || (s.choice.n?'↔'+s.choice.n:s.choice.action)).join('/')).join(' | '),
       result.retained.join(','),result.flower?'✳':'·',result.links);

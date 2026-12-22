@@ -25,3 +25,12 @@ test('the response is chosen only from the most recent readable row on the glass
   assert.equal(read(line('모르는 글',136)).action,'lost');
   assert.equal(decide({...view,pitch:null,lines:[line('파도',110)]}).action,'lost');
 });
+
+test('the close reader uses an isolated row only above a matching hollow dot',()=>{
+  const v={...view,lines:[line('하늘은 무슨 색이야?',110)],letters:[line('노을빛',136)],rings:[spot(109,170)]};
+  const action=decide(v);
+  assert.deepEqual([action.aim,action.x,action.y,action.text],['ring',109,170,'곧 별이 뜨겠다']);
+  assert.equal(decide({...v,rings:[spot(209,170)]}).aim,undefined);
+  assert.equal(decide({...v,lines:[],letters:[]}).action,'lost');
+  assert.equal(decide({...v,marks:[spot(323,124,5,8,20),spot(318,124),spot(313,124)],lines:[],letters:[]}).action,'sweep');
+});

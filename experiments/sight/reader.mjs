@@ -1,7 +1,7 @@
 // Deliberately no imports. The only evidence on each turn is a single
 // screenshot (connected components and Vision lines). No intended opener,
 // place, map coordinates, number of previous writers or application state.
-export function trail({marks,w,h}) {
+export function trail({marks,w,h,rings}) {
   const hits=[];
   const margin=b=>Math.min(b.x,b.y,w-b.x,h-b.y);
   const small=marks.filter(b=>b.w<=4 && b.h<=4 && b.n>=3 && b.n<=13);
@@ -21,7 +21,11 @@ export function trail({marks,w,h}) {
       // Long dotted trails usually radiate out from the page centre.
       const ray=Math.atan2(a.y-h/2,a.x-w/2);
       const agree=Math.cos(ray-angle);
-      if(n===3 && agree<.8 || n===2 && margin(a)>19)continue;
+      if(n===3 && agree<.8)continue;
+      // A short trail can sit beside a cluster of controls. Require
+      // the same nearly horizontal dots as at the paper edge.
+      if(n===2 && margin(a)>19 && (!rings || Math.abs(dy)>1.1 || a.h<a.w ||
+          a.y>h*.35 || a.n<10 || margin(a)>82))continue;
       const score=n+(agree-off/3-Math.abs(d/n-5)/2)*.3;
       hits.push({x:a.x,y:a.y,score,angle,n});
     }
@@ -44,6 +48,18 @@ const phrases=[
 export function decide(view) {
   const {lines,w,h,pitch}=view;
   const mark=trail(view);
+  if(view.rings && pitch) {
+    for(const ring of view.rings) {
+      // Only pair a legible row with a visible printed dot directly
+      // underneath. Never seek or tap a marker in another browser.
+      for(const row of [...(view.letters||[]),...lines]) {
+        const y=(row.y+row.h/2)*h;
+        if(Math.abs(y+pitch-ring.y)>pitch*.36 || Math.abs(ring.x-row.x*w)>1.5*pitch)continue;
+        const phrase=phrases.find(([test])=>test.test(row.text.replace(/\s/g,'')));
+        if(phrase)return {action:'reply',text:phrase[1],x:Math.round(ring.x),y:Math.round(ring.y),read:row.text,aim:'ring'};
+      }
+    }
+  }
   const rows=lines.filter(line=>line.h*h>=10 && line.y*h>14 && line.y*h<h-30)
     .sort((a,b)=>b.y-a.y);
   for(const row of rows) {
@@ -52,8 +68,8 @@ export function decide(view) {
     const x=row.x*w+4,y=(row.y+row.h/2)*h+pitch;
     if(mark && mark.n===2 && (x<28 || (row.x+row.w)*w>w-16)) break;
     // If the next row starts right at an edge, pull it under a fingertip.
-    if(x<21 || x>w-26 || y>h-35 || y<58) {
-      return {action:'sweep',angle:x<21?Math.PI:x>w-26?0:y<58?-Math.PI/2:Math.PI/2,n:2,reason:'margin'};
+    if(x<21 || x>w-26 || y>h-35 || y<(view.rings?85:58)) {
+      return {action:'sweep',angle:x<21?Math.PI:x>w-26?0:y<85?-Math.PI/2:Math.PI/2,n:2,reason:'margin'};
     }
     // Never knowingly stamp a row that already contains ink.
     if(rows.some(r=>r!==row && Math.abs((r.y+r.h/2)*h-y)<pitch*.6 &&
