@@ -12,6 +12,7 @@ export async function buildAssets(root, directory = resolve(root, '.build')) {
   const entries = { entry: 'public/entry.js', app: 'public/app.js', cost: 'public/cost.js', gm: 'public/gm.js', gmstyle: 'public/gm.css', style: 'public/style.css', sarasa: 'public/fonts/sarasa.css' };
   // The worker that builds keyword-thing models; pages learn its hashed URL from a meta tag.
   if (existsSync(resolve(root, 'public/things-worker.js'))) entries.thingsworker = 'public/things-worker.js';
+  if (existsSync(resolve(root, 'public/land-worker.js'))) entries.landworker = 'public/land-worker.js';
   // Design labs are optional pages: built when present, never required.
   for (const [name, path] of [['notes', 'public/field-notes.js'], ['notesstyle', 'public/field-notes.css'], ['thingslab', 'public/things-lab.js'], ['thingslabstyle', 'public/things-lab.css']]) if (existsSync(resolve(root, path))) entries[name] = path;
   const result = await build({ absWorkingDir: root, entryPoints: entries,
@@ -44,7 +45,8 @@ export async function buildAssets(root, directory = resolve(root, '.build')) {
   await mkdir(resolve(directory, 'pages'), { recursive: true });
   for (const [url, body] of Object.entries(pages)) {
     const worker = urls['/things-worker.js'] ? `  <meta name="textworld-things-worker" content="${urls['/things-worker.js']}">\n` : '';
-    await writeFile(resolve(directory, 'pages', url.slice(1)), body.replace('</head>', `  <meta name="textworld-assets" content="${id}">\n${worker}</head>`));
+    const landWorker = urls['/land-worker.js'] ? `  <meta name="textworld-land-worker" content="${urls['/land-worker.js']}">\n` : '';
+    await writeFile(resolve(directory, 'pages', url.slice(1)), body.replace('</head>', `  <meta name="textworld-assets" content="${id}">\n${worker}${landWorker}</head>`));
   }
   const manifest = { schema: 1, id, urls, files, pages: Object.keys(pages) };
   await writeFile(resolve(directory, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

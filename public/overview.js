@@ -1,8 +1,9 @@
 // Torus overview: the whole toroidal world seen from outside.
 // The view rotates over the surface; the cursor never moves here. Closing
 // rotates back to the cursor and lands on the ordinary 2D view.
-import { CHART, geography } from '../shared/geography.js';
-import { LAND_WIDTH, LAND_HEIGHT, LAND_BITS } from './overview-land.js';
+import { LAND_WIDTH, LAND_HEIGHT } from './overview-land.js';
+import { land, bilinear } from './overview-raster.js';
+import { projectLand } from './land-sampling.js';
 import { PROFILE_COLORS } from '/shared/profile-colors.js';
 
 const FOV = 34 * Math.PI / 180, TUBE = 2;
@@ -57,18 +58,6 @@ function paintSky(layer) {
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 const PALETTE_RGB = PROFILE_COLORS.map(color => rgb(color.ink)), NEUTRAL = rgb('#202020');
 const hash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
-const land = (() => {
-  const raw = atob(LAND_BITS), out = new Float32Array(LAND_WIDTH * LAND_HEIGHT);
-  for (let k = 0; k < out.length; k++) out[k] = (raw.charCodeAt(k >> 3) >> (k & 7)) & 1;
-  return out;
-})();
-function bilinear(grid, cols, rows, u, v) {
-  const x = wrapUnit(u) * cols - .5, y = wrapUnit(v) * rows - .5;
-  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-  const at = (i, j) => grid[((j % rows + rows) % rows) * cols + ((i % cols + cols) % cols)];
-  return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
-}
-
 // Plane → cylinder → torus. a is along the toroidal direction, b along the poloidal one.
 export function morph(a, b, s1, s2, R, r = TUBE) {
   let y, z;
@@ -169,33 +158,29 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
       if (p>0) schedule();
     }).catch(()=>{});
   }
-  let chartEpoch = null, surfaceLand = land, sampling = 0;
-  // Resample coastlines once per topology. The activity grid is already in
-  // the new coordinates and must never be warped a second time. Bound each
-  // batch so neither a gesture nor text input waits for the full raster.
+  let chartEpoch = null, surfaceLand = land, sampling, mappedLand=false, previewLand=false;
+  // Leave the last coastline in place during a small topology change.
+  // The activity grid already lives on the new chart; never warp it twice.
   function setWorld(world) {
     if (world.epoch === chartEpoch) return;
     chartEpoch = world.epoch;
     orientation = null; captions=[]; locality='';
     chartNames(world);
     summary = null;
-    clearTimeout(sampling);
-    surfaceLand = land;
-    if (!world.geography?.length) { if (p > 0) schedule(); return; }
-    const map = geography(world), next = new Float32Array(land.length);
-    let k = 0;
-    const sample = () => {
-      const start = performance.now();
-      while (k < next.length) {
-        const q = map.inverse((k % LAND_WIDTH + .5) * world.width / LAND_WIDTH,
-          (Math.floor(k / LAND_WIDTH) + .5) * world.height / LAND_HEIGHT);
-        next[k++] = bilinear(land, LAND_WIDTH, LAND_HEIGHT, q.x / CHART.width, q.y / CHART.height);
-        if ((k & 127) === 0 && performance.now()-start >= 3) break;
-      }
-      if (k < next.length) sampling = setTimeout(sample, 12);
-      else { surfaceLand = next; if (p > 0) schedule(); }
-    };
-    sampling = setTimeout(sample, 120);
+    sampling?.();
+    sampling=undefined;
+    mappedLand=previewLand=false;
+    if (!world.geography?.length) {
+      surfaceLand=land;
+      if (p>0) schedule();
+      return;
+    }
+    sampling=projectLand(world,(field,preview)=>{
+      surfaceLand=field;
+      mappedLand=!preview;
+      previewLand=preview;
+      if (p>0) schedule();
+    });
   }
   let p = 0, target = 0, driven = false, du = 0, dv = 0, vu = 0, vv = 0, last = 0, frame = null, summary = null, refresh = null;
   let lastCursor = null, pointCount = 0, buffers = null, programs = null, gridKey = '', mesh = null, cssSize = { width: 1, height: 1 }, dpr = 1;
@@ -572,7 +557,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
       driven = true; p = progress; target = progress; follow(); schedule();
     },
     release() { if (driven) release(); },
-    inspect: () => ({ progress: p, chartEpoch, locality, captions, mappedLand: surfaceLand !== land, cursor: lastCursor && { x: lastCursor.x, y: lastCursor.y }, sky: skyShift(1) }),
+    inspect: () => ({ progress: p, chartEpoch, locality, captions, mappedLand, previewLand, cursor: lastCursor && { x: lastCursor.x, y: lastCursor.y }, sky: skyShift(1) }),
   };
   return api;
 }
