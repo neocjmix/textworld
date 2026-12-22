@@ -26,6 +26,7 @@ import { expire, EXPIRY_BATCH } from './expiration.js';
 import { attachWeathering, weatheringConfig } from './weathering/runtime.js';
 import { pruneRecords } from './retention.js';
 import { DENSITY } from './density.js';
+import { reshapeRegion } from './regional-resize.js';
 import { RegionalDensity } from './regional-density.js';
 import { TraceIndex } from './traces.js';
 import { horizonPackets } from './horizon.js';
@@ -693,7 +694,19 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     try {
       if (regional && world.now() >= regional.nextAt) {
         const due = regional.observe();
-        if (due) measurements.record('regional.demand', due.delta);
+        if (due && world.width >= 4096 && world.height >= 2048) {
+          measurements.record('regional.demand', Math.abs(due.delta));
+          if (process.env.TEXTWORLD_REGIONAL !== 'observe') {
+            const resized = await reshapeRegion(world, peers, regional, due);
+            if (resized.changed) {
+              measurements.record(resized.step > 0 ? 'regional.growth' : 'regional.shrink');
+              measurements.record('topology.area_delta', Math.abs(resized.width * resized.height - resized.from.width * resized.from.height));
+              measurements.record(resized.step > 0 ? 'topology.growth' : 'topology.shrink');
+              return;
+            }
+            measurements.record('regional.deferred');
+          }
+        }
       }
       const result = await adaptOnline(world, peers, { record:(name,value) => measurements.record(name,value) });
       measurements.record('density.actual', result.density);

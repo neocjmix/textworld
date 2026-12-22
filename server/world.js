@@ -2,6 +2,7 @@ import { firstFreshVersion, indexMaintenance } from './retention.js';
 import { remesh } from './topology.js';
 import { selectResize } from './resize-plan.js';
 import { recoverResizeTables } from './resize-staging.js';
+import { regionalFloor } from './regional-density.js';
 import { DensityController, inkArea } from './density.js';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, randomInt } from 'node:crypto';
@@ -431,7 +432,8 @@ export class World {
     return result;
   }
   adapt(peers = [], { cooldown, seed = randomInt(0, 4294967296) } = {}) {
-    const control = this.densityController.decide({ now: this.now(), occupied: this.ink,
+    const floor = this.geography?.length ? regionalFloor(this.geography) : undefined;
+    const control = this.densityController.decide({ floor, now: this.now(), occupied: this.ink,
       width: this.width, height: this.height, lastResize: this.lastResize, cooldown });
     if (control.reason !== 'due') return control;
     const selected = selectResize(this.cells, this.metadata(), control, seed);

@@ -1,0 +1,209 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { cellKey, wrap, occupiedCell } from '../shared/world.js';
+import { geography } from '../shared/geography.js';
+import { ResizeStaging, releaseRetired } from './resize-staging.js';
+import { allocate } from './regional-density.js';
+import { inkArea } from './density.js';
+
+const keyOf = (x,y,size) => wrap(y,size.height)*size.width + wrap(x,size.width);
+const around = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1],[-2,0],[2,0],[0,-2],[0,2]];
+const nudge = [[0,0],[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1],[-2,0],[2,0],[0,-2],[0,2]];
+const occupied = (c) => c && occupiedCell(c);
+
+// A resize is sparse. Walk connected islands of ink (including explicit spaces,
+// CJK tails and one-cell gaps). Lift neighbours as we walk so lines across both
+// seams keep the same shape. A component winding all the way around the torus
+// has no rigid embedding after a circumference change: wait rather than cut it.
+export function* layoutSteps(source, from, to) {
+  const before = geography(from), after = geography(to);
+  const xy = (x,y) => {
+    const q = before.inverse(x+.5,y+.5);
+    const p = after.forward(q.x,q.y);
+    return {x:p.x-.5, y:p.y-.5};
+  };
+  const positions = new Map(), islands = [], blanks = [];
+  let count = 0;
+  for (const c of source) {
+    if (occupied(c)) positions.set(keyOf(c.x,c.y,from), {c, island:null});
+    else blanks.push(c);
+    if (!(++count%192)) yield;
+  }
+  for (const node of positions.values()) {
+    if (node.island) continue;
+    const island = {nodes:[node],sx:0,sy:0};
+    node.island = island; node.x = node.c.x; node.y = node.c.y;
+    for (let i=0;i<island.nodes.length;i++) {
+      const it = island.nodes[i];
+      island.sx += it.x; island.sy += it.y;
+      for (const [dx,dy] of around) {
+        const x = it.x+dx, y = it.y+dy;
+        const other = positions.get(keyOf(x,y,from));
+        if (!other) continue;
+        if (other.island) {
+          if (other.island !== island || other.x !== x || other.y !== y) return null;
+        } else {
+          other.x = x; other.y = y; other.island = island; island.nodes.push(other);
+        }
+      }
+      if (!(++count%192)) yield;
+    }
+    islands.push(island);
+  }
+  // Reserve larger phrases first. Avoid joining two unrelated words or sitting
+  // one row on top of another during contraction. No glyph can be displaced
+  // from the rest of its island to rescue a colliding plan.
+  islands.sort((a,b) => b.nodes.length - a.nodes.length || a.sy-b.sy || a.sx-b.sx);
+  const cells = new Map(), reserved = new Set(), taken = new Set();
+  let ink = 0;
+  for (const island of islands) {
+    const cx = island.sx/island.nodes.length, cy = island.sy/island.nodes.length;
+    const loc = xy(cx,cy);
+    // Apply a single integer translation even when the centroid is fractional.
+    const dx0 = Math.round(loc.x-cx), dy0 = Math.round(loc.y-cy);
+    let found = false;
+    for (const [ox,oy] of nudge) {
+      const dx=dx0+ox, dy=dy0+oy;
+      let ok=true;
+      for (const it of island.nodes) {
+        if (reserved.has(keyOf(it.x+dx,it.y+dy,to))) { ok=false; break; }
+        if (!(++count%256)) yield;
+      }
+      if (ok) { island.dx=dx; island.dy=dy; found=true; break; }
+    }
+    if (!found) return null;
+    for (const it of island.nodes) {
+      const x=wrap(it.x+island.dx,to.width), y=wrap(it.y+island.dy,to.height);
+      const id = keyOf(x,y,to);
+      if (taken.has(id)) return null;
+      taken.add(id);
+      it.at = {x,y};
+      const c = { ...it.c, x, y };
+      if (c.width === 0) c.leadX = wrap(x-1,to.width);
+      cells.set(cellKey(x,y),c); ink += inkArea(c);
+      reserved.add(id);
+      for (const [ox,oy] of around) reserved.add(keyOf(x+ox,y+oy,to));
+      if (!(++count%128)) yield;
+    }
+  }
+  function point(x,y) {
+    const it = positions.get(keyOf(x,y,from));
+    if (it) return {...it.at};
+    // Preserve a caret following a line or between two halves of a draft.
+    for (const [dx,dy] of around) {
+      const near = positions.get(keyOf(x+dx,y+dy,from));
+      if (near) {
+        const a = wrap(near.at.x-dx,to.width), b = wrap(near.at.y-dy,to.height);
+        if (!taken.has(keyOf(a,b,to))) return {x:a,y:b};
+      }
+    }
+    const dest = xy(x,y);
+    const target = {x:wrap(Math.round(dest.x),to.width),y:wrap(Math.round(dest.y),to.height)};
+    for (const [dx,dy] of nudge) {
+      if (!taken.has(keyOf(target.x+dx,target.y+dy,to))) {
+        return {x:wrap(target.x+dx,to.width),y:wrap(target.y+dy,to.height)};
+      }
+    }
+    return target;
+  }
+  // Preserve live deletion marks where there is still blank paper. They have
+  // no occupancy and can never replace a character or its continuation.
+  for (const old of blanks) {
+    const p = point(old.x,old.y), id = cellKey(p.x,p.y);
+    if (!cells.has(id)) cells.set(id,{...old,...p});
+    if (!(++count%192)) yield;
+  }
+  for (const it of positions.values()) {
+    const { c, at } = it;
+    const atCell = cells.get(cellKey(at.x,at.y));
+    if (!atCell || c.version !== atCell.version || c.text !== atCell.text) return null;
+    if (c.width === 2) {
+      const tail = cells.get(cellKey(wrap(at.x+1,to.width),at.y));
+      if (tail?.width !== 0 || tail.leadX !== at.x || tail.version !== c.version) return null;
+    }
+    if (c.width === 0) {
+      const head = cells.get(cellKey(wrap(at.x-1,to.width),at.y));
+      if (head?.width !== 2 || head.version !== c.version || c.leadX !== wrap(c.x-1,from.width)) return null;
+    }
+    if (!(++count%192)) yield;
+  }
+  return {
+    geography:to.geography, cells, ink, point, cursor:({x,y}) => point(x,y),
+    // Empty space is elastic. Conservatively send a new observation instead
+    // of claiming that every empty address retained a rigid translation.
+    translates:() => false,
+    summary:{strategy:'regional-islands-v1',seed:0, horizontalSeams:0, verticalSeams:0,
+      lostTextCells:0, brokenAdjacencies:0, survivingCells:positions.size, destroyedCells:0},
+  };
+}
+
+export function layout(source, from, to) {
+  const steps = layoutSteps(source,from,to);
+  for (;;) { const next = steps.next(); if (next.done) return next.value; }
+}
+
+// Only the finished scratch table can go live. Any input, expiry, stale epoch,
+// cancellation or unsafe fit while planning invalidates the whole attempt.
+// A rejected attempt consumes no allocation; the next sample tries again.
+export function reshapeRegion(world, getPeers, controller, decision, { pause=nextTurn, sliceMs=3 } = {}) {
+  if (world.resizeJob) return world.resizeJob.done;
+  const from = world.metadata(), epoch = world.epoch, seq = world.seq;
+  const job = { cancelled:false, capture() {} };
+  world.resizeJob = job;
+  const stale = () => job.cancelled || world.epoch !== epoch || world.seq !== seq;
+  const deferred = { changed:false,reason:'superseded' };
+  job.done = (async () => {
+    let staging;
+    try {
+      await releaseRetired(world.db,job,pause);
+      if (stale()) return deferred;
+      let plan, to, step = decision.delta;
+      // A thinner valid change beats a larger unsafe one.
+      while (step) {
+        to = allocate(from,{...decision,delta:step});
+        const steps = layoutSteps(world.cells.values(),from,to);
+        let started = performance.now();
+        for (;;) {
+          const next = steps.next();
+          if (next.done) { plan = next.value; break; }
+          if (performance.now()-started >= sliceMs) {
+            await pause();
+            if (stale()) return deferred;
+            started = performance.now();
+          }
+        }
+        if (plan) break;
+        step = Math.trunc(step/2);
+      }
+      if (!plan || plan.ink !== world.ink) return {changed:false,reason:'protected'};
+      staging = new ResizeStaging(world.db);
+      const pending = plan.cells.values();
+      while (true) {
+        const started=performance.now();
+        let done=false;
+        world.db.exec('BEGIN IMMEDIATE');
+        try {
+          do {
+            const next = pending.next();
+            if (next.done) { done=true; break; }
+            staging.put(next.value);
+          } while (performance.now()-started < sliceMs);
+          world.db.exec('COMMIT');
+        } catch (error) { world.db.exec('ROLLBACK'); throw error; }
+        if (done) break;
+        await pause();
+        if (stale()) return deferred;
+      }
+      if (stale()) return deferred;
+      const clocks = controller.transaction(decision.key,world.now(),to);
+      plan.install = () => { staging.install(); clocks.install(); };
+      const result = world.resize(to.width,to.height,getPeers(),{ prepared:plan,seed:0 });
+      clocks.published();
+      await releaseRetired(world.db,job,pause);
+      return Object.assign(result,{ step, preservation:'text' });
+    } finally {
+      try { await staging?.discard(job,pause); }
+      finally { world.resizeJob = null; }
+    }
+  })();
+  return job.done;
+}

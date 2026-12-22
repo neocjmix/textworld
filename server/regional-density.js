@@ -147,7 +147,7 @@ export class RegionalDensity {
     const saved = this.encode(this.world.epoch+1,clocks,now);
     return {
       install: () => this.world.statement(saveSQL).run(saved),
-      published: () => { this.clocks = clocks; this.lastPublish = now; this.saved = saved; this.ink.reset(); },
+      published: () => { this.clocks = clocks; this.lastPublish = now; this.saved = saved; if (this.ink.epoch !== this.world.epoch) this.ink.reset(); },
     };
   }
 }
