@@ -1,4 +1,4 @@
-import { clippedLine, groupCut, replyInView } from './read-line.js';
+import { acrossRim, clippedLine, groupCut, replyInView } from './read-line.js';
 import { nextDot, hitDot, confirmDot, freeRow } from './reply-dot.js';
 import { stanzaAt, verseMark, drawVerse } from './acrostic.js';
 import { threadMarks, drawThread } from './word-thread.js';
@@ -166,8 +166,8 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     const off=room && knows ? null : glass.find(p=>!p.inside);
     let cut;
     if (note || invite && !contact) {
-      if (people.length<3 && !marks.length && (!off || heads.every(c=>centre(c).inside)))
-        cut=groupCut(state,shown,centre,obstacles,people);
+      if (people.length<3 && !marks.length)
+        cut=groupCut(state,off ? heads : shown,centre,obstacles,people);
       if(cut)marks.push({...cut,key:'row-cut/'+traceKey(heads.at(-1)),first:color(heads.at(-2)),
         second:color(heads.at(-1)),paired:true,edge:true,cut:true,unseen:!!note});
       else if (off) bearings.push({...off,color:color(heads.at(-2)),second:color(heads.at(-1)),unseen:!!note});
@@ -192,6 +192,10 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     // Once a second human joins, leave only their shared ink. The
     // resident neither joins the flower nor gets a second bracket.
     if (resident && b && (linked.has(traceKey(b)) || threads.some(t=>t.next===b))) continue;
+    if (resident && b && marks.some(m=>m.cut && m.paired) &&
+        groups.some(([rows])=>find(state,rows[0])===b)) continue;
+    if (resident && b && !leftBehind?.[2] && find(state,leftBehind?.[0])===b &&
+        !replyInView(state,b,onPage)) continue;
     const p = onPage(a), q = onPage(e);
     const own=memory?.own(e.version);
     const unseen=!!b && memory?.waiting(e.version,b.version);
@@ -251,11 +255,9 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     const [a,e]=leftBehind.map(c=>find(state,c));
     if (a && e) {
       const p=onPage(a),q=onPage(e);
-      if (!p.inside && !q.inside) bearings.push({...p,color:color(a)});
-      else if (p.inside!==q.inside) {
-        const cut=clippedLine(p,q,e,state,obstacles,people);
-        if (cut) marks.push({...cut,edge:true,cut:true,key:'cut/'+traceKey(e),first:color(a)});
-      }
+      const cut=acrossRim(p,q,e,state,obstacles,people) || clippedLine(p,q,e,state,obstacles,people);
+      if (cut) marks.push({...cut,edge:true,cut:true,key:'cut/'+traceKey(e),first:color(a)});
+      else if (!p.inside && !q.inside) bearings.push({...p,color:color(a)});
     }
   }
   const cols = chunkColumns(world.width);
@@ -370,7 +372,7 @@ export function createTraceLayer(host, repaint) {
         const [a,b] = svg.children;
         a.setAttribute('stroke',first); b.setAttribute('stroke',second || first);
         if (p.edge) {
-          a.setAttribute('d',p.cut?'M-5 0h.3M0 0h.3':second?'M-6 -2h.3M-1 -2h.3M4 -2h.3':'M-6 0h.3M-1 0h.3M4 0h.3');
+          a.setAttribute('d',p.cut?'M-6 0h.3M-.5 0h.3':second?'M-6 -2h.3M-1 -2h.3M4 -2h.3':'M-6 0h.3M-1 0h.3M4 0h.3');
           b.setAttribute('d',p.cut?'M4 -3l3 3-3 3':second?'M-6 3h.3M-1 3h.3M4 3h.3M9 -3l3 3-3 3':'M9 -3l3 3-3 3');
           a.setAttribute('transform','rotate(' + p.angle * 180 / Math.PI + ')');
           b.setAttribute('transform','rotate(' + p.angle * 180 / Math.PI + ')');

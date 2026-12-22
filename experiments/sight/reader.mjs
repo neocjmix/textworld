@@ -45,7 +45,14 @@ const phrases=[
   [/별빛/, '반짝'], [/달빛/, '별빛'],
   [/고래/, '래퍼'], [/최고/, '고래'],
 ];
-export function decide(view) {
+const luck=[
+  [/앉아도/, '같이 가자'], [/막차|한자리/, '옆에 앉아도 돼?'],
+  [/산책중/, '나도 걷는 중'], [/햇살/, '산책 중이야'],
+  [/반씩/, '이쪽으로 와'], [/두그릇/, '김치도 같이'],
+  ...phrases,
+];
+export function decide(view,dawn=false) {
+  const words=dawn?luck:phrases;
   const {lines,w,h,pitch}=view;
   const mark=trail(view);
   if(view.rings && pitch) {
@@ -55,7 +62,7 @@ export function decide(view) {
       for(const row of [...(view.letters||[]),...lines]) {
         const y=(row.y+row.h/2)*h;
         if(Math.abs(y+pitch-ring.y)>pitch*.36 || Math.abs(ring.x-row.x*w)>1.5*pitch)continue;
-        const phrase=phrases.find(([test])=>test.test(row.text.replace(/\s/g,'')));
+        const phrase=words.find(([test])=>test.test(row.text.replace(/\s/g,'')));
         if(phrase)return {action:'reply',text:phrase[1],x:Math.round(ring.x),y:Math.round(ring.y),read:row.text,aim:'ring'};
       }
     }
@@ -63,7 +70,7 @@ export function decide(view) {
   const rows=lines.filter(line=>line.h*h>=10 && line.y*h>14 && line.y*h<h-30)
     .sort((a,b)=>b.y-a.y);
   for(const row of rows) {
-    const phrase=phrases.find(([test])=>test.test(row.text.replace(/\s/g,'')));
+    const phrase=words.find(([test])=>test.test(row.text.replace(/\s/g,'')));
     if(!phrase || !pitch) continue;
     const x=row.x*w+4,y=(row.y+row.h/2)*h+pitch;
     if(mark && mark.n===2 && (x<28 || (row.x+row.w)*w>w-16)) break;

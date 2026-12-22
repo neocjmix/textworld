@@ -374,3 +374,33 @@ test('a very long row requires a legible start rather than an impossible fit',t=
   state.camera.x=-9;
   assert.deepEqual(notice(),[a.version,b.version]);
 });
+
+test('a bot label cannot swallow the last direction at the top or bottom of the page',t=>{
+  const {write,state,index}=setup(t);
+  write('gm',1017,509,'봇·오늘의 행운은…','invitation');
+  const reply=write('a',1,510,'잠깐의 햇살')[0];
+  const visitor={horizon:true,peer:{id:'visitor',x:0,y:0}};
+  const data=()=>index.sample(new Map())(visitor,state.regions.chunks,true);
+  const dots=holes=>traceMarks(state,data(),[],holes);
+  assert.equal(data()[4][0][2],reply.version);
+  for(const y of [2,842,853]) {
+    state.camera.y=510.5-y/26;
+    const turn=dots([]).find(m=>m.cut);
+    assert.ok(turn,'at '+y+' '+JSON.stringify(dots([])));
+    assert.equal(turn.edge,true);
+    assert.equal(Math.sign(Math.sin(turn.angle)),Math.sign(y-422));
+    assert.equal(!!dots([{left:0,right:390,top:0,bottom:844}]).find(m=>m.cut),false);
+    assert.ok(!dots([]).some(m=>m.note));
+  }
+  state.camera.y=510.5;
+  const dock={left:245,right:306,top:60,bottom:205};
+  const under=dots([dock]).find(m=>m.cut);
+  assert.ok(under.angle<0 && Math.cos(under.angle)>.5);
+  state.camera.y=500;
+  assert.equal(dots([]).some(m=>m.cut),false);
+  write('b',1,511,'산책 중이야');
+  state.camera.x=-34;
+  state.camera.y=511.5-850/26;
+  const corner=dots([]).find(m=>m.cut);
+  assert.ok(corner?.paired && corner.angle>0 && corner.angle<Math.PI/2);
+});

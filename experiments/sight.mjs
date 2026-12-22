@@ -11,6 +11,7 @@ import {buildAssets} from '../scripts/build-assets.mjs';
 import {readAssetRelease} from '../server/asset-release.js';
 import {createTextworld} from '../server/index.js';
 import {chunkOf} from '../shared/regions.js';
+import {gpsToCell} from '../shared/world.js';
 import {TraceIndex} from '../server/traces.js';
 import {read} from './sight/lens.mjs';
 import {look} from './sight/eyes.mjs';
@@ -73,7 +74,13 @@ const posts=[
   ['목포','광주','전주','제주','손편지'],
   ['원주','청주','대전','서울','눈사람'],
 ];
-const trials=verse ? posts : check?checkRoutes:firstRoutes;
+// The resident leaves a single prompt on otherwise blank paper. Location,
+// reply shapes and widths change. The second and third visits still use
+// only GPS, pixels, and a pre-registered short set of possible phrases.
+const dawn=process.env.SCENE==='dawn';
+const fortunate=['막차에 딱 한 자리','잠깐의 햇살','우산 하나 있어','따뜻한 국수'];
+const dawnRoutes=checkRoutes.map(([a,b,c],i)=>[a,b,c,fortunate[i%fortunate.length]]);
+const trials=verse ? posts : dawn ? dawnRoutes : check?checkRoutes:firstRoutes;
 // The four devices rotate independently of any knowledge of the paper.
 // These are fixed tasks, not representative survey respondents.
 const configs=[
@@ -84,7 +91,7 @@ const tmp=await mkdtemp(join(tmpdir(),'sight-'));
 const executable=join(tmp,'read');
 const frames=process.env.SHOTS || tmp;
 const logs=[];
-const align=!verse && process.env.STRATEGY==='align', close=verse || process.env.STRATEGY==='look';
+const align=!verse && !dawn && process.env.STRATEGY==='align', close=verse || dawn || process.env.STRATEGY==='look';
 let browser;
 async function swipe(dev,w,h,{angle,n}) {
   const dx=Math.cos(angle),dy=Math.sin(angle);
@@ -140,7 +147,7 @@ async function visit(url,glass,city,config,prefix,opening) {
       const view=await take(i);
       const {caret,pitch,lines}=view;
       const choice=opening?(caret?{action:'open',x:Math.round(caret.x),y:Math.round(caret.y),text:opening}
-        :{action:'no caret'}):verse ? rightOfWord(view) || follow(view) : decide(view);
+        :{action:'no caret'}):verse ? rightOfWord(view) || follow(view) : decide(view,dawn);
       report.steps.push({caret,pitch,lines,choice,letters:view.letters,rings:view.rings});
       if(choice.action==='sweep' && i<4) {
         await swipe(dev,w,h,choice);
@@ -170,7 +177,7 @@ async function visit(url,glass,city,config,prefix,opening) {
 function judge(world,visits) {
   const groups=new Map(),chunks=new Set();
   for(const c of world.cells.values()) {
-    if(!c.width)continue;
+    if(!c.width || dawn && c.author==='automatic')continue;
     chunks.add(chunkOf(c.x,c.y,world.width));
     if(!groups.has(c.author))groups.set(c.author,[]);
     groups.get(c.author).push(c);
@@ -192,6 +199,13 @@ async function trial(staticRelease,glass,index) {
       if(chart==='epoch140') app.world.projection=1;
       const extra=app.world.geography.reduce((n,r)=>n+r[2],0);
       app.world.resize(4096+extra,2048+extra,[]);
+    }
+    if(dawn) {
+      const {world}=app;
+      const p=gpsToCell(...sites[trials[index][0]],world);
+      world.weathering.automaticAuthors.add('automatic');
+      world.applyWrite({author:'automatic',id:'automatic:invitation:dawn',text:'봇·오늘의 행운은…',
+        x:p.x-[3,8,3][Math.floor(index/4)],y:p.y-(index>=8?2:1),epoch:world.epoch});
     }
     const url='http://127.0.0.1:'+(await app.listen(0,'127.0.0.1')).port+'/';
     const visits=[];
@@ -217,7 +231,7 @@ async function trial(staticRelease,glass,index) {
       return;
     }
     const result=judge(app.world,visits);
-    logs.push({index,chart,projection:app.world.projection,check,visits,...result});
+    logs.push({index,chart,projection:app.world.projection,check,dawn,visits,...result});
     console.log(index,trials[index].join(' '),visits.map(v=>
       v.steps.map(s=>s.choice.text || (s.choice.n?'↔'+s.choice.n:s.choice.action)).join('/')).join(' | '),
       result.retained.join(','),result.flower?'✳':'·',result.links);
