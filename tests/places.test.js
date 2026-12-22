@@ -42,3 +42,13 @@ test('place pens leave ink, the cursor, peers and their bearings alone', () => {
   const moved = placeLayout(points,{...state,scenery:[roof]},[],[]).find(p=>p.label==='서울');
   assert.ok(!moved.room || moved.room.dy > 0 || moved.room.small);
 });
+
+test('the other writer’s name moves below the cursor when it would cover a question', async () => {
+  const {namePlacement} = await import('../public/name-placement.js');
+  const cells = new Map(), peer = { x:1,y:0 };
+  for (let i = -9; i <= 9; i++) cells.set(cellKey((base.width+i)%base.width,base.height-1),{ text:'?' });
+  const next = () => namePlacement(peer,150,180,34,{...state,cells,taken:[]});
+  assert.ok(next().bounds.y > 180);
+  for (let i = -9; i <= 9; i++) cells.set(cellKey((base.width+i)%base.width,1),{ text:'글' });
+  assert.equal(next(),null);
+});

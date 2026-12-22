@@ -73,6 +73,41 @@ try {
   const arrived = await state(reader);
   assert.ok(Math.abs(arrived.cursor.x - 3560) < 20);
   await take(reader, '02-arrival');
+  // There is no answer button. These are plain writes with ordinary cursors.
+  await a.touchscreen.tap(182,402);
+  await a.keyboard.insertText('지금 어디로 가요?');
+  await reader.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t => !t.paired && !t.edge), null, {timeout:4800});
+  // The first partial view sees the opening brace even with the terminal
+  // punctuation just outside the clip. One short pull reveals the whole line.
+  await touch('touchStart', 250);
+  for (let i=1; i<=4; i++) await touch('touchMove', 250-27*i);
+  await touch('touchEnd');
+  await reader.waitForTimeout(220);
+  await take(reader, '02b-open');
+  await go(b,3560,400);
+  await b.touchscreen.tap(185,390);
+  await b.keyboard.insertText('바다가 보이는 쪽으로');
+  if (process.env.DEBUG_EXPLORATION) {
+    await reader.waitForTimeout(1200);
+    for (const [i,p] of [a,b,reader].entries()) {
+      const s=await state(p);
+      console.log('traces', i, s.discovery.traces, s.cursor,s.camera,s.cells.length,errors);
+      await take(p,'trace-'+i);
+    }
+  }
+  for (const p of [a,b,reader]) await p.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t => t.paired), null, {timeout:4500});
+  await take(reader, '02c-answer');
+  assert.equal(app.world.getCell(3560,399).text,'지');
+  assert.equal(app.world.getCell(3560,400).text,'바');
+  assert.notEqual(app.world.getCell(3560,399).author,app.world.getCell(3560,400).author);
+  await go(reader,3500,399);
+  await reader.waitForFunction(() => window.textworld.inspect().discovery.traces.length === 0, null, {timeout:4000});
+  // Revisit from shared world cells after both authors have moved away.
+  await go(a, 3602,380);
+  await go(b, 3604,380);
+  await go(reader, 3567,404);
+  await reader.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t => t.paired), null, {timeout:4600});
+  await take(reader, '02d-return');
   await go(reader, 2, 400);
   await go(a, 4040, 400);
   await waitTotal(reader, 1);

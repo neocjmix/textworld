@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { World } from '../server/world.js';
+import { TraceIndex, browserInk, readTrace } from '../server/traces.js';
+import { chunkOf } from '../shared/regions.js';
+import { traceMarks } from '../public/trace-marks.js';
+
+function fixture(t) {
+  const w = new World({ width:1024, height:512 });
+  t.after(() => w.db.close());
+  const index = new TraceIndex(w);
+  let i = 0;
+  const write = (who, x, y, text, kind='input') => {
+    const result = w.applyWrite({ author:who,id:who+':'+kind+':'+(++i),epoch:w.epoch,x,y,text });
+    index.changed(result.cells);
+    return result.cells;
+  };
+  return {w,index,write};
+}
+
+test('a question survives wrap and same author does not complete it', t => {
+  const {w,write} = fixture(t);
+  const q = write('a',1019,511,'어디로?').at(-1);
+  assert.ok(browserInk(q));
+  assert.equal(readTrace(w,q).anchor.x,1019);
+  w.setAuthorPalette('a', 6);
+  write('a',1019,0,'여기');
+  assert.equal(readTrace(w,q).reply,null);
+  write('b',1019,0,'저기');
+  assert.equal(readTrace(w,q).reply.author,'b');
+  write('c',1019,0,'동쪽','play');
+  assert.equal(readTrace(w,q).reply,null);
+});
+
+test('a resident ellipsis accepts an inline ending while automated chatter is not a destination', t => {
+  const {w,write} = fixture(t);
+  const q = write('gm',35,36,'그때 나는…','invitation').find(c=>c.text==='…');
+  assert.ok(readTrace(w,q).resident);
+  write('a', q.x+q.width,36,'바람이었지');
+  assert.equal(readTrace(w,q).reply.author,'a');
+  const junk = write('api',40,40,'누구?','agent').at(-1);
+  assert.equal(readTrace(w,junk),null);
+  assert.equal(readTrace(w,write('b',4,7,'?')[0]),null);
+});
+
+test('outside a subscription only a bin and palette travel, inside only current cells, overwrite retracts the link', t => {
+  const {w,index,write} = fixture(t);
+  const q = write('a',64,35,'바람이 불까요?').at(-1);
+  const actor = {peer:{x:5,y:35,id:'reader'}};
+  const key = chunkOf(q.x,q.y,w.width);
+  assert.deepEqual(index.sample()(actor,new Set()), [[],[[key,0]]]);
+  assert.equal(index.sample()({peer:{...actor.peer,id:'a'}},new Set()),null);
+  write('b',65,36,'불어요');
+  assert.equal(index.sample()(actor,new Set()),null);
+  const traces = index.sample()(actor,new Set([key]));
+  const state = {world:w,camera:{x:58,y:25},cell:{width:9,height:26},size:{width:390,height:844},regions:{versions:new Map(),chunks:new Map()},
+    cells:w.cells,cursor:{x:66,y:42}};
+  assert.ok(traceMarks(state,traces,[],[])[0].paired);
+  write('b',q.x,q.y,'!');
+  assert.equal(traceMarks(state,traces,[],[]).length,0);
+  assert.equal(index.sample(),null);
+});

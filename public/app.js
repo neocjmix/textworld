@@ -8,6 +8,7 @@ import { createNativeInput } from './native-input.js';
 import { projectLocalCells } from './local-world.js';
 import { createNativeSurface } from './native-surface.js';
 import { createCameraMotion } from './camera-motion.js';
+import { namePlacement } from './name-placement.js';
 import { cursorFill, createPeerCursorLayer } from './cursor-colors.js';
 import { jumpPose, JUMP_DURATION } from './jump-motion.js';
 import { createActionButton } from './action-button.js';
@@ -588,19 +589,19 @@ function draw(cameraFrame = false) {
       }
     }
     glyphs.sort((a, b) => a.py - b.py || a.px - b.px);
-    ctx.font = '10px Arial';
-    let order = 0;
-    for (const peer of peers.values()) {
-      if (peer.id === selfId) continue;
-      const width = labelWidth(peer.name || '방문자');
-      for (const y of visibleInstances(peer.y, world.height, startY, camera.y + v.rows)) {
-        for (const x of visibleInstances(peer.x, world.width, startX, camera.x + v.cols)) {
-          const px = (x - camera.x) * d.width, py = (y - camera.y) * d.height;
-          cursors.push({ key: `p:${peer.id}:${x},${y}`, paint: `${order}:${peer.color}:${peer.name}`, peer, px, py,
-            bounds: { x: px - 2, y: py - 17, width: Math.max(d.width + 4, width + 4), height: d.height + 20 } });
-        }
+  }
+  // Both damage tracking and moving-camera frames place the same name tags.
+  ctx.font = '10px Arial';
+  const names = { cells:localCells, world, cell:d, size, cursor, taken:[] };
+  for (const peer of peers.values()) {
+    if (peer.id === selfId) continue;
+    const width = labelWidth(peer.name || '방문자');
+    for (const y of visibleInstances(peer.y, world.height, startY, camera.y + v.rows)) {
+      for (const x of visibleInstances(peer.x, world.width, startX, camera.x + v.cols)) {
+        const position = namePlacement(peer, (x-camera.x)*d.width, (y-camera.y)*d.height, width, names);
+        if (!position) continue;
+        cursors.push({ key: `p:${peer.id}:${x},${y}`, paint: `${position.px},${position.py}:${peer.color}:${peer.name}`, peer, ...position });
       }
-      order++;
     }
   }
   const halos = fetchHalo.sample({ world, camera, cell: d, baseCell, size, origin: dotOrigin,
@@ -662,12 +663,6 @@ function draw(cameraFrame = false) {
   ctx.textBaseline = 'alphabetic';
   for (const item of cursors) {
     if (damage.includes(item.bounds)) paintName(item.peer, item.px, item.py);
-  }
-  if (cameraFrame) for (const peer of peers.values()) {
-    if (peer.id === selfId) continue;
-    for (const y of visibleInstances(peer.y, world.height, startY, camera.y + v.rows))
-      for (const x of visibleInstances(peer.x, world.width, startX, camera.x + v.cols))
-        paintName(peer, (x - camera.x) * d.width, (y - camera.y) * d.height);
   }
   ctx.restore();
   lastPaint.glyphs = drawnGlyphs;

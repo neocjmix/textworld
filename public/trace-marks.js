@@ -27,16 +27,17 @@ export function traceMarks(state, data, people, holes) {
     if (!a || !e || answer && !b) continue;
     const p = onPage(a), q = onPage(e);
     if (!p.inside && !q.inside && !b) bearings.push({ ...q, color:color(e) });
-    if (!p.inside || !q.inside || marks.length >= 3) continue;
+    if (!p.inside || marks.length >= 3) continue;
     // The narrow margin on the outside of a line belongs to its neighbours.
     // Never put a joining stroke over an occupied column or the local caret.
     const r = b && onPage(b);
     if (r && (!r.inside || Math.abs(r.y - p.y) > cell.height * 2.1)) continue;
     const lateral = b && a.y === b.y;
     const margin = !lateral && r && r.x < p.x ? b : a;
-    const x = onPage(margin).x - cell.width * 1.18;
+    const offset = onPage(margin).x;
+    const x = Math.max(5.8, offset - cell.width * 1.18);
     const h = lateral ? 0 : r ? r.y - p.y : cell.height;
-    if (x < 8 || p.y < 8 || p.y + h >= size.height - 7) continue;
+    if (offset - cell.width / 2 < 9 || p.y < 8 || p.y + h >= size.height - 7) continue;
     let busy = false;
     for (let i = 0; i <= Math.round(h / cell.height); i++) {
       const mx = wrap(margin.x - 1, world.width), my = wrap(a.y + i,world.height);
