@@ -59,6 +59,32 @@ export function keywordOf(text) {
 
 const shortest = (d, period) => wrap(d + period / 2, period) - period / 2;
 
+// A solitary tree keeps all its detail. When many stickers share a line,
+// lower their contrast together. Ink above a standing object has stronger
+// priority. Rivers and roads on the floor must still join across the seam.
+const floorKinds=new Set(['water','path','lakeword','bridgeword','field','grass']);
+function leaveRoomForWords(nodes,cells,world) {
+  const rows=new Map();
+  for(const n of nodes) {
+    if (floorKinds.has(n.kind)) continue;
+    const row=rows.get(n.row) || [];
+    row.push(n); rows.set(n.row,row);
+  }
+  for (const row of rows.values()) for (const n of row) {
+    let count=1;
+    for (const q of row) {
+      if(q!==n && Math.abs(shortest(q.col-n.col,world.width))<=22) count++;
+      if (count>=5) break;
+    }
+    let amount=count>=5 ? .39 : count>=3 ? .55 : 1;
+    const left=wrap(n.col-2,world.width), up=wrap(n.row-1,world.height);
+    for (let i=0;i<n.span+4;i++) {
+      if (!blank(cells.get(cellKey(wrap(left+i,world.width),up)))) { amount=.23;break; }
+    }
+    n.alpha*=amount;
+  }
+}
+
 /**
  * World-pixel scene for the given cells: standing things, the edges that join
  * water into streams and paths into roads, isolated ponds and stepping stones,
@@ -74,7 +100,7 @@ export const GRIDS = { none: 0, half: LOT / 2, lot: LOT, tiles: LOT / 2 };
  * two isometric axes. 'tiles' (default) paves half-lot cells (27 x 13 px diamonds);
  * 'half' and 'lot' draw a centre-line ribbon on that lattice; 'none' joins words straight.
  */
-export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink = () => '' } = {}) {
+export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink = () => '', reading = false } = {}) {
   const STEP = GRIDS[grid] ?? 0, TILES = grid === 'tiles', HALF = LOT / 2;
   const W = world.width * CELL.width, H = world.height * CELL.height;
   const nodes = [];
@@ -86,6 +112,7 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
       alpha: alpha(word.cells[0]), ink: ink(word.cells[0]) || '' });
     if (nodes.length >= MAX_WORDS) break;
   }
+  if (reading) leaveRoomForWords(nodes,cells,world);
   // The scene depends only on these words (and the world and lattice): when they
   // are the same as last time, the last scene is still right. Panning and other
   // people's cursors bring frames but rarely new words.

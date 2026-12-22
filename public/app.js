@@ -542,7 +542,7 @@ function drawThings(d, dpr) {
   const now = performance.now();
   if (thingsDirty && now - thingsBuilt >= 120) {
     thingsDirty = false; thingsBuilt = now;
-    const items = buildScene(localCells, world, inkOpacity, { grid: thingGrid, ink: inkColor });
+    const items = buildScene(localCells, world, inkOpacity, { grid: thingGrid, ink: inkColor, reading:true });
     // The same words give back the same scene: nothing to place again.
     if (items !== thingItems) { thingItems = items; thingCount = items.length; things.setItems(items); }
     if (thingCount) loadThingRenderer();

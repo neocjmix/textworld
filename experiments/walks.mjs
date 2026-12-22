@@ -4,7 +4,12 @@
 // can inspect the projected ink, but never gives its location to the driver.
 import {chromium,devices} from 'playwright';
 import assert from 'node:assert/strict';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {buildAssets} from '../scripts/build-assets.mjs';
+import {readAssetRelease} from '../server/asset-release.js';
 import {createTextworld} from '../server/index.js';
 import {gpsToCell,writePlan} from '../shared/world.js';
 import {project} from '../public/paper-projection.js';
@@ -26,6 +31,11 @@ const sites=[
 const sizes=[[390,844],[360,720],[412,869],[375,667]];
 const phrase='하늘은 무슨 색이야?';
 const shots=process.env.SHOTS;
+const glide=process.env.GESTURE==='glide';
+const root=fileURLToPath(new URL('..',import.meta.url));
+const directory=await mkdtemp(join(tmpdir(),'walks-assets-'));
+await buildAssets(root,directory);
+const staticRelease=await readAssetRelease(root,directory);
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
 const results=[];
 const modes=(process.env.SCENES||'person,question').split(',');
@@ -63,7 +73,10 @@ async function swipe(dev,{width,height},angle,short=false){
   const length=short?width*.31:Math.min(width*.66/Math.abs(dx),height*.52/Math.abs(dy),335);
   const pos=n=>({x:width*.48+dx*length*(.5-n/10),y:height*.52+dy*length*(.5-n/10),id:1});
   await dev.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pos(0)]});
-  for(let n=1;n<=10;n++) await dev.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[pos(n)]});
+  for(let n=1;n<=10;n++) {
+    if(glide) await new Promise(resolve=>setTimeout(resolve,18));
+    await dev.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[pos(n)]});
+  }
   await dev.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
 }
 const judge=async (p,mode,endpoints,size)=>{
@@ -80,7 +93,7 @@ async function measure(index,mode) {
   const [city,latitude,longitude,dx,dy]=sites[index];
   const [width,height]=sizes[index%sizes.length];
   const size={width,height};
-  const app=createTextworld({storagePath:':memory:',gmToken:'',metricsEnabled:false});
+  const app=createTextworld({storagePath:':memory:',gmToken:'',staticRelease,metricsEnabled:false});
   const w=app.world, origin=gpsToCell(latitude,longitude,w);
   const x=origin.x+dx, y=origin.y+dy;
   const put=(author,x,y,text)=>w.applyWrite({epoch:w.epoch,x,y,text,author,id:author+':input:'+(w.seq+1)});
@@ -88,9 +101,10 @@ async function measure(index,mode) {
   const pages=[],errors=[];
   const enter=async(hash='')=>{
     const p=await browser.newPage({...devices['Pixel 7'],viewport:size,screen:size,deviceScaleFactor:2,locale:'ko-KR',
-      permissions:['geolocation'],geolocation:{latitude,longitude,accuracy:45},reducedMotion:'reduce'});
+      permissions:['geolocation'],geolocation:{latitude,longitude,accuracy:45},reducedMotion:glide?'no-preference':'reduce'});
     pages.push(p);
     p.on('pageerror',e=>errors.push(e.message));
+    p.on('console',m=>{if(m.text().includes('things unavailable'))errors.push(m.text());});
     await p.goto(url+hash);
     await p.waitForFunction(()=>window.textworld?.inspect().connected && document.querySelector('#intro').hidden);
     return p;
@@ -107,10 +121,21 @@ async function measure(index,mode) {
     const ends=writePlan(phrase,x,y,w).cells.filter(c=>c.width && c.text.trim());
     const p=await enter(), dev=await p.context().newCDPSession(p);
     await p.waitForFunction(pt=>{const c=window.textworld.inspect().cursor;return c.x===pt.x&&c.y===pt.y;},origin);
+    if(mode==='busy') {
+      await p.waitForFunction(()=>window.textworld.inspect().thingSprites>=3,null,{timeout:10000});
+      await p.waitForFunction(()=>{
+        const canvas=document.querySelector('#things');
+        const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+        let covered=0;
+        for(let i=3;i<rgba.length;i+=4) if(rgba[i]>25 && ++covered>=100) return true;
+        return false;
+      },null,{timeout:6000});
+    }
     const path=[];
     let result='budget';
     for(let step=0;step<=4;step++){
       await p.waitForTimeout(1080);
+      if(glide) await p.waitForFunction(()=>{const a=window.textworld.inspect();return !a.motionActive && !a.cameraActive;});
       let view=await judge(p,mode,ends,size);
       const signal=(await angles(p))[0] || (process.env.FOLLOW_CUT==='1' ? await cutoff(p):null);
       const a=signal?.angle;
@@ -121,7 +146,7 @@ async function measure(index,mode) {
       if(step<4) await swipe(dev,size,a,signal.kind==='cut');
     }
     assert.deepEqual(errors,[]);
-    const row={index,mode,city,dx,dy,size,result,sweeps:path.length-1,path};
+    const row={index,mode,city,dx,dy,size,result,glide,sweeps:path.length-1,path};
     console.log(mode,city,result,row.sweeps,path.map(s=>s.angle??'·').join('/'));
     results.push(row);
     if(shots)await writeFile(shots+'/reach.json',JSON.stringify(results,null,2));
@@ -140,4 +165,4 @@ try {
     const a=results.filter(r=>r.mode===mode);
     console.log(mode,'seen by 0…4 sweeps',...[0,1,2,3,4].map(n=>a.filter(r=>r.result==='seen'&&r.sweeps<=n).length),'/',a.length);
   }
-} finally {await browser.close();}
+} finally {await browser.close();await rm(directory,{recursive:true,force:true});}
