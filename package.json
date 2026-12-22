@@ -17,6 +17,7 @@
     "experiment": "node experiments/topology.mjs",
     "playtest": "node experiments/playtest/run.mjs",
     "playtest:live": "node experiments/playtest/control.mjs",
+    "experiment:space": "node experiments/ambient-space.mjs",
     "experiment:touch": "REQUIRE_CLEAN=1 node experiments/answer-by-touch.mjs",
     "experiment:doorstep": "node experiments/doorstep.mjs",
     "experiment:walks": "node experiments/walks.mjs",

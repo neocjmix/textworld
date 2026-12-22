@@ -3,6 +3,7 @@ import { readBody } from './agent-http.js';
 import { createGMConfigStore, validateGMConfig } from './gm-config.js';
 import { abortableDelay } from './agent-turns.js';
 import { createSprite, createTrail, frameAt, chargeEffect } from './gm-sprite.js';
+import { decoration, occupiedPatch } from './ambient-space.js';
 import { Invitations, givesRoom } from './invitations.js';
 import { occupiedCell, graphemes, writePlan, gpsToCell, wrap } from '../shared/world.js';
 
@@ -27,6 +28,7 @@ export function territoryPace(box, world) {
 const shortest = (delta, size) => ((delta % size) + size + size / 2) % size - size / 2;
 
 export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null, visitors, onInvitation }) {
+  const spacing = !!territory && process.env.TEXTWORLD_AMBIENT_SPACE !== 'off';
   const invitations = visitors && territory && process.env.TEXTWORLD_INVITATIONS !== 'off' ? new Invitations(world,random) : null;
   const store = createGMConfigStore(world.db);
   // Older releases kept the operator's mode in memory. Seed it once on upgrade.
@@ -269,7 +271,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       }
       if (mode === 'auto' && !active && !applying && !observing && !(await returnHome())) {
         const config = current.config, now = Date.now();
-        const readers = invitations ? visitors() : [];
+        const readers = (invitations || spacing) && visitors ? visitors() : [];
         const offer = invitations?.choose(readers,area());
         if (offer && invitations.leave(actor,offer,publish,presence)) {
           last = '한 줄을 남기고 기다리는 중';
@@ -277,13 +279,19 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
           schedule(3200);
           return;
         }
-        const clear = id => !givesRoom(config.actions[id],actor.peer,readers);
+        let crowded;
+        const clear = id => {
+          const action=config.actions[id];
+          if (givesRoom(action,actor.peer,readers)) return false;
+          if (!spacing || !decoration(action)) return true;
+          return !(crowded ??= occupiedPatch(world,actor.peer));
+        };
         const event = config.events.filter(item => now >= eventDue.get(item.action) && conditionMatches(item.condition))
           .sort((a,b)=>eventDue.get(a.action)-eventDue.get(b.action))[0];
         if (event) {
           eventDue.set(event.action, now + interval(event));
           if (clear(event.action)) await execute(event.action, config);
-          else last = '가까운 사람에게 자리를 내주는 중';
+          else last = crowded ? '여백을 남기는 중' : '가까운 사람에게 자리를 내주는 중';
         } else {
           if (!state || now >= stateUntil) {
             state = selectState(config);
