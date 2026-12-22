@@ -10,6 +10,19 @@ export function project(point, world, camera, cell, size) {
   return { x: cx + dx, y: cy + dy, dx, dy, inside: Math.abs(dx) < cx && Math.abs(dy) < cy };
 }
 
+// A point can be inside while most of the glyph is still below a rim or
+// under the profile. Keep cursor projection exact. Only reading ink needs
+// enough room for the printed character (including its wide second cell).
+export function inkPoint(c,{world,camera,cell,size},holes) {
+  const p=project(c,world,camera,cell,size);
+  if (!p.inside || !c.width) return p;
+  const left=p.x-.44*cell.width,right=p.x+(c.width-.56)*cell.width;
+  const top=p.y-.38*cell.height,bottom=p.y+.38*cell.height;
+  p.inside=left>=0 && right<=size.width && top>=0 && bottom<=size.height &&
+    !holes.some(box=>left<box.right && right>box.left && top<box.bottom && bottom>box.top);
+  return p;
+}
+
 // Clip the ray just short of a control or the rim, whichever it reaches first.
 // The cap stays on its bearing even when the keyboard clips the map in half.
 export function edgePosition({ dx, dy }, { width, height }, holes = [], rx = 17, ry = 17) {

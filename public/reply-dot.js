@@ -1,6 +1,6 @@
 import {cellKey,occupiedCell,wrap} from '../shared/world.js';
 import {chunkOf} from '../shared/regions.js';
-import {project} from './paper-projection.js';
+import {project,inkPoint} from './paper-projection.js';
 
 // One hollow paper dot, directly under a line someone else left. No
 // scrolling to hidden destinations or writing into unknown/occupied rows.
@@ -25,12 +25,13 @@ export function nextDot(state,data,memory,holes,find,color) {
   if(!data || !state.readyForReply || cell.height<20) return;
   const [questions,,groups=[],,solo]=data;
   const page=c=>project(c,world,camera,cell,size);
+  const readable=c=>inkPoint(c,state,holes).inside;
   const hand=page(cursor);
   let best;
   function offer(first,last,rank) {
     if(!first || !last || memory.writtenHere(last.version))return;
-    const origin=page(first),line=page(last);
-    if(!origin.inside || !line.inside || Math.abs(near(last.x,first.x,world.width))>3)return;
+    const line=page(last);
+    if(!readable(first) || !readable(last) || Math.abs(near(last.x,first.x,world.width))>3)return;
     const to={x:last.x,y:wrap(last.y+1,world.height)};
     const p=page(to);
     if(!p.inside || Math.abs(p.y-line.y-cell.height)>1)return;
@@ -52,14 +53,14 @@ export function nextDot(state,data,memory,holes,find,color) {
   }
   for(const [start,end,answer,resident] of questions) {
     const a=find(state,start),z=find(state,end);
-    if(!a || !z || !page(z).inside)continue;
+    if(!a || !z || !readable(z))continue;
     const b=answer?find(state,answer):a;
     if(answer && (!b || wrap(b.y-a.y,world.height)!==1))continue;
     offer(a,b,resident?1:0);
   }
   if(solo) {
     const [a,z]=solo.map(c=>find(state,c));
-    if(z && page(z).inside)offer(a,a,0);
+    if(z && readable(z))offer(a,a,0);
   }
   return best;
 }

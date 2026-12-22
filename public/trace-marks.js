@@ -5,7 +5,7 @@ import { createReplyMemory } from './reply-memory.js';
 import { cellKey, wrap } from '../shared/world.js';
 import { REGION, chunkColumns } from '../shared/regions.js';
 import { profileColor } from '../shared/profile-colors.js';
-import { project, edgePosition, clearBearing, clearPaper } from './paper-projection.js';
+import { project, inkPoint, edgePosition, clearBearing, clearPaper } from './paper-projection.js';
 
 const ns = 'http://www.w3.org/2000/svg';
 const hue = index => profileColor(index)?.ink || '#535e65';
@@ -117,7 +117,8 @@ export function traceMarks(state, data, people, holes, memory) {
   const [visible, distant, groups=[], links=[], leftBehind] = data;
   const marks = [], bearings = [];
   const obstacles=state.labels?.length ? [...holes,...state.labels] : holes;
-  const onPage = c => project(c, world, camera, cell, size);
+  const onPage = c => inkPoint(c,state,holes);
+  const centre = c => project(c,world,camera,cell,size);
   const color = c => hue(regions.versions.get(c.version)?.palette);
   const linked=new Map();
   const threads=threadMarks(state,links,find,onPage,color,obstacles);
@@ -136,21 +137,21 @@ export function traceMarks(state, data, people, holes, memory) {
       return head.version;
     }));
     const note=contact?.note;
+    const off=heads.map(onPage).find(p=>!p.inside);
+    let cut;
     if (note || invite && !contact) {
-      const off=heads.map(onPage).find(p=>!p.inside);
-      if (off) bearings.push({...off,color:color(heads.at(-2)),second:color(heads.at(-1)),unseen:!!note});
-      else if (people.length<3 && !marks.length) {
-        const cut=groupCut(state,heads,onPage,obstacles,people);
-        if(cut)marks.push({...cut,key:'row-cut/'+traceKey(heads.at(-1)),first:color(heads.at(-2)),
-          second:color(heads.at(-1)),paired:true,edge:true,cut:true,unseen:!!note});
-      }
+      if (people.length<3 && !marks.length && (!off || heads.every(c=>centre(c).inside)))
+        cut=groupCut(state,heads,centre,obstacles,people);
+      if(cut)marks.push({...cut,key:'row-cut/'+traceKey(heads.at(-1)),first:color(heads.at(-2)),
+        second:color(heads.at(-1)),paired:true,edge:true,cut:true,unseen:!!note});
+      else if (off) bearings.push({...off,color:color(heads.at(-2)),second:color(heads.at(-1)),unseen:!!note});
     }
-    const room=sharedMargin(state,heads,obstacles);
+    const room=!off && sharedMargin(state,heads,obstacles);
     if (!room || marks.some(m=>Math.abs(m.x-room.x)<34 && m.y<room.y+room.h+28 && room.y<m.y+m.h+28)) continue;
     const colors=heads.map(color);
     const mark={...room,key:'leaf/'+heads.map(traceKey).join('/'),colors,flower:!!flower,first:colors[0],second:colors[1],paired:true};
     if (contact) mark.mine=true;
-    if (note) Object.assign(mark,{note,unseen:true});
+    if (note && !cut) Object.assign(mark,{note,unseen:true});
     marks.push(mark);
     for (const c of heads) linked.set(traceKey(c),mark);
   }
@@ -186,7 +187,10 @@ export function traceMarks(state, data, people, holes, memory) {
     // The narrow margin on the outside of a line belongs to its neighbours.
     // Never put a joining stroke over an occupied column or the local caret.
     const r = b && onPage(b);
-    if (r && (!r.inside || Math.abs(r.y - p.y) > cell.height * 2.1)) continue;
+    if (r && (!r.inside || Math.abs(r.y - p.y) > cell.height * 2.1)) {
+      if (guide && !r.inside) bearings.push({...r,color:color(e),second:color(b),unseen});
+      continue;
+    }
     const lateral = b && a.y === b.y;
     const margin = !lateral && r && r.x < p.x ? b : a;
     const offset = onPage(margin).x;

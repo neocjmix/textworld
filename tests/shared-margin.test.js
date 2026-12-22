@@ -194,6 +194,8 @@ test('a distant bearing hands off to its newly observed ink without blinking or 
   state.regions.versions.set(a.version,{palette:6});
   assert.equal(edge(),true);
   state.camera.x=29;
+  assert.equal(edge(),true,'the second column of a wide glyph is still clipped');
+  state.camera.x=30;
   assert.equal(edge(),false);
   state.camera.x=0;
   write('b',71,0,'   ');
@@ -214,4 +216,29 @@ test('a multi-input question recalls the third line only with matching surviving
   write('d',2,511,'?');
   assert.equal(marks()[0].unseen,undefined,'a stale packet cannot borrow a replacement question');
   assert.equal(traceMarks(state,sample(),[],[],memo)[0].unseen,undefined);
+});
+
+test('a half-visible row on either rim still has a direction and cannot be read behind a control', t=>{
+  const {write,sample,state}=setup(t);
+  const start=write('a',0,0,'안녕');
+  const packet=[[],[],[],[],[start[0],start[2]].map(c=>[c.x,c.y,c.version])];
+  for (const y of [4,840]) {
+    state.camera.y=.5-y/26;
+    const rim=traceMarks(state,packet,[],[]).find(p=>p.edge);
+    assert.ok(rim && Math.sign(rim.angle)===Math.sign(y-422),'a clipped greeting at '+y);
+  }
+  state.camera.y=-11;
+  assert.equal(traceMarks(state,packet,[],[]).length,0);
+  const end=write('a',4,0,'?')[0];
+  const b=write('b',0,1,'나 여기')[0];
+  const memo=createReplyMemory(null);
+  memo.remember(end.version);
+  const visible=sample();
+  assert.deepEqual(traceMarks(state,visible,[],[],memo)[0].note,[end.version,b.version]);
+  const hidden=[{left:160,right:202,top:312,bottom:338}];
+  assert.equal(traceMarks(state,visible,[],hidden,memo).some(m=>m.note),false);
+  state.camera.y=.5-812/26;
+  const edge=traceMarks(state,visible,[],[],memo);
+  assert.ok(edge.some(m=>m.edge && m.unseen));
+  assert.equal(edge.some(m=>m.note),false);
 });
