@@ -109,3 +109,36 @@ test('a question, a fresh pair or an isolated human line wins over unattended re
     assert.ok(!JSON.stringify(read([gm,k])).includes('안녕'));
   }
 });
+
+test('a paused hand invites only other readers who already see both the ink and the hand',t=>{
+  let now=200000;
+  const w=new World({width:1024,height:512,now:()=>now});
+  t.after(()=>w.close());
+  const say=(x,text)=>w.applyWrite({author:'writer',id:'writer:input:'+w.seq,x,y:0,text,epoch:w.epoch});
+  const first=say(1020,'안').seq, last=say(1022,'녕').seq;
+  const i=chunkOf(1020,0,w.width);
+  const idx=new TraceIndex(w);
+  const speaker={peer:{x:0,y:0,id:'writer'},horizon:true,settledAt:now,lastInkAt:now,lastInkSequence:last};
+  const reader={peer:{x:12,y:4,id:'reader'},horizon:true};
+  const visitors=new Map([['reader',reader],['writer',speaker]]);
+  const read=(who=reader,list=[i,0])=>idx.sample(visitors)(who,new Set(list),false);
+  now+=899;
+  assert.equal(read(),null);
+  now++;
+  const packet=read();
+  assert.deepEqual(packet,[[],[],[],[],[[1020,0,first],[1022,0,last],1]]);
+  assert.equal(read(reader,[i]),null);
+  assert.equal(read(reader,[0]),null);
+  assert.equal(read(speaker),null);
+  const state={world:w,camera:{x:30,y:495},cell:{width:9,height:26},size:{width:390,height:844},
+    regions:{versions:new Map(),chunks:new Map()},cells:w.cells,cursor:reader.peer};
+  assert.deepEqual(traceMarks(state,packet,[],[]),[],'a live hand needs no separate ink bearing');
+  speaker.lastInkSequence=first;
+  assert.equal(read(),null);
+  speaker.lastInkSequence=last;
+  speaker.settledAt++;
+  assert.equal(read(),null);
+  speaker.settledAt--;
+  now+=45000;
+  assert.equal(read(),null);
+});

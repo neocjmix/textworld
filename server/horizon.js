@@ -5,7 +5,7 @@ import { REGION, chunkColumns, chunksIn, chunkOf } from '../shared/regions.js';
 // Build the same compact packet once per occupied chunk, at most once a second.
 const RX = 5, RY = 5;
 export function horizonPackets(world, clients, actors, hub, send, traces) {
-  const people = new Map(), others = new Map(), viewers = [], active = new Set();
+  const people = new Map(), others = new Map(), viewers = [], active = new Map();
   for (const [socket, actor] of clients) {
     if (actor.closed || actor.detached || !actor.hello) continue;
     if (actor.horizon) viewers.push([socket, actor]);
@@ -24,7 +24,7 @@ export function horizonPackets(world, clients, actors, hub, send, traces) {
       continue;
     }
     if (!actor.hello) continue;
-    active.add(id);
+    active.set(id,actor);
     const bin = people.get(key) || [key, 0, color];
     bin[1]++;
     people.set(key, bin);

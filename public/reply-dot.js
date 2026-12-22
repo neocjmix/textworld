@@ -60,7 +60,11 @@ export function nextDot(state,data,memory,holes,find,color) {
   }
   if(solo) {
     const [a,z]=solo.map(c=>find(state,c));
-    if(z && readable(z))offer(a,a,0);
+    // A live offer ends as soon as the writer's hand leaves the line,
+    // including the interval before the next neighbourhood update.
+    const live=solo[2];
+    if(z && readable(z) && (!live || [...state.peers.values()].some(p=>p.id!==state.selfId &&
+        p.y===z.y && p.x===wrap(z.x+z.width,world.width))))offer(a,a,live?-1:0);
   }
   if(best) best.holes=holes;
   return best;

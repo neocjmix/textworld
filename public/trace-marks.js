@@ -210,7 +210,7 @@ export function traceMarks(state, data, people, holes, memory) {
   }
   // A fresh line in a deserted neighbourhood can lead someone to the
   // paper. Once readable, let the words stand without a badge or brace.
-  if (leftBehind && !marks.length && !threads.length && !people.length) {
+  if (leftBehind && !leftBehind[2] && !marks.length && !threads.length && !people.length) {
     const [a,e]=leftBehind.map(c=>find(state,c));
     if (a && e) {
       const p=onPage(a),q=onPage(e);

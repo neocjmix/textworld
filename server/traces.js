@@ -262,6 +262,27 @@ export class TraceIndex {
         line.every(c=>!active.has(c.author) && !!shortLine(world,c,browserInk,true)));
       return pairs.get(line);
     }
+    // A traveller who has just stopped typing needn't log out before the
+    // other hand can answer. Reuse the same surviving short-line check once
+    // per observed chunk. A passing cursor or a drawing doesn't qualify.
+    const paused=new Map();
+    const currentLines=index=>{
+      if (paused.has(index)) return paused.get(index);
+      const matches=[];
+      for(const anchor of [...this.starts.get(index).values()].slice(-8).reverse()) {
+        const writer=active.get(anchor.author);
+        if(!writer?.horizon || writer.lastInkAt==null || writer.settledAt!==writer.lastInkAt ||
+            writer.peer.y!==anchor.y)continue;
+        const elapsed=world.now()-writer.lastInkAt;
+        if(elapsed<900 || elapsed>45000)continue;
+        const end=shortLine(world,anchor,browserInk);
+        if(!end || end.version!==writer.lastInkSequence ||
+            wrap(end.x+end.width,world.width)!==writer.peer.x)continue;
+        matches.push({anchor,end,hand:writer.peer});
+      }
+      paused.set(index,matches);
+      return matches;
+    };
     const isolated=new Map();
     const quietLine=index=>{
       if (isolated.has(index)) return isolated.get(index);
@@ -310,6 +331,14 @@ export class TraceIndex {
         if (shared.length>=8) break;
       }
       const { x, y, id } = actor.peer;
+      let live;
+      if (actor.horizon && active?.get && active.size>1) for(const index of chunks) {
+        if (!this.starts.has(index)) continue;
+        for(const row of currentLines(index)) {
+          if(row.anchor.author===id || !visible(row.end) || !visible(row.hand))continue;
+          if(!live || row.end.version>live[1][2])live=[packed(row.anchor),packed(row.end),1];
+        }
+      }
       const nearby=inkRange(world,x,y,alone);
       // Outside the observation: a coarse direction of ink. No phrase, name,
       // exact coordinate or version. Never signal your own question to you.
@@ -356,8 +385,8 @@ export class TraceIndex {
       if (!distant.length) distant.push(...exchanges);
       // Only a short-lived hint on the existing socket. The GM receives
       // no coordinates, identities or text about that other line.
-      if (distant.length || shared.length || human) yieldToReaders?.();
-      if (shared.length) {
+      if (distant.length || shared.length || human || live) yieldToReaders?.();
+      if (shared.length || live) {
         const used=new Set(), paths=[];
         for (const line of shared.sort((a,b)=>b.length-a.length)) {
           if (line.some(c=>used.has(c))) continue;
@@ -367,6 +396,7 @@ export class TraceIndex {
             invitation(line) && !line.some(c=>c.author===id) ? 1 : 0]);
           if (paths.length===3) break;
         }
+        if(live)return [close,[],paths,threads,live];
         return threads.length ? [close,distant,paths,threads] : [close,distant,paths];
       }
       if (threads.length) return [close,distant,[],threads];
