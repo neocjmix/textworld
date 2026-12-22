@@ -154,6 +154,7 @@ nav+.enter { margin-left:14px; color:var(--teal) }
 .reel button img { position:absolute; width:182%; top:50%; left:50%; border:0; max-width:none; border-radius:0; box-shadow:none }
 .reel .hands img { width:320% }
 .reel .long img { width:146% }
+.reel .book img { width:120% }
 .reel h3 { font-size:17px; margin:16px 0 5px; letter-spacing:-.04em }
 .reel p { color:var(--mute); line-height:1.7; font-size:15px }
 @media(max-width:760px) {
@@ -294,5 +295,5 @@ nav+.enter { margin-left:14px; color:var(--teal) }
   #kite-caption { font-size:14px }
 }
 
-#live .shelf {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0}
-@media(max-width:760px) { #live .shelf {grid-template-columns:repeat(4,minmax(0,1fr))} }
+#live .shelf {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:0}
+@media(max-width:760px) { #live .shelf {grid-template-columns:repeat(3,minmax(0,1fr))} }

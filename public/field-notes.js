@@ -250,6 +250,11 @@ for(const b of document.querySelectorAll('[data-kite-extra]')) b.onclick=()=>enl
 showRain();
 
 const reels={
+  render:[
+    ['51-alone',47,39,'“렌더링”','한글을 한 글자씩 세 번에 나눠 쓰고 잠깐 멈췄다. 물음표도 없이 그대로 창을 닫았다.'],
+    ['51-render',51,34,'“아직 87%”','그 아래 두 사람이 차례로 쓰고 떠났다. 처음 쓴 사람이 돌아오자 세 줄 옆에 꽃이 피어 있었다. 꽃잎 안쪽까지 색이 찼다.'],
+    ['51-after',51,34,'“다 되면 깨워 줘”','같은 곳을 3초 더 바라봤다. 종이 위에 세 사람의 글과 가는 선이 남았다. 같은 답은 다시 와도 진해지지 않는다.'],
+  ],
   shade:[
     ['50-shade',65,46,'그늘에 남은 건…','혼자 ‘나무’를 쓰고 약 11초간 가만히 있었다. 봇이 그 아래 한 줄을 보탰다. 마지막에 작은 원 하나가 남았다.'],
     ['50-book',43,39,'반쯤 읽은 책','다음 사람은 그 밑에서 시작했다. 잎 하나가 첫 사람의 나무와 두 번째 사람의 책을 이었다.'],
@@ -322,6 +327,7 @@ const reels={
   ],
 };
 const headings={
+  render:['“렌더링”','“아직 87%”','처음 쓴 사람이 돌아와서야 보게 될 두 줄이다. 화면의 움직임을 줄인 상태에서도 새 답을 구별할 수 있을까? 뒤의 두 장에서 꽃과 잎 안쪽을 비교해 보자.'],
   shade:['나무 그늘에','누가 책을 두고 갔다.','그림을 하나 그리고 나면 다음에는 뭘 할까? 같은 동네에 접속한 세 브라우저에서 단어 하나가 문장이 되는 자리를 시험했다.'],
   night:['다시 와 보니','밤바다에 바람이 분다.','처음 쓴 사람은 혼자였다. 그 창을 닫은 뒤에야 다른 두 사람이 각각 한 번씩 들렀다. 첫 사람이 다시 올 때마다 화면은 어떻게 달라졌을까?'],
   race:['같은 빈 줄을','두 사람이 짚었다.','첫 줄을 읽은 두 사람이 동시에 답을 적었다. 앞사람의 글이 내 화면에 도착하기 전에 써 버리면 어떻게 될까?'],
@@ -359,7 +365,8 @@ function shelf(section) {
     if (x===0) img.style.left='0';
     if (id==='together') btn.className='hands';
     if (id==='train' || id==='address') btn.className=id;
-    if (['verse','call','hello','home','race','busy','shade','night'].includes(id)) btn.className='long';
+    if (['verse','call','hello','home','race','busy','shade','night','render'].includes(id)) btn.className='long';
+    if (file==='50-leaf') btn.className='book';
     btn.append(img);
     btn.onclick=()=>enlarge(img);
     label.textContent=title;

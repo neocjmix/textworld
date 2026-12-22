@@ -1,6 +1,7 @@
 // I left a phrase with no question mark. Two separate sessions passed
 // through and nobody was there when I came back.
 import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
 import {context,arrive,go,write,trace,snap,errors,close,app} from './meeting-fixture.mjs';
 import {REPLIES_KEY} from '../public/reply-memory.js';
 const memory=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k))||[],REPLIES_KEY);
@@ -21,6 +22,10 @@ try {
   assert.ok(start<end);
   await page.waitForTimeout(3150);
   assert.deepEqual((await memory(page)).map(([n,,seen])=>[n,seen]),[[start,-1]]);
+  if (process.env.SHOTS) {
+    await mkdir(process.env.SHOTS,{recursive:true});
+    await page.screenshot({path:process.env.SHOTS+'/51-alone.png',scale:process.env.ORIGINALS?'device':'css'});
+  }
   await page.close();
   const next=await arrive(b,x,y+1);
   await write(next,'아직 87%');
