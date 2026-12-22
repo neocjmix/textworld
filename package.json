@@ -30,6 +30,7 @@
     "experiment:districts": "node experiments/districts.mjs",
     "experiment:land": "node experiments/overview-land.mjs",
     "experiment:traffic": "node experiments/regional-traffic.mjs",
+    "experiment:expiry": "node experiments/expiry.mjs",
     "experiment:regional": "node experiments/regional.mjs",
     "experiment:density": "node experiments/density.mjs && node experiments/local-continuity.mjs",
     "test:plaintext": "node tests/plaintext-security.mjs",

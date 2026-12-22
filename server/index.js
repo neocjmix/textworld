@@ -723,23 +723,26 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   }, 15000);
   // Only visible age-band transitions produce packets; no per-frame age updates.
   let cleanupContinuation;
-  const cleanup = () => {
+  const cleanup = (sweep) => {
     const started = performance.now();
     let more = false;
     try {
-      const deleted = expire(world, publish, EXPIRY_BATCH, lag => measurements.record('expiration.lag_ms', lag));
-      more = pruneRecords(world) || deleted >= EXPIRY_BATCH;
+      const deleted = sweep.done ? 0 : expire(world, publish, EXPIRY_BATCH,
+        lag => measurements.record('expiration.lag_ms', lag), sweep);
+      sweep.done = sweep.from==null && deleted<EXPIRY_BATCH;
+      if (!sweep.pruned) sweep.pruned = !pruneRecords(world);
+      more = !sweep.pruned || !sweep.done;
       measurements.record('expiration.deleted_cells', deleted);
       measurements.record('expiration.batch_full', Number(more));
     } catch (error) { console.error('World cleanup failed:', error.message); }
     finally { measurements.record('expiration.ms', performance.now() - started); }
     if (more && !closing) cleanupContinuation = setImmediate(() => {
       cleanupContinuation = undefined;
-      cleanup();
+      cleanup(sweep);
     });
   };
   const aging = setInterval(() => {
-    if (!cleanupContinuation) cleanup();
+    if (!cleanupContinuation) cleanup({});
     for (const [actor, listener] of listeners) if (world.now() >= actor.observer.nextFreshnessAt) listener();
   }, 5000);
   const adaptation = setInterval(async () => {

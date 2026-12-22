@@ -262,3 +262,49 @@ test('only a still legible invitation between two distinct hands can outlast the
   assert.equal(text(w,700,53),'');
   assert.equal(runtime.policy.automatic,0);
 });
+
+test('a live expiry sweep yields on retained rows, resumes inside a batch and restarts across regional resize',async t=>{
+  const {reshapeRegion}=await import('../server/regional-resize.js');
+  const {RegionalDensity,district}=await import('../server/regional-density.js');
+  let now=1e8;
+  const w=new World({width:4096,height:2048,now:()=>now});
+  t.after(()=>w.close());
+  const runtime=attachWeathering(w,{config:config()});
+  runtime.automaticAuthors.add('gm');
+  for(let i=0;i<25;i++) {
+    const x=30*i+3100,y=399;
+    w.applyWrite({x,y,text:'봇·처마 밑\n소\n나\n기',author:'gm',epoch:1,id:'gm:invitation:verse:10:'+i});
+    w.applyWrite({x:x+2,y:y+1,text:'리가들려',author:'reader',epoch:1,id:'reader:input:'+i});
+  }
+  for(let y=81;y<=86;y++)write(w,'gm',90,y,'끝'.repeat(30));
+  await settle();
+  now+=EXPIRY_AGE_MS+10000;
+  // Within the first slice there is nothing eligible to delete,
+  // while later versions still need attention.
+  let scan={};
+  const step=()=>expire(w,()=>{},5,null,scan);
+  const first=step();
+  assert.equal(first,0);
+  assert.ok(scan.from!=null,'the pass must continue past retained lines');
+  write(w,'editor',90,85,'새 글');
+  const resize=await reshapeRegion(w,()=>[],new RegionalDensity(w),{key:district({x:3492,y:402}),delta:8});
+  assert.equal(resize.changed,true);
+  let turns=0,deleted=first;
+  do {
+    deleted+=step();
+    assert.equal(scan.epoch,w.epoch);
+    assert.ok(++turns<130);
+  }while(scan.from!=null);
+  assert.ok(deleted>300);
+  const current=letter=>[...w.cells.values()].filter(c=>c.text===letter);
+  assert.equal(current('끝').length,0);
+  assert.equal(current('새').length,1);
+  assert.equal(current('글').length,1);
+  assert.equal(current('봇').length,25);
+  assert.equal(expire(w),0);
+  now+=24*3600000;
+  scan={};turns=0;
+  do {step();assert.ok(++turns<230);}while(scan.from!=null);
+  assert.equal(current('봇').length,0);
+  assert.equal(expire(w),0);
+});

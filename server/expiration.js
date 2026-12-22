@@ -9,10 +9,10 @@ export const EXPIRY_BATCH = 64;
 
 // Shared timestamps may precede a write by up to five seconds. Wait that
 // additional interval so no glyph expires before its actual lifetime ends.
-export function expire(world, publish = () => {}, limit = EXPIRY_BATCH, recordLag) {
+export function expire(world, publish = () => {}, limit = EXPIRY_BATCH, recordLag, sweep) {
   const cutoff = world.now() - EXPIRY_AGE_MS - 5000;
   const weathering = world.weathering?.active ? world.weathering.expiryQuery() : null;
-  const candidates = weathering ? wallClockCandidates(world, cutoff, weathering, limit) : world.expiredCandidates(cutoff, limit);
+  const candidates = weathering ? wallClockCandidates(world, cutoff, weathering, limit, sweep) : world.expiredCandidates(cutoff, limit);
   if (!candidates.length) return 0;
   if (recordLag) {
     const oldest = Math.min(...candidates.map(({x, y}) => world.getCell(x, y).updatedAt));
@@ -53,13 +53,31 @@ function sharedInk(world,candidate) {
 // fifteen-minute life), automatic participants' glyphs, and, as a safety net,
 // any glyph older than the backstop. The filter runs before LIMIT, so old
 // event-weathered glyphs can never crowd legacy ones out of a batch.
-export function wallClockCandidates(world, cutoff, { fromSeq, backstopMs }, limit = EXPIRY_BATCH) {
-  const ttlFence = firstFreshVersion(world, cutoff);
-  const backstopFence = firstFreshVersion(world, world.now() - backstopMs - 5000);
-  const rows=world.statement(`SELECT x,y,version FROM cells c WHERE text!='' AND (version<? OR (version<? AND (version<?
+export function wallClockCandidates(world, cutoff, { fromSeq, backstopMs }, limit = EXPIRY_BATCH, sweep) {
+  // The live scheduler yields between slices, including when nothing in
+  // the slice may be erased. Always finish the version crossing the cut.
+  // Otherwise the retained first page can block all later work. A direct
+  // call without a sweep still searches for a full batch in one go.
+  const resume=sweep?.epoch===world.epoch && sweep.from!=null;
+  const ttlFence = resume ? sweep.ttl : firstFreshVersion(world, cutoff);
+  const backstopFence = resume ? sweep.backstop : firstFreshVersion(world, world.now() - backstopMs - 5000);
+  // FirstFreshVersion flushes on entry. Later slices also need to see
+  // overwrites and deletions committed while the event loop was free.
+  if (resume) world.flush();
+  const start=resume ? sweep.from : 0;
+  let end=Math.max(ttlFence,backstopFence);
+  if (sweep) {
+    const last=world.statement(`SELECT version FROM cells WHERE text!='' AND version>=? AND version<?
+      ORDER BY version LIMIT 1 OFFSET 255`).get(start,end);
+    const through=last ? last.version+1 : end;
+    Object.assign(sweep,{epoch:world.epoch,ttl:ttlFence,backstop:backstopFence,from:through<end?through:null});
+    end=through;
+  }
+  const rows=world.statement(`SELECT x,y,version FROM cells c WHERE text!='' AND version>=? AND version<?
+      AND (version<? OR (version<? AND (version<?
       OR EXISTS (SELECT 1 FROM weathering_glyphs w WHERE w.x=c.x AND w.y=c.y AND w.version=c.version AND w.source!='public')
       OR NOT EXISTS (SELECT 1 FROM weathering_glyphs w WHERE w.x=c.x AND w.y=c.y AND w.version=c.version))))
-    ORDER BY version`).iterate(backstopFence, ttlFence, fromSeq);
+    ORDER BY version`).iterate(start,end,backstopFence,ttlFence,fromSeq);
   // Iterate in index order, once per version, until the *deletable*
   // batch is full. A page of answered words must not starve later expiry.
   const candidates=[];
@@ -71,7 +89,12 @@ export function wallClockCandidates(world, cutoff, { fromSeq, backstopMs }, limi
     }
     if (held) continue;
     candidates.push(row);
-    if (candidates.length>=limit) break;
+    if (candidates.length>=limit) {
+      // A batch can end inside a version. Restart at its surviving ink,
+      // even if some of the prior candidates failed their version check.
+      if (sweep) sweep.from=version;
+      break;
+    }
   }
   return candidates;
 }
