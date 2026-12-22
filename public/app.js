@@ -321,7 +321,13 @@ function perform(action, { defer = false } = {}) {
   }
   const before = replyOrigin;
   if (action.kind==='move' || action.kind==='goto' || action.kind==='home') replyOrigin=undefined;
-  else if (!replyOrigin && plan.operation?.type==='write') replyOrigin=wayfinding.openingAt({world,cursor,cells:localCells});
+  else if (!replyOrigin && plan.operation?.type==='write') {
+    replyOrigin=wayfinding.openingAt({world,cursor,cells:localCells});
+    // Only the local edit can start holding this margin. Don't pan when a
+    // new person enters or an existing one happens to leave a subscription.
+    if (!replyOrigin && (sharingRoom || keyboardVisible))
+      replyOrigin={x:writing.lineStartX,y:cursor.y,keyboard:true};
+  }
   cursorInput.restore(plan.next.snapshot()); cursor = { ...cursorInput.cursor };
   if (replyOrigin && replyOrigin.y!==cursor.y) replyOrigin=undefined;
   if (before !== replyOrigin) reportView({immediate:true});
@@ -368,7 +374,7 @@ function center({ immediate = false, residual = false, direct = false, timeConst
   }
   const target = { x: cameraAnchor.x + .5 - v.cols / 2 + (residual ? panRemainder.x : 0),
     y: cameraAnchor.y + .5 - v.rows * cursorVerticalFraction() + (residual ? panRemainder.y : 0) };
-  if (!direct || !dragCameraOffset) target.x -= answerShift(replyOrigin,cursor,world.width,v.cols);
+  if (!direct || !dragCameraOffset) target.x -= answerShift(replyOrigin,cursor,world.width,v.cols,keyboardVisible ? wayfinding.writingInset()/d.width : undefined);
   if (direct && dragCameraOffset) { target.x += dragCameraOffset.x; target.y += dragCameraOffset.y; }
   // Large teleports must not leave the actual writing position off-screen.
   const px = (cameraAnchor.x + .5 - camera.x) * d.width;
@@ -765,7 +771,12 @@ function fitVisualViewport() {
     app.style.setProperty('--controls-height', `${controlsHeight}px`);
   }
   const modeChanged = keyboardVisible !== geometry.visible;
-  if (modeChanged && !geometry.visible) sharingRoom=false;
+  if (modeChanged && !geometry.visible) {
+    sharingRoom=false;
+    if(replyOrigin?.keyboard)replyOrigin=undefined;
+  } else if(modeChanged && !replyOrigin && writing.trail.length) {
+    replyOrigin={x:writing.lineStartX,y:cursor.y,keyboard:true};
+  }
   const readyToPlaceInput = !keyboardInputReady && geometry.inputReady;
   keyboardInputReady = geometry.inputReady;
   if (!resized && !modeChanged && geometry.anchor === viewportAnchorY && viewportDpr === dpr) {

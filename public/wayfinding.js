@@ -130,6 +130,8 @@ export function createWayfinding(host, repaint) {
     touch:traces.touch, confirm:traces.confirm,
     single:()=>last.length===1 && last[0].count===1 ? last[0] : null,
     openingAt: state => traces.openingAt(state),
+    // The existing measured left dock plus half the reply target.
+    writingInset: ()=>(holes[2]?.right ?? 60)+24,
     agents(regions) { return handles && new Set(handles.map(h => regions?.labels.get(h)?.id)); },
     reset() { bins = []; handles = null; paint([]); places?.clear(); traces.clear(); },
     receive([, , far, local, lines]) { bins = far; handles = local; traces.receive(lines); repaint(); },

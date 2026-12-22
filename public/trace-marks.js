@@ -38,10 +38,10 @@ export function openingAt(state, data) {
   }
 }
 export const readingRoom = cols => Math.min(12, .24*cols);
-export function answerShift(opening,cursor,width,cols) {
+export function answerShift(opening,cursor,width,cols,inset=2.7) {
   if (!opening || opening.y!==cursor.y) return 0;
   const n=wrap(cursor.x-opening.x+width/2,width)-width/2;
-  return Math.max(0,Math.min(readingRoom(cols),n+2.7-cols/2));
+  return Math.max(0,Math.min(readingRoom(cols),n+Math.min(.27*cols,inset)-cols/2));
 }
 
 // When only a fragment has reached the glass, keep a short tail in the

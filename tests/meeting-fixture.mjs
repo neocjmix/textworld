@@ -37,8 +37,8 @@ async function snap(p,name){
   }
   if (colors<5) throw new Error(name+' did not actually paint a trace ('+colors+' coloured pixels)');
 }
-async function context(name,palette) {
-  const ctx=await browser.newContext({...devices[process.env.ENGINE==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},screen:{width:390,height:844},deviceScaleFactor:2,
+async function context(name,palette,width=390) {
+  const ctx=await browser.newContext({...devices[process.env.ENGINE==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width,height:844},screen:{width,height:844},deviceScaleFactor:2,
     locale:'ko-KR',reducedMotion:'reduce'});
   await ctx.addInitScript(profile=>{
     sessionStorage.setItem('textworld-intro-seen','1');

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { World } from '../server/world.js';
 import { TraceIndex } from '../server/traces.js';
 import { createReplyMemory } from '../public/reply-memory.js';
-import { traceMarks } from '../public/trace-marks.js';
+import { traceMarks, answerShift } from '../public/trace-marks.js';
 import { chunkOf } from '../shared/regions.js';
 
 function setup(t) {
@@ -297,4 +297,16 @@ test('a compact keyboard view can follow the visible end without consuming a cov
   assert.equal(clipped.note,undefined);
   assert.deepEqual(read(stamps[4],holes).note,[stamps[4],stamps[5]]);
   assert.deepEqual(read(stamps[0],[]).note,[stamps[0],stamps[5]]);
+});
+
+test('a keyboard keeps normal words clear of the left dock without chasing a very long row',()=>{
+  const start={x:1018,y:9};
+  for(const width of [320,390,430]) {
+    const cols=width/9;
+    const shift=n=>answerShift(start,{x:(start.x+n)%1024,y:9},1024,cols,82/9);
+    assert.equal(shift(6),0);
+    assert.ok(width/2+9*(shift(16)-16)>=82-.01);
+    assert.ok(shift(88)<=cols*.24);
+    assert.equal(answerShift(start,{x:34,y:10},1024,cols),0);
+  }
 });
