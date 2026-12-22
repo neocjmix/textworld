@@ -286,7 +286,7 @@ function foregroundInk() {
   const viewport = $('viewport');
   if (!viewport.hasAttribute('data-writing')) viewport.setAttribute('data-writing', '');
   clearTimeout(inkPause);
-  inkPause = setTimeout(() => viewport.removeAttribute('data-writing'), 1500);
+  inkPause = setTimeout(() => { viewport.removeAttribute('data-writing'); schedule(); }, 1500);
 }
 function perform(action, { defer = false } = {}) {
   if (!connected || !world || socket.readyState !== WebSocket.OPEN) return false;
@@ -629,7 +629,8 @@ function draw(cameraFrame = false) {
     bar.style.removeProperty('--guest-fill'); bar.style.removeProperty('--guest-ink');
   }
   const labels=names.taken.map(b=>({left:b.x,top:b.y,right:b.x+b.width,bottom:b.y+b.height}));
-  wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor, scenery: thingItems, zoom, labels });
+  wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor, scenery: thingItems, zoom, labels,
+    readyForReply: !composing && !pending.size && !$('viewport').hasAttribute('data-writing') });
   const halos = fetchHalo.sample({ world, camera, cell: d, baseCell, size, origin: dotOrigin,
     view: observedView, now: drawStarted, reduced: reducedMotion() });
   if (halos.fading) schedule();
@@ -967,6 +968,9 @@ function distance() {
 }
 canvas.addEventListener('pointerdown', event => {
   if (!world) return;
+  // Capture only a mark that was already visible on the settled paper.
+  // A tap that stops a fling keeps its original meaning.
+  const dot=!motion.active && !cameraMotion.active && !composing && !overview.active && wayfinding.touch(event);
   motion.begin();
   // A new grip starts at the currently painted position. A fraction left
   // behind by the previous gesture must not feed into a fine adjustment.
@@ -981,7 +985,7 @@ canvas.addEventListener('pointerdown', event => {
   }
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   try { canvas.setPointerCapture(event.pointerId); } catch {}
-  if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, bearing:wayfinding.single() };
+  if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, dot, bearing:wayfinding.single() };
   else {
     // Resistance: only a pinch that begins at the minimum zoom may continue into
     // the overview; one long pinch from the normal view stops at the minimum.
@@ -1008,7 +1012,17 @@ function endPointer(event, cancelled = false) {
   else if (drag?.id === event.pointerId && drag.moved) motion.end();
   pointers.delete(event.pointerId);
   if (pinch && pointers.size < 2) { overview.release(); if (!overview.active) bounceBack(); }
-  if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
+  if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) {
+    const seat=drag.dot && !composing && !pending.size && wayfinding.confirm(drag.dot,event,
+      {world,cells:localCells,regions,peers,selfId,cursor});
+    if(seat && connected) {
+      move(cursor.x+shortest(seat.x-cursor.x,world.width),cursor.y+shortest(seat.y-cursor.y,world.height),{relative:true});
+      haptic();
+    }
+    // If the row was filled under a finger, don't open a fresh keyboard
+    // over a different cursor. Plain paper still focuses in place.
+    if(!drag.dot || seat)focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
+  }
   if (pointers.size === 1) {
     const [key, p] = [...pointers.entries()][0];
     drag = { id: key, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: true };

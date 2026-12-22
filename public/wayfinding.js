@@ -127,6 +127,7 @@ export function createWayfinding(host, repaint) {
   }
   return {
     remember:traces.remember,
+    touch:traces.touch, confirm:traces.confirm,
     single:()=>last.length===1 && last[0].count===1 ? last[0] : null,
     openingAt: state => traces.openingAt(state),
     agents(regions) { return handles && new Set(handles.map(h => regions?.labels.get(h)?.id)); },

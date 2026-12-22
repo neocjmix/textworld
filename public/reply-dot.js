@@ -1,0 +1,79 @@
+import {cellKey,occupiedCell,wrap} from '../shared/world.js';
+import {chunkOf} from '../shared/regions.js';
+import {project} from './paper-projection.js';
+
+// One hollow paper dot, directly under a line someone else left. No
+// scrolling to hidden destinations or writing into unknown/occupied rows.
+const near=(a,b,n)=>wrap(a-b+n/2,n)-n/2;
+export function freeRow({world,cells,regions,peers,selfId,cursor},to) {
+  if (cursor.x===to.x && cursor.y===to.y) return false;
+  for(let i=-2;i<12;i++) {
+    const x=wrap(to.x+i,world.width);
+    if(!regions.chunks.has(chunkOf(x,to.y,world.width)) || occupiedCell(cells.get(cellKey(x,to.y))))return false;
+  }
+  for(const p of peers.values()) {
+    if(p.id===selfId || p.y!==to.y) continue;
+    const dx=near(p.x,to.x,world.width);
+    if(dx>=-3 && dx<12)return false;
+  }
+  return true;
+}
+
+export function nextDot(state,data,memory,holes,find,color) {
+  const {world,cell,size,camera,cursor}=state;
+  if(!data || !state.readyForReply || cell.height<20) return;
+  const [questions,,groups=[],,solo]=data;
+  const page=c=>project(c,world,camera,cell,size);
+  const hand=page(cursor);
+  let best;
+  function offer(first,last,rank) {
+    if(!first || !last || memory.writtenHere(last.version))return;
+    const origin=page(first),line=page(last);
+    if(!origin.inside || !line.inside || Math.abs(near(last.x,first.x,world.width))>3)return;
+    const to={x:last.x,y:wrap(last.y+1,world.height)};
+    const p=page(to);
+    if(!p.inside || Math.abs(p.y-line.y-cell.height)>1)return;
+    // Centre on the painted glyph, still addressing its first column.
+    const x=p.x+(last.width-1)*cell.width/2, y=p.y;
+    const rx=22,ry=Math.min(16,cell.height*.49);
+    if(x<rx || x>size.width-rx || y<ry || y>size.height-ry ||
+        Math.abs(x-hand.x)<rx && Math.abs(y-hand.y)<ry ||
+        holes.some(box=>x+rx>box.left && x-rx<box.right && y+ry>box.top && y-ry<box.bottom))return;
+    const score=Math.hypot(x-size.width/2,y-size.height/2)+rank*size.height;
+    if(best && best.score<=score || !freeRow(state,to))return;
+    best={to,epoch:world.epoch,score,x,y,rx,ry,ink:color(last),from:last,
+      key:[world.epoch,to.x,to.y,last.version].join('/'),
+      box:{left:x-rx,right:x+rx,top:y-ry,bottom:y+ry}};
+  }
+  for(const [rows] of groups) {
+    const run=rows.map(c=>find(state,c));
+    if(run.every(Boolean))offer(run[0],run.at(-1),0);
+  }
+  for(const [start,end,answer,resident] of questions) {
+    const a=find(state,start),z=find(state,end);
+    if(!a || !z || !page(z).inside)continue;
+    const b=answer?find(state,answer):a;
+    if(answer && (!b || wrap(b.y-a.y,world.height)!==1))continue;
+    offer(a,b,resident?1:0);
+  }
+  if(solo) {
+    const [a,z]=solo.map(c=>find(state,c));
+    if(z && page(z).inside)offer(a,a,0);
+  }
+  return best;
+}
+
+export function hitDot(target,host,event) {
+  if(!target) return;
+  const r=host.getBoundingClientRect();
+  if(Math.abs(event.clientX-r.left-target.x)<=target.rx && Math.abs(event.clientY-r.top-target.y)<=target.ry)
+    return target;
+}
+
+export function confirmDot(touched,now,state) {
+  if(!touched || touched.key!==now?.key || Math.hypot(now.x-touched.x,now.y-touched.y)>4 ||
+    state.world.epoch!==now.epoch) return;
+  const {from,to}=now;
+  const source=state.cells.get(cellKey(from.x,from.y));
+  if(source?.version===from.version && freeRow(state,to))return to;
+}

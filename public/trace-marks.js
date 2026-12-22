@@ -1,3 +1,4 @@
+import { nextDot, hitDot, confirmDot } from './reply-dot.js';
 import { threadMarks, drawThread } from './word-thread.js';
 import { sharedMargin, drawSprig } from './shared-margin.js';
 import { createReplyMemory } from './reply-memory.js';
@@ -211,17 +212,30 @@ export function createTraceLayer(host, repaint) {
     },2800);
     reading.set(node,{timeout,id:note[0],reply:note[1]});
   }
-  let data, last = [];
+  let data, last = [], dot;
+  const hollow=document.createElement('span');
+  hollow.className='reply-dot';
+  hollow.hidden=true;
+  host.append(hollow);
   const active = new Map();
-  function clear() { data = null; last = []; for (const node of active.values()) forget(node); active.clear(); }
+  function clear() { data = null; last = []; dot=undefined; hollow.hidden=true; for (const node of active.values()) forget(node); active.clear(); }
   return {
     clear,
     remember:memory.remember,
+    touch: event=>hitDot(dot,host,event),
+    confirm: (held,event,state)=>confirmDot(held,hitDot(dot,host,event),state),
     openingAt: state => openingAt(state,data),
     receive(value) { if (!value) clear(); else data = value; },
     draw(state, people, holes) {
       if (!data) return last;
       last = traceMarks(state, data, people, holes,memory);
+      const color=c=>hue(state.regions.versions.get(c.version)?.palette);
+      dot=nextDot(state,data,memory,[...holes,...(state.labels||[])],find,color);
+      if(dot) {
+        hollow.style.transform='translate('+dot.x.toFixed(1)+'px,'+dot.y.toFixed(1)+'px)';
+        hollow.style.color=dot.ink;
+      }
+      hollow.hidden=!dot;
       const used = new Set();
       for (const p of last) {
         const { key, x, y, h, first, second } = p;
@@ -255,7 +269,7 @@ export function createTraceLayer(host, repaint) {
         }
       }
       for (const [k,n] of active) if (!used.has(k)) { forget(n); active.delete(k); }
-      return last;
+      return dot ? [...last,dot] : last;
     },
     inspect: () => last.map(({edge,cut,paired,resident,unseen,colors,flower,thread,gap}) => ({edge:!!edge,...(cut?{cut:true}:{}),paired:!!paired,resident:!!resident,unseen:!!unseen,
       ...(colors ? {lines:colors.length,flower,...(gap?{bridge:true}:{})} : {}), ...(thread ? {thread:true} : {})})),

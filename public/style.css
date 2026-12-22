@@ -488,3 +488,16 @@ svg.trace-mark.thread { opacity:.9; stroke-width:1.12; }
 @media (prefers-reduced-motion:no-preference) {
   .trace-mark.paired.thread path { animation:grow-ink .52s ease-out; }
 }
+
+/* A single hollow dot on a free row, in the colour of the line above. */
+.reply-dot {
+  position: absolute; top: -7px; left: -7px; width: 14px; height: 14px;
+  border-radius: 50%; background: #ffffffeb; opacity: .76;
+}
+.reply-dot::before,.reply-dot::after { content:""; position:absolute; border-radius:50%; }
+.reply-dot::before { inset:0; border:1.25px dashed currentColor; transform:rotate(17deg); }
+.reply-dot::after { inset:5px; background:currentColor; }
+@media (prefers-reduced-motion:no-preference) {
+  .reply-dot::before { animation:open-dot .46s ease-out; }
+  @keyframes open-dot { from {opacity:0;transform:rotate(-10deg) scale(.4)} }
+}

@@ -52,6 +52,7 @@ export function createReplyMemory(storage,clock=Date.now) {
       const last=ids.at(-1);
       return {mine:true,note:this.waiting(own,last)?[own,last]:null};
     },
+    writtenHere(n) {return recent.has(n) || this.own(n);},
     own(n) {return saved.some(([id,t])=>id===n && clock()-t<day);},
     waiting(n,b) {return version(b) && saved.some(([id,t,seen])=>id===n && clock()-t<day && seen<b && b>id);},
     read(n,b) {

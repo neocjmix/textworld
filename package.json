@@ -46,6 +46,7 @@
     "test:relay-return": "node tests/relay-return-browser.mjs",
     "test:revisit": "node tests/revisit-browser.mjs",
     "test:notes": "node tests/field-notes.mjs",
+    "test:reply-dot": "node tests/reply-dot-browser.mjs",
     "test:meeting": "node tests/meeting-place.mjs",
     "test:arrival": "node tests/arrival-browser.mjs",
     "test:call-return": "node tests/call-return-browser.mjs",
