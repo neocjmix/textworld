@@ -103,6 +103,25 @@ function beginningOfReply(world,c) {
   return !ink(world.getCell(c.x-1,c.y)) && !ink(world.getCell(c.x-2,c.y));
 }
 
+// Two or three answers can start together and finish out of order. Accept
+// this only below an older opening, in the exact same column, with distinct
+// hands and within one step of the existing five-second ink clock. We never
+// store who tapped a dot or change the direction of a word-chain link.
+function atOnce(line,next,bridge) {
+  if(line.length<2 || next.x!==line.at(-1).x)return false;
+  for(let count=1;count<=2 && count<line.length;count++) {
+    const leader=line.at(-1-count);
+    const source=bridge && leader===line[0] ? bridge : leader;
+    if(source.x!==next.x || next.version<=source.version)continue;
+    const responses=[...line.slice(-count),next];
+    if(!responses.every(c=>c.x===next.x && c.version>source.version))continue;
+    if(new Set([leader,...responses].map(c=>c.author)).size!==responses.length+1)continue;
+    const times=responses.map(c=>c.updatedAt);
+    if(Math.max(...times)-Math.min(...times)<=5000)return true;
+  }
+  return false;
+}
+
 function gathering(world,head) {
   const line=[head];
   const middle=world.getCell(head.x,head.y+1);
@@ -116,8 +135,9 @@ function gathering(world,head) {
       if(beginning(world,c)) {next=c;break;}
     }
     const last=line.at(-1);
-    if(!next || next.author===last.author || next.version<=last.version ||
-        bridge && row===2 && next.version<=middle.version) break;
+    if(!next || next.author===last.author || next.version<=head.version ||
+        bridge && next.version<=middle.version ||
+        next.version<=last.version && !atOnce(line,next,bridge && middle)) break;
     line.push(next);
   }
   return line.length>=3 || line.length===2 && (bridge || plainPair(world,line)) ? line : null;
@@ -224,7 +244,7 @@ export class TraceIndex {
     const invitations=new Map();
     function invites(line) {
       if (!invitations.has(line)) {
-        const recent=world.now()-line.at(-1).updatedAt<45*60000;
+        const recent=world.now()-Math.max(...line.map(c=>c.updatedAt))<45*60000;
         invitations.set(line,recent && (new Set(line.map(c=>c.author)).size>=3 ||
           wrap(line[1].y-line[0].y,world.height)===2 ||
           !!chain.adjacent(line.at(-2),line.at(-1))));

@@ -242,3 +242,39 @@ test('a half-visible row on either rim still has a direction and cannot be read 
   assert.ok(edge.some(m=>m.edge && m.unseen));
   assert.equal(edge.some(m=>m.note),false);
 });
+
+test('a simultaneous pair can finish bottom first after an older opening in the same column', t=>{
+  const {w,write,sample,state}=setup(t);
+  let now=50000;
+  w.now=()=>now;
+  const a=write('a',0,0,'어디서 만날까?')[0];
+  now+=60000;
+  const c=write('c',0,2,'파란 집')[0];
+  now+=5000;
+  const b=write('b',0,1,'나무 그늘')[0];
+  const data=sample();
+  assert.equal(data[2][0][1],1);
+  const memo=createReplyMemory(null);
+  memo.remember(c.version,false);
+  const mark=()=>traceMarks(state,data,[],[],memo)[0];
+  assert.deepEqual(mark().note,[c.version,b.version]);
+  memo.read(c.version,b.version);
+  assert.equal(mark().unseen,undefined);
+  const asker=createReplyMemory(null);
+  asker.remember(a.version);
+  assert.deepEqual(traceMarks(state,data,[],[],asker)[0].note,[a.version,b.version]);
+  now+=11000;
+  write('e',0,1,'집 앞에서');
+  assert.equal(sample()[2],undefined,'a late replacement cannot borrow the earlier row');
+});
+
+test('no simultaneous exception for diagonal rows, older foundations, or two writers',t=>{
+  for(const kind of ['diagonal','older','same']) {
+    const {write,sample}=setup(t);
+    if(kind==='older')write('c',0,2,'먼저');
+    write('a',0,0,'첫 줄');
+    if(kind!=='older')write(kind==='same'?'a':'c',kind==='diagonal'?1:0,2,'다음');
+    write('b',0,1,'중간');
+    assert.ok(!sample()?.[2]?.some(([rows])=>rows.length>2),kind);
+  }
+});

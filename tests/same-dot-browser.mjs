@@ -77,6 +77,7 @@ async function together(x,y,count,order) {
   }
   assert.ok(original.every(c=>world.getCell(c.x,c.y).version===c.version));
   assert.deepEqual(lines,hands.map(h=>h.words));
+  assert.equal(flower,true,'simultaneous answers still bloom in reverse commit order');
   for(const [i,h] of hands.entries()) {
     const s=await state(h.p);
     const end=writePlan(h.words,x,wrap(y+i+1,world.height),world).cursor;

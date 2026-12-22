@@ -47,9 +47,11 @@ export function createReplyMemory(storage,clock=Date.now) {
         recent.delete(n);
         if (clock()>=at && clock()-at<day) keep(n,at);
       }
-      const own=ids.findLast(n=>this.own(n));
-      if (own==null) return;
-      const last=ids.at(-1);
+      // The upper answer can have arrived last when hands shared a dot.
+      // The stamp follows time, even when the flower follows the paper.
+      const own=Math.max(0,...ids.filter(n=>this.own(n)));
+      if (!own) return;
+      const last=Math.max(...ids);
       return {mine:true,note:this.waiting(own,last)?[own,last]:null};
     },
     writtenHere(n) {return recent.has(n) || this.own(n);},
