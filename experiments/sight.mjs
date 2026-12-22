@@ -51,10 +51,12 @@ const charts={
   base:[],
   // Dimensions sampled from the public chart. No text or user data.
   december:[[3488,416,17,17],[3552,416,30,30]],
+  // Version 1 stays in use on the stored map until its next reshape.
+  epoch140:[[3488,416,17,17],[3552,416,30,30]],
   enlarged:[[3488,416,98,98]],
 };
 const chart=process.env.CHART||'base';
-if(!Object.hasOwn(charts,chart))throw new Error('Expected base, december or enlarged');
+if(!Object.hasOwn(charts,chart))throw new Error('Expected base, epoch140, december or enlarged');
 const check=process.env.ROUTES==='check';
 const verse=process.env.SCENE==='verse';
 const posts=[
@@ -187,6 +189,7 @@ async function trial(staticRelease,glass,index) {
   try {
     if(charts[chart].length) {
       app.world.geography=charts[chart].map(r=>r.slice());
+      if(chart==='epoch140') app.world.projection=1;
       const extra=app.world.geography.reduce((n,r)=>n+r[2],0);
       app.world.resize(4096+extra,2048+extra,[]);
     }
@@ -207,14 +210,14 @@ async function trial(staticRelease,glass,index) {
       const attempts=visits.slice(1).map(v=>v.steps.at(-1).choice);
       const held=attempts.map(m=>m.initial && rows.includes(m.initial+m.text) || false);
       const done=new Set(attempts.flatMap((m,i)=>held[i]?[m.initial]:[])).size===3;
-      logs.push({index,chart,visits,rows,held,done});
+      logs.push({index,chart,projection:w.projection,visits,rows,held,done});
       console.log(index,words,visits.map(v=>v.steps.map(s=>s.choice.initial||s.choice.action).join('/')).join('|'),held.map(Number).join(''),rows.join(' / '));
       if(process.env.SHOTS)await writeFile(join(frames,'verse.json'),JSON.stringify(logs,null,2));
       for(const v of visits) if(v.errors.length)throw new Error(v.errors.join(' '));
       return;
     }
     const result=judge(app.world,visits);
-    logs.push({index,chart,check,visits,...result});
+    logs.push({index,chart,projection:app.world.projection,check,visits,...result});
     console.log(index,trials[index].join(' '),visits.map(v=>
       v.steps.map(s=>s.choice.text || (s.choice.n?'↔'+s.choice.n:s.choice.action)).join('/')).join(' | '),
       result.retained.join(','),result.flower?'✳':'·',result.links);

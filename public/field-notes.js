@@ -200,6 +200,55 @@ $('enlarge').onclick=()=>enlarge(print);
 modal.onclick=e=>{if(e.target===modal)modal.close();};
 showVisit();
 
+// Full captures, never a live session. Only the crop changes in this reader.
+const rainScenes=[
+  [
+    ['a-0',50,43,'강릉에서 점이 찍힌 빈 종이가 보였다.'],
+    null,
+    ['a-after',50,39,'‘소’와 ‘나’ 뒤에 줄바꿈을 한 번씩 넣었다. 이 창을 닫고 원주에서 새로 들어갔다.'],
+  ],
+  [
+    ['b-0',100,16,'도구 바로 왼쪽에 세 글자가 보인다. ‘소’ 앞 짧은 점선이 가려진 오른쪽을 가리킨다.'],
+    ['b-1',56,16,'종이를 왼쪽으로 짧게 밀자 ‘기’ 오른쪽에 작은 원이 나타났다.'],
+    ['b-after',12,40,'첫 줄은 여전히 비어 있다. 마지막 글자 옆에 ‘다리던 비야’가 먼저 붙었다.'],
+  ],
+  [
+    ['c-0',93,32,'수원에서는 글자가 한 자도 보이지 않았다. 오른쪽 위 작은 점선에 두 가지 색이 섞여 있었다.'],
+    ['c-1',0,47,'종이를 한 번 밀자 화면 왼쪽에서 ‘기다리던 비야’를 발견했다. 이번에는 ‘소’가 가까웠다.'],
+    ['c-after',4,47,'수원에서 ‘소리가 들려’를 썼다. 두 줄 사이에 한 글자가 남았다.'],
+  ],
+  [
+    ['d-0',100,34,'인천에서 처음 본 화면이다. 오른쪽 가장자리에 다음 글을 찾아갈 실마리가 보인다.'],
+    ['d-1',0,46,'두 줄 사이에 ‘나’와 작은 원 하나가 보인다. 커서는 화면 한가운데에 있다.'],
+    ['d-after',0,43,'‘나도 창문을 열었어’로 가운데 줄이 마지막으로 채워졌다. 왼쪽 위에 작은 연이 떴다.'],
+  ],
+];
+const rainCities=[...document.querySelectorAll('.kite-steps button')];
+const rainSteps=[...document.querySelectorAll('#kite-moments button')];
+let city=3, moment=2;
+function showRain() {
+  const shots=rainScenes[city], photo=$('kite-photo');
+  if (!shots[moment]) moment=2;
+  const [file,x,y,caption]=shots[moment];
+  for (const [i,b] of rainCities.entries()) b.setAttribute('aria-pressed',String(i===city));
+  for (const [i,b] of rainSteps.entries()) {
+    b.hidden=!shots[i];
+    b.setAttribute('aria-pressed',String(i===moment));
+  }
+  photo.alt=caption;
+  photo.src='/images/field/kite-'+file+'.png';
+  photo.style.left=x+'%';
+  photo.style.transform='translate(-'+x+'%,-'+y+'%)';
+  $('kite-caption').textContent=caption;
+}
+rainCities.forEach((b,i)=>b.onclick=()=>{city=i;showRain();});
+rainSteps.forEach((b,i)=>b.onclick=()=>{moment=i;showRain();});
+$('kite-open').onclick=()=>enlarge($('kite-photo'));
+for(const b of document.querySelectorAll('[data-kite-extra]')) b.onclick=()=>enlarge({
+  src:'/images/field/kite-'+b.dataset.kiteExtra+'.png',alt:b.textContent,
+});
+showRain();
+
 const reels={
   hello:[
     ['early-hello',33,28,'먼저 온 사람이 기다렸다','파란색 ‘안녕’이 보인다. 두 사람이 같은 곳에 있어도, 전에는 첫 사람이 창을 닫아야 답할 자리가 표시됐다.'],

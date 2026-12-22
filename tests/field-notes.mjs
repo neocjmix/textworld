@@ -31,6 +31,47 @@ try {
   }
   for (const width of [1150,390,320,768]) {
     await p.setViewportSize({width,height:width>760?940:844});
+    const city=p.locator('.kite-steps button'), step=p.locator('#kite-moments button');
+    for(let i=0;i<4;i++) {
+      await city.nth(i).click();
+      await p.locator('#kite').evaluate(el=>el.scrollIntoView());
+      assert.equal(await p.locator('.kite-steps [aria-pressed=true]').count(),1);
+      assert.equal(await step.nth(1).isVisible(),i!==0);
+      for(const j of i?[0,1,2]:[0,2]) {
+        await step.nth(j).click();
+        await p.locator('#kite-photo').evaluate(img=>img.decode());
+        const path='/images/field/kite-'+'abcd'[i]+'-'+['0','1','after'][j]+'.png';
+        assert.equal(await p.locator('#kite-photo').getAttribute('src'),path);
+        assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        if (j===2) {
+          // Check the first and last lines of ink, not just the image
+          // dimensions. A former crop lost the first syllable in Gangneung.
+          const bounds=await p.locator('#kite-open').boundingBox();
+          const image=await p.locator('#kite-photo').boundingBox();
+          const [start,end]=[[.346,.445],[.354,.445],[.376,.508],[.378,.475]][i];
+          assert.ok(image.y+start*image.height>=bounds.y && image.y+end*image.height<=bounds.y+bounds.height,
+            'all lines on glass '+[i,width]);
+        }
+        if (shots && (width===390 || width===1150 || width===320 && i===3)) await snap('kite-'+width+'-'+i+'-'+j);
+        if(width===390) {
+          await p.click('#kite-open');
+          await p.locator('#uncut').evaluate(img=>img.decode());
+          assert.equal(await p.locator('#uncut').getAttribute('src'),new URL(path,url).href);
+          await p.keyboard.press('Escape');
+        }
+      }
+    }
+    await p.click('#kite-bot summary');
+    for (const button of await p.locator('[data-kite-extra]').all()) {
+      await button.click();
+      await p.locator('#uncut').evaluate(img=>img.decode());
+      assert.ok(await p.locator('#original').isVisible());
+      await p.keyboard.press('Escape');
+    }
+    await p.click('#kite-bot summary');
+  }
+  for (const width of [1150,390,320,768]) {
+    await p.setViewportSize({width,height:width>760?940:844});
     for (const i of [0,1,2]) {
       await p.click('[data-bowl="'+i+'"]');
       await p.locator('#sight').evaluate(el=>el.scrollIntoView());
@@ -156,5 +197,5 @@ try {
     if(i===2) await snap('voice');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 36 reel frames, 12 landmark originals, 3 pairs of taps, 3 alternate views, 6 encounter photographs, no socket or API request',url);
+  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 36 reel frames, 13 acrostic originals, 12 landmark originals, 3 pairs of taps, 3 alternate views, 6 encounter photographs, no socket or API request',url);
 } finally {await browser.close();await app?.close();}
