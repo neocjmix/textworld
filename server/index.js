@@ -382,7 +382,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   };
   const removeActor = actor => {
     if (actor.closed) return;
-    actor.policy.usage?.sample(actor.observer.last, true);
+    actor.policy.usage?.sample(actor.observer.last, true, actor.horizon);
     actor.closed = true; clearTimeout(actor.retry); clearTimeout(actor.detachTimer); runner.cancel(actor);
     if (actor.resume) resumable.delete(actor.resume);
     actors.delete(actor);

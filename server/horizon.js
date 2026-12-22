@@ -1,3 +1,4 @@
+import { noteLines } from './line-usage.js';
 import { REGION, chunkColumns, chunksIn, chunkOf } from '../shared/regions.js';
 
 // A neighbourhood extends a few phone drags beyond the live regions. Never
@@ -58,7 +59,11 @@ export function horizonPackets(world, clients, actors, hub, send, traces) {
     }) : null;
     const body = JSON.stringify(['horizon', world.epoch, bins, agents, ...(lines ? [lines] : [])]);
     if (actor.lastHorizon !== body) {
-      if (send(socket, body)) actor.lastHorizon = body;
+      if (send(socket, body)) {
+        actor.lastHorizon = body;
+        const usage=actor.policy?.usage;
+        if (lines && usage?.role==='writer')noteLines(world,lines,actor.peer.id,active,visible,usage.lines);
+      }
     }
   }
 }

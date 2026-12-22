@@ -1,4 +1,4 @@
-import { ACTIONS, MODES, ROLES, SOURCES, USAGE_SAMPLE } from './usage-patterns.js';
+import { ACTIONS, LINE_FLAGS, MODES, ROLES, SOURCES, USAGE_SAMPLE } from './usage-patterns.js';
 
 const ratio = (n, d) => d > 0 ? n / d : null;
 const sum = row => row?.sum ?? 0;
@@ -24,7 +24,12 @@ function sourceReport(metrics, source, elapsedMs) {
         gapMs: distribution(get(action + '.gap_ms')) });
     }
   }
+  // The explicit denominator lets historic builds and empty windows
+  // stay unknown, even if they have other writing metrics.
+  const writers=sum(get('lines.writers'));
+  const lines=writers ? {writers,...Object.fromEntries(LINE_FLAGS.map(name=>[name,sum(get('lines.'+name))]))} : null;
   return {
+    ...(source==='public_ws'?{lines}:{}),
     opened: sum(get('opened')), closed, closedRoles: roles, shortStayFraction: ratio(sum(get('short_stay')), closed),
     firstWriteFraction: ratio(roles.writer, closed), firstWriteMs: distribution(get('first_write_ms')),
     meanStayMs: ratio(stayMs, closed), participantHours: presentMs / 3600000,

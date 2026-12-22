@@ -4,6 +4,7 @@ export const SOURCES = ['public_ws', 'agent_api', 'playtest'];
 export const ACTIONS = ['write', 'erase', 'move'];
 export const MODES = ['observing', 'moving', 'editing'];
 export const ROLES = ['observer', 'mover', 'editor', 'writer'];
+export const LINE_FLAGS = ['joined','live','again','third','resident'];
 export const USAGE_SAMPLE = 'usage.v1_sample';
 export const usageMetrics = new Set([USAGE_SAMPLE, ...SOURCES.flatMap(source => {
   const suffixes = [
@@ -14,6 +15,7 @@ export const usageMetrics = new Set([USAGE_SAMPLE, ...SOURCES.flatMap(source => 
     ...ACTIONS.flatMap(action => [action + '.ok', action + '.gap_ms']),
     ...[...ACTIONS, 'other'].flatMap(action => [action + '.busy', action + '.limited']),
   ];
+  if (source==='public_ws') suffixes.push('lines.writers',...LINE_FLAGS.map(flag=>'lines.'+flag));
   return suffixes.map(key => 'usage.' + source + '.' + key);
 })]);
 
@@ -52,6 +54,7 @@ export class UsageSession {
     this.role = 'observer';
     this.firstWriteMs = null;
     this.lastAction = {};
+    this.lines = {};
     this.record('opened');
   }
 
@@ -84,7 +87,7 @@ export class UsageSession {
   }
 
   // Sample a cached observation in O(1), including the final short interval.
-  sample(lastView, closing = false) {
+  sample(lastView, closing = false, horizon = false) {
     const at = this.now();
     this.record('time.' + this.mode + '_ms', at - this.intervalStart);
     if (lastView) {
@@ -99,6 +102,10 @@ export class UsageSession {
       this.record('stay.' + this.role + '_ms', at - this.started);
       if (at - this.started < 60000) this.record('short_stay');
       if (this.firstWriteMs !== null) this.record('first_write_ms', this.firstWriteMs);
+      if (horizon && this.role==='writer' && this.prefix==='usage.public_ws.') {
+        this.record('lines.writers');
+        for(const name of LINE_FLAGS) if(this.lines[name])this.record('lines.'+name);
+      }
     }
   }
 }
