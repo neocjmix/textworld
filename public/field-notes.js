@@ -1,5 +1,6 @@
 // This read-only diagram uses the same map projection and the discrete output
 // of the accelerated engine run. It has no world connection or visitor data.
+import { showComparison } from './field-stress.js';
 import { CHART, geography } from '../shared/geography.js';
 import { gpsToCell } from '../shared/world.js';
 import { coastlines } from './field-coasts.js';
@@ -252,3 +253,4 @@ function selectReel(id) {
 }
 for (const btn of reelButtons) btn.onclick=()=>selectReel(btn.dataset.reel);
 selectReel('chain');
+showComparison();

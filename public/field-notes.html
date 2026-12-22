@@ -121,6 +121,40 @@
       <p>해안선 자료는 <a href="https://www.naturalearthdata.com/about/terms-of-use/">Natural Earth</a>에서 가져왔다.</p>
     </details>
   </section>
+  <section id="bend" aria-labelledby="bend-title">
+    <div class="intro">
+      <div>
+        <div class="kicker"><i></i> 지도가 뒤틀리던 순간</div>
+        <h2 id="bend-title">부산이 서울보다<br>서쪽에 나타났다.</h2>
+      </div>
+      <p>한반도 북서쪽의 여러 구역을 나란히 키웠다. 처음 계산한 지도에서는 남쪽 해안이 왼쪽으로 끌려갔다. 넓어진 땅의 영향을 주변으로 서서히 퍼뜨리면 모양이 얼마나 달라질까?</p>
+    </div>
+    <div class="swatches" role="group" aria-label="한반도 북서쪽에서 나란히 커지는 구역의 수">
+      <span>넓어진 구역</span>
+      <button type="button" data-districts="0" aria-pressed="false">없음</button>
+      <button type="button" data-districts="1" aria-pressed="false">1곳</button>
+      <button type="button" data-districts="3" aria-pressed="false">3곳</button>
+      <button type="button" data-districts="5" aria-pressed="true">5곳</button>
+      <button type="button" data-districts="10" aria-pressed="false">10곳</button>
+      <button type="button" data-districts="15" aria-pressed="false">15곳</button>
+    </div>
+    <div class="paper">
+      <div class="maps" aria-live="polite">
+        <article>
+          <h3>처음 계산한 지도</h3>
+          <canvas aria-label="이전 방식에 따른 해안선과 두 도시"></canvas>
+          <strong></strong>
+        </article>
+        <article>
+          <h3>지금 지도</h3>
+          <canvas aria-label="현재 방식에 따른 해안선과 두 도시"></canvas>
+          <strong></strong>
+        </article>
+      </div>
+      <div class="legend"><span>점선은 서울을 지나는 세로선</span><span>부산까지의 가로 차이</span></div>
+    </div>
+    <p class="footnote">각 구역에 가로와 세로로 110칸씩 더한 가상 조건이다. 두 그림은 같은 축척이며, 도시가 멀어지면 둘 다 줄여 그린다. 격자 한 변은 20칸이다. 이 실험은 모든 지역에서 방향을 보장하지 않는다.</p>
+  </section>
   <section class="encounter" id="voices" aria-labelledby="echo-title">
     <div class="kicker"><i></i> 네 브라우저의 재현</div>
     <div class="intro">

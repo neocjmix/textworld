@@ -170,3 +170,23 @@ nav+.enter { margin-left:14px; color:var(--teal) }
 }
 @media(max-width:415px) { nav a:first-child {display:none} }
 @media(max-width:340px) { .shelf button { font-size:13px } nav { gap:8px } .brand { font-size:19px } }
+
+#bend { margin-top:40px; border-top:1px solid var(--ink); padding-top:1px }
+#bend-title { font-size:clamp(30px,4vw,50px); letter-spacing:-.065em; line-height:1.16 }
+#bend .kicker,#bend article:first-child h3 { color:var(--pink) }
+#bend h3 { padding:14px 18px; margin:0; font-size:17px; color:var(--teal) }
+#bend strong { display:block; text-align:center; padding:12px 0 }
+.swatches { display:flex; align-items:center; gap:6px; margin-bottom:18px; font-weight:600; font-size:15px }
+.swatches span { margin-right:14px; color:var(--mute) }
+.swatches button { border-radius:22px; min-height:42px; padding:0 19px; background:#e8ede7 }
+.swatches [aria-pressed=true] { background:var(--ink); color:white }
+@media(max-width:760px) {
+  .swatches { font-size:13px; margin-bottom:12px; flex-wrap:wrap; gap:4px }
+  .swatches span { flex-basis:100%; margin:0 0 4px }
+  .swatches button { padding:0 3px; flex:1 }
+  #bend .maps { grid-template-columns:1fr 1fr }
+  #bend article+article { border-top:0; border-left:1px solid var(--line) }
+  #bend h3 { font-size:14px; padding:11px 9px; text-align:center }
+  #bend .legend { font-size:10px; gap:10px; letter-spacing:-.055em }
+  #bend strong { font-size:15px }
+}

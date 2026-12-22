@@ -62,6 +62,16 @@ try {
       }
     }
   }
+  for (const width of [1150,390,320]) {
+    await p.setViewportSize({width,height:width>760?940:844});
+    await p.locator('#bend').evaluate(el=>el.scrollIntoView());
+    for (const [n,before,now] of [[0,24,24],[1,2,16],[3,-41,13],[5,-81,15],[10,-166,19],[15,-231,20]]) {
+      await p.click('[data-districts="'+n+'"]');
+      const words=await p.locator('#bend strong').allTextContents();
+      assert.deepEqual(words,[before,now].map(v=>(v>0?'동쪽 ':'서쪽 ')+Math.abs(v)+'칸'));
+      if (n===5 || n===15) await snap('coast-'+n+'-'+width);
+    }
+  }
   await p.setViewportSize({width:430,height:844});
   await p.locator('#atlas').evaluate(el=>el.scrollIntoView());
   await snap('atlas');
@@ -87,5 +97,5 @@ try {
     if(i===2) await snap('voice');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, controls, 15 original details, 6 encounter photographs, no socket or API request',url);
+  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, 6 projection comparisons, controls, 15 original details, 6 encounter photographs, no socket or API request',url);
 } finally {await browser.close();await app?.close();}
