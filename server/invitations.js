@@ -118,7 +118,10 @@ export class Invitations {
     actor.writing.reset(actor.peer);
     let result;
     try {
-      result=actor.policy.acceptWrite({x,y,text,layout:2,id:actor.peer.id+':invitation:'+randomUUID(),epoch:world.epoch});
+      // Keep only the two spans, so a partial erasure breaks the stitch.
+      // No visitor name, author id, quote or place is stored on the bot.
+      const spans=offer.call?'reply:'+(best.peer.x-x)+':'+writePlan(text,0,0,world).cursor.x+':':'';
+      result=actor.policy.acceptWrite({x,y,text,layout:2,id:actor.peer.id+':invitation:'+spans+randomUUID(),epoch:world.epoch});
     } catch(error) { presence(actor);throw error; }
     actor.writing.reset(actor.peer);
     this.met.add(best);

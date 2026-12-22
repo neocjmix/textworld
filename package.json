@@ -45,6 +45,7 @@
     "test:notes": "node tests/field-notes.mjs",
     "test:meeting": "node tests/meeting-place.mjs",
     "test:arrival": "node tests/arrival-browser.mjs",
+    "test:call-return": "node tests/call-return-browser.mjs",
     "test:call": "node tests/call-browser.mjs",
     "test:quiet": "node tests/quiet-browser.mjs",
     "test:regional": "node tests/regional-browser.mjs",

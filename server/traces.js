@@ -78,21 +78,48 @@ function plainPair(world,[a,b]) {
   }
   return true;
 }
+// A passing resident may have answered a greeting. The resident can
+// connect the hands above and below, never count as a third human hand.
+// Verify both original spans from surviving cells on every read. Even a
+// single missing letter or a later replacement turns it back into paper.
+function caller(world,bot) {
+  if (!residentInk(bot) || bot.text!=='봇') return;
+  const parts=/:invitation:reply:(\d{1,2}):(\d{1,2}):/.exec(bot.group);
+  if (!parts) return;
+  const head=world.getCell(bot.x,bot.y-1);
+  if (!beginning(world,head) || !beginningOfReply(world,bot)) return;
+  const from=Number(parts[1]),to=Number(parts[2]);
+  if (from<2 || from>21 || to<3 || to>21) return;
+  for(let i=0;i<from;i++) {
+    const c=world.getCell(head.x+i,head.y);
+    if (!browserInk(c) || c.author!==head.author || c.version>=bot.version || c.text==='' && c.width!==0) return;
+  }
+  for(let i=0;i<to;i++) if (world.getCell(bot.x+i,bot.y)?.version!==bot.version) return;
+  return head;
+}
+
+function beginningOfReply(world,c) {
+  return !ink(world.getCell(c.x-1,c.y)) && !ink(world.getCell(c.x-2,c.y));
+}
+
 function gathering(world,head) {
   const line=[head];
+  const middle=world.getCell(head.x,head.y+1);
+  const bridge=!!middle && caller(world,middle)?.version===head.version;
   // Stay in a single narrow lane. A column of a drawing left by one hand,
   // an older line underneath, an empty row or an agent breaks the sequence.
-  for(let row=1;row<Math.min(world.height,6);row++) {
+  for(let row=bridge?2:1;row<Math.min(world.height,6);row++) {
     let next;
     for(const dx of [0,-1,1,-2,2,-3,3]) {
       const c=world.getCell(head.x+dx,head.y+row);
       if(beginning(world,c)) {next=c;break;}
     }
     const last=line.at(-1);
-    if(!next || next.author===last.author || next.version<=last.version) break;
+    if(!next || next.author===last.author || next.version<=last.version ||
+        bridge && row===2 && next.version<=middle.version) break;
     line.push(next);
   }
-  return line.length>=3 || line.length===2 && plainPair(world,line) ? line : null;
+  return line.length>=3 || line.length===2 && (bridge || plainPair(world,line)) ? line : null;
 }
 
 // Both indexes are derived from surviving ink. Work per visible chunk and
@@ -195,6 +222,7 @@ export class TraceIndex {
       if (!invitations.has(line)) {
         const recent=world.now()-line.at(-1).updatedAt<45*60000;
         invitations.set(line,recent && (new Set(line.map(c=>c.author)).size>=3 ||
+          wrap(line[1].y-line[0].y,world.height)===2 ||
           !!chain.adjacent(line.at(-2),line.at(-1))));
       }
       return invitations.get(line);
@@ -226,7 +254,10 @@ export class TraceIndex {
         for (const { anchor, end, reply, resident } of inChunk(index)) {
           if (!visible(anchor) || (reply && !visible(reply))) continue;
           if (resident && reply) link(chain.invitation(end,reply));
-          close.push([packed(anchor), packed(end), reply && packed(reply), resident ? 1 : 0]);
+          const opener=resident && caller(world,anchor);
+          const entry=[packed(anchor), packed(end), reply && packed(reply), resident ? 1 : 0];
+          if (opener && visible(opener)) entry.push(packed(opener));
+          close.push(entry);
         }
         if (close.length >= 10) break;
       }

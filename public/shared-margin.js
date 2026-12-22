@@ -7,12 +7,13 @@ export function sharedMargin(state, heads, holes) {
   const {world,camera,cell,size,cursor,cells,peers}=state;
   const page=head=>project(head,world,camera,cell,size);
   const points=heads.map(page);
-  if (points.some((p,i)=>!p.inside || Math.abs(p.y-points[0].y-i*cell.height)>1)) return;
+  const gap=wrap(heads[1].y-heads[0].y,world.height)===2 ? 1 : 0;
+  if (points.some((p,i)=>!p.inside || Math.abs(p.y-points[0].y-(i?i+gap:0)*cell.height)>1)) return;
   const left=points.reduce((k,p,i)=>p.x<points[k].x?i:k,0);
   const pair=heads.length===2;
   const scale=Math.min(1.25,cell.width/9);
   const x=points[left].x-(pair?1.6:2.35)*cell.width, y=points[0].y;
-  const h=(heads.length-1)*cell.height;
+  const h=(heads.length-1+gap)*cell.height;
   const box=pair ? {left:x-8*scale,right:x+7*scale,top:y-4*scale,bottom:y+h+5*scale} :
     {left:x-14*scale,right:x+13*scale,top:y-23*scale,bottom:y+h+8*scale};
   if (box.left<3 || box.top<3 || box.bottom>size.height-3 ||
@@ -23,16 +24,16 @@ export function sharedMargin(state, heads, holes) {
     if (p.x+cell.width/2>box.left && p.x-cell.width/2<box.right &&
         p.y-cell.height/2<box.bottom && p.y+cell.height/2>box.top) return;
   }
-  for (let i=1;i<=(pair?3:4);i++) for(let j=pair?0:-1;j<heads.length;j++) {
+  for (let i=1;i<=(pair?3:4);i++) for(let j=pair?0:-1;j<heads.length+gap;j++) {
     const X=wrap(heads[left].x-i,world.width), Y=wrap(heads[0].y+j,world.height);
     const c=cells.get(cellKey(X,Y));
     if (cursor.x===X && cursor.y===Y || c && (c.width===0 || c.text?.trim())) return;
   }
-  return {x,y,h,scale,box};
+  return {x,y,h,scale,box,gap};
 }
 
 const ns='http://www.w3.org/2000/svg';
-export function drawSprig(svg,{colors,h,scale,flower}) {
+export function drawSprig(svg,{colors,h,scale,flower,gap=0}) {
   svg.replaceChildren();
   svg.classList.add('sprig');
   const g=document.createElementNS(ns,'g');
@@ -49,7 +50,7 @@ export function drawSprig(svg,{colors,h,scale,flower}) {
     }
     g.append(line);
   };
-  const height=h/scale, step=height/(colors.length-1);
+  const height=h/scale, step=height/(colors.length-1+gap);
   if (colors.length===2) {
     // A small two-tone stem with two leaves. It shares the drawing language
     // of a longer exchange but carries neither bud nor blossom.
@@ -59,9 +60,9 @@ export function drawSprig(svg,{colors,h,scale,flower}) {
     return;
   }
   for (let i=0; i<colors.length;i++) {
-    const top=i===0?-8:step*(i-.5);
-    const bottom=i===colors.length-1?height+4:step*(i+.5);
-    const mid=i*step;
+    const mid=i?(i+gap)*step:0;
+    const top=i===0?-8:i===1?(gap+1)*step/2:mid-step/2;
+    const bottom=i===colors.length-1?height+4:i===0?(gap+1)*step/2:mid+step/2;
     const sign=i%2?1:-1;
     stroke(colors[i],`M0 ${bottom} C${-sign*3} ${bottom-6},${sign*4} ${top+4},0 ${top}`);
     stroke(colors[i],`M0 ${mid+3} q${sign*3} -8 ${sign*11} -8 q${-sign*3} 8 ${-sign*11} 8Z`,true);

@@ -86,14 +86,16 @@ export function traceMarks(state, data, people, holes, memory) {
     marks.push(mark);
     for (const c of heads) linked.set(traceKey(c),mark);
   }
-  for (const [start, end, answer, resident] of visible) {
+  for (const [start, end, answer, resident, origin] of visible) {
     const a = find(state,start), e = find(state,end), b = find(state,answer);
     if (!a || !e || answer && !b) continue;
+    const opener=origin && find(state,origin);
+    if (opener) memory?.together?.([opener.version]);
     if (resident && b && threads.some(t=>t.next===b)) continue;
     const p = onPage(a), q = onPage(e);
     const own=memory?.own(e.version);
     const unseen=!!b && memory?.waiting(e.version,b.version);
-    const group=linked.get(traceKey(a));
+    const group=linked.get(traceKey(opener||a));
     if (group && b && group===linked.get(traceKey(b))) {
       if (unseen && !group.mine) Object.assign(group,{unseen:true,note:[e.version,b.version]});
       continue;
@@ -228,7 +230,7 @@ export function createTraceLayer(host, repaint) {
         if (!svg) { svg = createMark(); host.append(svg); active.set(key,svg); }
         svg.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
         dwell(svg,p.note);
-        const sig = [first,second,h,p.angle,p.cut,p.unseen,p.scale,p.colors,p.flower,p.thread].join(':');
+        const sig = [first,second,h,p.angle,p.cut,p.unseen,p.scale,p.gap,p.colors,p.flower,p.thread].join(':');
         if (svg.dataset.signature === sig) continue;
         svg.dataset.signature = sig;
         svg.classList.toggle('edge', !!p.edge);
@@ -255,7 +257,7 @@ export function createTraceLayer(host, repaint) {
       for (const [k,n] of active) if (!used.has(k)) { forget(n); active.delete(k); }
       return last;
     },
-    inspect: () => last.map(({edge,cut,paired,resident,unseen,colors,flower,thread}) => ({edge:!!edge,...(cut?{cut:true}:{}),paired:!!paired,resident:!!resident,unseen:!!unseen,
-      ...(colors ? {lines:colors.length,flower} : {}), ...(thread ? {thread:true} : {})})),
+    inspect: () => last.map(({edge,cut,paired,resident,unseen,colors,flower,thread,gap}) => ({edge:!!edge,...(cut?{cut:true}:{}),paired:!!paired,resident:!!resident,unseen:!!unseen,
+      ...(colors ? {lines:colors.length,flower,...(gap?{bridge:true}:{})} : {}), ...(thread ? {thread:true} : {})})),
   };
 }

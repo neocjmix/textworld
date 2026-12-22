@@ -66,7 +66,7 @@ try {
   const greeting=[...app.world.cells.values()].filter(c=>c.version===ends()[0].version).map(c=>c.text).join('');
   const answer=greeting.includes('파도')?'도시':greeting.includes('별')?'고래자리':greeting.includes('역')?'은하수역':'파도마을';
   await write(b,[answer]);
-  await a.waitForFunction(()=>window.textworld.inspect().discovery.traces.some(t=>t.paired&&t.resident || t.thread),null,{timeout:6000});
+  await a.waitForFunction(()=>window.textworld.inspect().discovery.traces.some(t=>t.paired && t.bridge && t.lines===2 && !t.flower),null,{timeout:6000});
   assert.equal(app.world.getCell(start.x,start.y+2).text,answer[0]);
   await b.waitForFunction(()=>document.querySelector('#population').textContent==='주변 1명');
   assert.equal(ends().length,1);

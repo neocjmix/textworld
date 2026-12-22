@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { REPLIES_KEY } from '../public/reply-memory.js';
+import { writePlan } from '../shared/world.js';
+import { context,arrive,go,write,trace,snap,errors,close,app } from './meeting-fixture.mjs';
+
+try {
+  const a=await context('마루',7);
+  const hello=await arrive(a,3505);
+  await write(hello,'안');
+  await write(hello,'녕');
+  const saved=p=>p.evaluate(key=>JSON.parse(localStorage.getItem(key)),REPLIES_KEY);
+  assert.equal(await saved(hello),null);
+  const w=app.world,text='봇·안녕, 다음 역은…';
+  const width=writePlan(text,0,0,w).cursor.x;
+  w.weathering.automaticAuthors.add('visitor-bot');
+  w.applyWrite({author:'visitor-bot',id:'visitor-bot:invitation:reply:4:'+width+':test',x:3505,y:400,text,epoch:w.epoch});
+  await trace(hello,{resident:true,paired:false});
+  const receipt=await saved(hello);
+  assert.equal(receipt?.length,1);
+  assert.equal(receipt[0][2],0);
+  await hello.close();
+  const first=await arrive(await context('소리',5),3505,401);
+  await write(first,'은하수역');
+  await trace(first,{bridge:true,lines:2,flower:false,unseen:false});
+  assert.equal(await first.locator('.sprig').count(),1);
+  await first.close();
+  const back=await arrive(a,3478);
+  await trace(back,{edge:true,paired:true,unseen:true});
+  await go(back,3511,403);
+  await trace(back,{bridge:true,flower:false,unseen:true});
+  await snap(back,'38-welcome');
+  await trace(back,{bridge:true,unseen:false});
+  assert.ok((await saved(back))[0][2]>receipt[0][0]);
+  const third=await arrive(await context('금빛',2),3505,402);
+  await write(third,'내릴 문은 왼쪽');
+  await trace(back,{bridge:true,lines:3,flower:true});
+  await snap(back,'39-platform');
+  await go(third,3509,400);
+  await write(third,' ');
+  await back.waitForFunction(()=>!window.textworld.inspect().discovery.traces.some(t=>t.bridge||t.flower),null,{timeout:5500});
+  assert.deepEqual(errors,[]);
+  console.log('PASS two human colours, unseen human relay after closing, third hand and break on partial overwrite');
+} finally {await close();}
