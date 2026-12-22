@@ -27,6 +27,18 @@ try {
   const seoul=gpsToCell(37.5665,126.978,world);
   const p=await arrive(person,seoul.x,seoul.y);
   await see(p,'서울','17-seoul');
+  const port=gpsToCell(37.4781,126.6403,world);
+  await go(p,port.x,port.y);
+  await see(p,'인천','17-port');
+  if(await p.locator('#overview-toggle').isVisible()) {
+    await p.click('#overview-toggle');
+    await p.waitForFunction(()=>window.textworld.inspect().overview.locality==='인천',null,{timeout:5000});
+    await p.click('#overview-toggle');
+    await p.waitForFunction(()=>window.textworld.inspect().overview.progress===0);
+    assert.deepEqual((await state(p)).cursor,port);
+  }
+  await go(p,seoul.x,seoul.y);
+  await see(p,'서울','17-return');
   if (process.env.ENGINE!=='webkit') {
     const dev=await person.newCDPSession(p);
     const touch=(type,n)=>dev.send('Input.dispatchTouchEvent',{type,touchPoints:n?

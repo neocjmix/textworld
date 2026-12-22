@@ -86,3 +86,24 @@ test('a close look reveals one of the co-located buildings and a growing city se
   assert.equal(layout(base,2,35.83472,129.219)[0].label,'첨성대');
   assert.ok(!layout({width:1024,height:512},2,...palace).some(p=>p.title));
 });
+
+test('a town underfoot keeps its own name on the paper and the torus even when its distant symbol was thinned',()=>{
+  const towns=CITIES.filter(([,lat,lon])=>lat>32 && lat<42.4 && lon>124 && lon<130.8);
+  const production={width:4143,height:2095,projection:1,geography:[[3488,416,17,17],[3552,416,30,30]]};
+  const grown={width:4194,height:2146,geography:[[3488,416,98,98]]};
+  for (const world of [base,production,grown]) {
+    const list=atlas(world), names=orientation(world);
+    for (const [name,lat,lon] of towns) {
+      const cursor=gpsToCell(lat,lon,world);
+      const camera={x:cursor.x+.5-195/9,y:cursor.y+.5-363/26};
+      const local={...state,world,cursor,camera};
+      assert.equal(names.nearby(cursor),name);
+      const shown=placeLayout(list,local,[],[]);
+      assert.equal(shown[0].label,name);
+      assert.equal(shown[0].pin,false);
+      assert.ok(shown.filter(p=>p.inside).length<=3);
+      const people=new Map([['walker',{...cursor,id:'walker'}]]);
+      assert.ok(!placeLayout(list,{...local,peers:people},[],[]).some(p=>p.label===name));
+    }
+  }
+});

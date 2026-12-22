@@ -41,34 +41,42 @@ const gap = (a, b, span) => Math.min(Math.abs(a - b), span - Math.abs(a - b));
 
 // Tier selection uses local tiles per degree, not a global zoom level. A small
 // cluster of cities cannot squeeze out a whole country's capital on a pan.
-const cachedAtlas = new WeakMap(), detailsByAtlas=new WeakMap();
+const cachedAtlas = new WeakMap(), detailsByAtlas=new WeakMap(), townsByAtlas=new WeakMap();
 export function atlas(world) {
   const cached=cachedAtlas.get(world);
-  if (cached && cached.width===world.width && cached.height===world.height && cached.areas===world.geography) return cached.list;
-  const list = [], points = world.width < 720 ? CONTINENTS : [...CITIES, ...DETAILS];
+  if (cached && cached.width===world.width && cached.height===world.height && cached.areas===world.geography && cached.projection===world.projection) return cached.list;
+  const towns=[], list = [], points = world.width < 720 ? CONTINENTS : [...CITIES, ...DETAILS];
   for (const [label, lat, lon, tier, art] of points) {
     const scale = latitudeScale(lat, lon, world);
-    if (scale < [0, 0, 7, 16, 24][tier]) continue;
+    if (scale < [0, 0, 7, 7, 24][tier]) continue;
     const at = gpsToCell(lat, lon, world);
+    const point={ ...at, label, tier, art: art || symbols[label] || (tier === 1 ? 'skyline' : tier === 0 ? 'ridge' : 'river') };
+    if (tier>0 && tier<4) towns.push(point);
+    if (tier===3 && scale<16) continue;
     const radius = tier === 4 ? 76 : 148;
     if (list.some(p => (gap(p.x, at.x, world.width) * 9) ** 2 + (gap(p.y, at.y, world.height) * 26) ** 2 < radius ** 2)) continue;
-    list.push({ ...at, label, tier, art: art || symbols[label] || (tier === 1 ? 'skyline' : tier === 0 ? 'ridge' : 'river') });
+    list.push(point);
   }
+  // Thinning a distant caption must not change the name of the town
+  // under a traveller's hand. Never mistake a building for a town.
+  townsByAtlas.set(list,towns);
   // Some buildings still share a single city cell. Keep their true address
   // even while the atlas lacks the space to label them individually.
   detailsByAtlas.set(list,world.width<720?[]:DETAILS.map(([label,lat,lon,tier,art,district])=>({
     ...gpsToCell(lat,lon,world),label,tier,art,district,scale:latitudeScale(lat,lon,world)
   })));
-  cachedAtlas.set(world,{width:world.width,height:world.height,areas:world.geography,list});
+  cachedAtlas.set(world,{width:world.width,height:world.height,areas:world.geography,projection:world.projection,list});
   return list;
 }
 
 const largeCities=new Set('서울 도쿄 베이징 타이베이 싱가포르 방콕 델리 두바이 런던 파리 로마 모스크바 카이로 나이로비 케이프타운 시드니 뉴욕 멕시코시티 로스앤젤레스 토론토 상파울루 부에노스아이레스'.split(' '));
 export function orientation(world) {
   const list=atlas(world);
-  const chart=list.filter(p=>p.tier>0).map(p=>({...cellChart(p.x,p.y,world),label:p.label}));
+  const chart=townsByAtlas.get(list).map(p=>({...cellChart(p.x,p.y,world),label:p.label}));
   const continents=CONTINENTS.map(([label,lat,lon])=>({label,...gpsToCell(lat,lon,world)}));
   return {continents, cities:list.filter(c=>largeCities.has(c.label)), nearby(cursor) {
+    const under=localTown(list,cursor,world);
+    if (under) return under.label;
     const q=cellChart(cursor.x,cursor.y,world);
     let name='',best=12;
     for (const p of chart) {
@@ -77,6 +85,20 @@ export function orientation(world) {
     }
     return name;
   }};
+}
+
+// A local exception to the spacing rule, within a line of the cursor.
+// Coincident town cells retain the original atlas order.
+function localTown(list,cursor,world) {
+  if (!cursor) return;
+  let closest=30*30, choice;
+  for (const p of townsByAtlas.get(list) || []) {
+    const dx=gap(p.x,cursor.x,world.width);
+    if (dx>3) continue;
+    const d=(dx*9)**2+(gap(p.y,cursor.y,world.height)*26)**2;
+    if (d<closest) { choice=p; closest=d; }
+  }
+  return choice;
 }
 
 const blocked = (p, boxes, rx, ry) => boxes.some(box => p.x + rx > box.left && p.x - rx < box.right && p.y + ry > box.top && p.y - ry < box.bottom);
@@ -119,7 +141,10 @@ export function placeLayout(atlas, state, people, holes) {
   const { world, camera, size, cell, peers, selfId, scenery, zoom } = state;
   if (size.width < 190 || size.height < 155) return [];
   const near = [], out = [];
-  const detail=closeDetail(atlas,state);
+  const town=zoom>=.9 && localTown(atlas,state.cursor,world);
+  let detail=closeDetail(atlas,state);
+  if (detail && town && detail.district!==town.label &&
+      (detail.x!==state.cursor.x || detail.y!==state.cursor.y)) detail=undefined;
   const boxes = [...holes, ...(state.labels||[]), ...people.map(p => p.box || footprint(p, 28, 21))];
   for (const peer of peers.values()) {
     if (peer.id === selfId) continue;
@@ -130,7 +155,11 @@ export function placeLayout(atlas, state, people, holes) {
   const shownDetail=detail && project(detail,world,camera,cell,size);
   if (shownDetail?.inside) near.push({...detail,...shownDetail,col:detail.x,row:detail.y,
     title:detail.district+' · '+detail.label,dist:-1,beyond:0});
+  const local=town && !shownDetail?.inside && !atlas.includes(town) && project(town,world,camera,cell,size);
+  if (local?.inside) near.push({...town,...local,col:town.x,row:town.y,dist:-1,beyond:0});
   for (const point of atlas) {
+    if (local?.inside && Math.hypot(gap(point.x,town.x,world.width)*cell.width,
+        gap(point.y,town.y,world.height)*cell.height)<91) continue;
     if (shownDetail?.inside && (point.label===detail.label || point.label===detail.district ||
         Math.hypot(gap(point.x,detail.x,world.width)*cell.width,gap(point.y,detail.y,world.height)*cell.height)<91)) continue;
     if (gap(point.x, wrap(camera.x + size.width / (2 * cell.width), world.width), world.width) * cell.width > size.width / 2 + limit + cell.width) continue;
