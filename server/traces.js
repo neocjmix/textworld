@@ -1,4 +1,5 @@
 import { cellKey, wrap } from '../shared/world.js';
+import { readAcrostic, packAcrostic } from './acrostic.js';
 import { shortLine } from './short-line.js';
 import { wordChainReader } from './word-chain.js';
 import { chunkOf } from '../shared/regions.js';
@@ -205,7 +206,7 @@ export class TraceIndex {
       if (!candidates.some(head=>gathering(world,head))) return null;
     }
     const rows = new Map(), groups = new Map(), chain=wordChainReader(world,browserInk);
-    const freshest=new Map();
+    const freshest=new Map(), poems=new Map();
     const compare=(a,b)=>freshest.get(b)-freshest.get(a) || b.length-a.length;
     const together = index=>{
       if (groups.has(index)) return groups.get(index);
@@ -214,6 +215,11 @@ export class TraceIndex {
       const endings=new Map();
       for (const c of [...heads.values()].reverse()) {
         if (world.getCell(c.x,c.y)?.version!==c.version || !beginning(world,c)) continue;
+        const poem=this.headCount>=3 && readAcrostic(world,c,browserInk,active);
+        if (poem) {
+          if (!poems.has(index)) poems.set(index,[]);
+          poems.get(index).push(poem);
+        }
         const line=gathering(world,c);
         if (line && line.length>(endings.get(line.at(-1))?.length || 0)) {
           freshest.set(line,Math.max(...line.map(c=>c.version)));
@@ -369,6 +375,20 @@ export class TraceIndex {
           }
         }
       }
+      // One small vertical word per reader. Inspect the same bounded
+      // beginnings as ordinary rows and only on the subscribed paper.
+      let stanza, rank=Infinity, newest=0;
+      if (poems.size && actor.horizon) for(const index of chunks) {
+        for (const poem of poems.get(index)||[]) {
+          const head=poem.heads[0];
+          if (poem.hands===1 && head.author===id) continue;
+          const score=distance(x,head.x,world.width)+3*distance(y,head.y,world.height);
+          if (score>rank || score===rank && poem.latest<=newest) continue;
+          const packet=packAcrostic(world,poem,visible);
+          if (!packet) continue;
+          stanza=packet; rank=score; newest=poem.latest;
+        }
+      }
       const live=current.map(row=>[packed(row.anchor),packed(row.end),1]);
       const nearby=inkRange(world,x,y,alone);
       // Outside the observation: a coarse direction of ink. No phrase, name,
@@ -416,8 +436,8 @@ export class TraceIndex {
       if (!distant.length) distant.push(...exchanges);
       // Only a short-lived hint on the existing socket. The GM receives
       // no coordinates, identities or text about that other line.
-      if (distant.length || shared.length || human || live.length) yieldToReaders?.();
-      if (shared.length || live.length) {
+      if (distant.length || shared.length || human || live.length || stanza) yieldToReaders?.();
+      if (shared.length || live.length || stanza) {
         // Keep the latest, a local exchange I took part in and a nearby
         // opening. Three newer lines behind a toolbar shouldn't silence
         // an answer at the cursor. Never send more than three groups.
@@ -445,6 +465,7 @@ export class TraceIndex {
             invitation(line) && !line.some(c=>c.author===id) ? 1 : 0]);
           if (paths.length===3) break;
         }
+        if (stanza) return [close,live.length ? [] : distant,paths,threads,live[0]||null,live.slice(1),stanza];
         if (live.length) {
           const packet=[close,[],paths,threads,live[0]];
           if (live.length>1) packet.push(live.slice(1));

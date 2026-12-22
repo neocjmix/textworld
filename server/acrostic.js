@@ -1,0 +1,73 @@
+import { keywordOf } from '../shared/thing-words.js';
+import { wrap } from '../shared/world.js';
+import { LINE_LIFE } from './short-line.js';
+
+const syllable = /^[가-힣]$/u;
+const ink = c => !!c && (!c.width || !!c.text?.trim());
+const complete = (world,c) => {
+  if (!c?.width) return false;
+  if (c.width===1) return true;
+  const tail=world.getCell(c.x+1,c.y);
+  return tail?.width===0 && tail.leadX===c.x && tail.version===c.version;
+};
+
+// Read only what is still on the paper. The first two columns hold a
+// vertical word. Later, separate stretches of ink can grow to its right.
+// A broken wide glyph, row older than the word or second writer in the
+// same stretch is ambiguous. Leave those cells alone.
+function continuation(world,head,after,browserInk) {
+  let first, last, gap=0, letters=0;
+  for (let dx=2;dx<Math.min(46,world.width-2);) {
+    const c=world.getCell(head.x+dx,head.y);
+    if (!ink(c)) {
+      if (++gap>1) return !first ? null : letters ? {first,last} : undefined;
+      dx++; continue;
+    }
+    if (!complete(world,c) || c.version<=after || !browserInk(c) || first && first.author!==c.author) return;
+    first??=c;
+    last=c;
+    if (/[\p{L}\p{N}]/u.test(c.text)) letters++;
+    gap=0;
+    dx+=c.width;
+  }
+}
+
+export function readAcrostic(world,start,browserInk,active) {
+  if (!start || start.width!==2 || !syllable.test(start.text) || !browserInk(start)) return;
+  const get=(dx,dy)=>world.getCell(start.x+dx,start.y+dy);
+  // Fast path also rules out longer columns and ordinary lines.
+  if (get(0,1)?.author!==start.author || get(0,2)?.author!==start.author ||
+      ink(get(0,-1)) || ink(get(0,3))) return;
+  const heads=[];
+  for(let y=0;y<3;y++) {
+    const h=get(0,y);
+    if (h.width!==2 || !syllable.test(h.text) || !browserInk(h) ||
+        ink(get(-1,y)) || ink(get(-2,y)) || !complete(world,h) ||
+        h.version<(heads.at(-1)?.version ?? start.version)) return;
+    heads.push(h);
+  }
+  const last=heads[2], word=heads.map(h=>h.text).join('');
+  if (last.updatedAt-start.updatedAt>120000 || new Set(word).size<2 ||
+      '가나다라마바사아자차카타파하'.includes(word) || heads.every(c=>keywordOf(c.text))) return;
+  const rows=heads.map(h=>continuation(world,h,last.version,browserInk));
+  if (rows.includes(undefined)) return;
+  const filled=rows.filter(Boolean);
+  const hands=new Set([start.author,...filled.map(row=>row.first.author)]);
+  if (filled.length && hands.size<2) return;
+  if (!filled.length) {
+    const written=active?.get(start.author)?.lastInkAt ?? last.updatedAt;
+    const age=world.now()-last.updatedAt;
+    if (age>=LINE_LIFE || world.now()-written<1300) return;
+  }
+  const latest=Math.max(last.version,...filled.map(row=>row.last.version));
+  return {heads,rows,hands:hands.size,latest};
+}
+
+// Only the selected set of visible endpoints, with no names, text or new
+// identity handles. Also check both halves of each endpoint at a chunk seam.
+export function packAcrostic(world,page,visible) {
+  const seen=h=>visible(h) && (h.width===1 || visible({x:wrap(h.x+1,world.width),y:h.y}));
+  if (!page.heads.every(seen) || page.rows.some(r=>r && (!seen(r.first) || !seen(r.last)))) return;
+  const point=h=>[h.x,h.y,h.version];
+  return [page.heads.map(point),page.rows.map(r=>r && [point(r.first),point(r.last)]),page.hands];
+}

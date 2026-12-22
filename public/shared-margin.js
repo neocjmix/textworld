@@ -3,7 +3,7 @@ import { project } from './paper-projection.js';
 
 // A few strokes appear only in the spare paper beside aligned, alternating
 // lines. No stored plants, words to learn, buttons or write operations.
-export function sharedMargin(state, heads, holes) {
+export function sharedMargin(state, heads, holes, verse=false) {
   const {world,camera,cell,size,cursor,cells,peers}=state;
   const page=head=>project(head,world,camera,cell,size);
   const points=heads.map(page);
@@ -11,10 +11,15 @@ export function sharedMargin(state, heads, holes) {
   if (points.some((p,i)=>!p.inside || Math.abs(p.y-points[0].y-(i?i+gap:0)*cell.height)>1)) return;
   const left=points.reduce((k,p,i)=>p.x<points[k].x?i:k,0);
   const pair=heads.length===2;
-  const scale=Math.min(1.25,cell.width/9);
-  const x=points[left].x-(pair?1.6:2.35)*cell.width, y=points[0].y;
+  // The kite has a narrower silhouette. Fit it beside the longest
+  // writer's line without moving that writer's camera or covering ink.
+  const edge=points[left].x-cell.width/2;
+  const scale=Math.min(1.25,cell.width/9,verse?(edge-4)/21:Infinity);
+  if (verse && scale<.58) return;
+  const x=verse ? edge-10*scale : points[left].x-(pair?1.6:2.35)*cell.width, y=points[0].y;
   const h=(heads.length-1+gap)*cell.height;
-  const box=pair ? {left:x-8*scale,right:x+7*scale,top:y-4*scale,bottom:y+h+5*scale} :
+  const box=verse ? {left:x-11*scale,right:x+8*scale,top:y-22*scale,bottom:y+h+6*scale} :
+    pair ? {left:x-8*scale,right:x+7*scale,top:y-4*scale,bottom:y+h+5*scale} :
     {left:x-14*scale,right:x+13*scale,top:y-23*scale,bottom:y+h+8*scale};
   if (box.left<3 || box.top<3 || box.bottom>size.height-3 ||
       holes.some(b=>b.left<box.right && b.right>box.left && b.top<box.bottom && b.bottom>box.top)) return;

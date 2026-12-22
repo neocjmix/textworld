@@ -1,4 +1,5 @@
 import { nextDot, hitDot, confirmDot } from './reply-dot.js';
+import { stanzaAt, verseMark, drawVerse } from './acrostic.js';
 import { threadMarks, drawThread } from './word-thread.js';
 import { sharedMargin, drawSprig } from './shared-margin.js';
 import { createReplyMemory } from './reply-memory.js';
@@ -122,6 +123,8 @@ export function traceMarks(state, data, people, holes, memory) {
   const color = c => hue(regions.versions.get(c.version)?.palette);
   const linked=new Map();
   const threads=threadMarks(state,links,find,onPage,color,obstacles);
+  const poem=verseMark(state,stanzaAt(state,data[6],find),obstacles,onPage,color,memory);
+  if (poem) marks.push(poem);
   for (const [rows,flower,invite] of groups) {
     const heads=rows.map(p=>find(state,p));
     if (heads.some(c=>!c)) continue;
@@ -331,13 +334,14 @@ export function createTraceLayer(host, repaint) {
         if (!svg) { svg = createMark(); host.append(svg); active.set(key,svg); }
         svg.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
         dwell(svg,p.note);
-        const sig = [first,second,h,p.angle,p.cut,p.unseen,p.scale,p.gap,p.colors,p.flower,p.thread].join(':');
+        const sig = [first,second,h,p.angle,p.cut,p.unseen,p.scale,p.gap,p.colors,p.flower,p.thread,p.verse,p.kite].join(':');
         if (svg.dataset.signature === sig) continue;
         svg.dataset.signature = sig;
         svg.classList.toggle('edge', !!p.edge);
         svg.classList.toggle('fresh-reply',!!p.unseen);
         svg.classList.toggle('paired',p.paired === true);
         if (p.thread) { drawThread(svg,p); continue; }
+        if (p.verse) { drawVerse(svg,p); continue; }
         if (p.colors) { drawSprig(svg,p); continue; }
         const [a,b] = svg.children;
         a.setAttribute('stroke',first); b.setAttribute('stroke',second || first);
@@ -358,7 +362,7 @@ export function createTraceLayer(host, repaint) {
       for (const [k,n] of active) if (!used.has(k)) { forget(n); active.delete(k); }
       return dot ? [...last,dot] : last;
     },
-    inspect: () => last.map(({edge,cut,paired,resident,unseen,colors,flower,thread,gap}) => ({edge:!!edge,...(cut?{cut:true}:{}),paired:!!paired,resident:!!resident,unseen:!!unseen,
-      ...(colors ? {lines:colors.length,flower,...(gap?{bridge:true}:{})} : {}), ...(thread ? {thread:true} : {})})),
+    inspect: () => last.map(({edge,cut,paired,resident,unseen,colors,flower,thread,gap,verse,kite}) => ({edge:!!edge,...(cut?{cut:true}:{}),paired:!!paired,resident:!!resident,unseen:!!unseen,
+      ...(verse ? {verse,kite} : colors ? {lines:colors.length,flower,...(gap?{bridge:true}:{})} : {}), ...(thread ? {thread:true} : {})})),
   };
 }

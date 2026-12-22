@@ -1,3 +1,4 @@
+import {stanzaAt} from './acrostic.js';
 import {cellKey,occupiedCell,wrap} from '../shared/world.js';
 import {chunkOf} from '../shared/regions.js';
 import {project,inkPoint,clearPaper} from './paper-projection.js';
@@ -5,12 +6,17 @@ import {project,inkPoint,clearPaper} from './paper-projection.js';
 // One hollow paper dot, directly under a line someone else left. No
 // scrolling to hidden destinations or writing into unknown/occupied rows.
 const near=(a,b,n)=>wrap(a-b+n/2,n)-n/2;
-export function freeRow({world,cells,regions,peers,selfId,cursor},to) {
+export function freeRow({world,cells,regions,peers,selfId,cursor},to,initial=null) {
   if (cursor.x===to.x && cursor.y===to.y) return false;
   for(let i=-2;i<12;i++) {
     const x=wrap(to.x+i,world.width);
     const chunk=regions.chunks.get(chunkOf(x,to.y,world.width));
-    if(!chunk || chunk.seq<0 || occupiedCell(cells.get(cellKey(x,to.y))))return false;
+    if(!chunk || chunk.seq<0)return false;
+    const c=cells.get(cellKey(x,to.y));
+    if(initial && i<0) {
+      if(c?.version!==initial.version || (i===-2 ? c.width!==2 || c.x!==initial.x :
+         c.width!==0 || c.leadX!==initial.x))return false;
+    } else if(occupiedCell(c))return false;
   }
   for(const p of peers.values()) {
     if(p.id===selfId || p.y!==to.y) continue;
@@ -59,25 +65,26 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
   const readable=c=>inkPoint(c,state,holes).inside;
   const hand=page(cursor);
   let best;
-  function offer(first,last,priority=0) {
-    if(!first || !last || memory.writtenHere(last.version))return;
+  function offer(first,last,priority=0,across=false) {
+    if(!first || !last || !across && memory.writtenHere(last.version))return;
     const line=page(last);
     if(!readable(first) || !readable(last) || Math.abs(near(last.x,first.x,world.width))>3)return;
-    const to={x:last.x,y:wrap(last.y+1,world.height)};
+    const to=across ? {x:wrap(last.x+2,world.width),y:last.y} :
+      {x:last.x,y:wrap(last.y+1,world.height)};
     const p=page(to);
-    if(!p.inside || Math.abs(p.y-line.y-cell.height)>1)return;
+    if(!p.inside || (across ? Math.abs(p.x-line.x-2*cell.width) : Math.abs(p.y-line.y-cell.height))>1)return;
     // Centre on the painted glyph, still addressing its first column.
     const start=p.x+(last.width-1)*cell.width/2, y=p.y;
     const rx=22,ry=Math.min(16,cell.height*.49);
     const x=aroundDock(state,holes,hand,to,start,y,rx,ry);
-    if (x===undefined) return;
+    if (x===undefined || across && x<start) return;
     // A nearby answer to a line I wrote gets four rows of preference.
     // Moving a little further can still put a different line in reach.
     // Keep the old opening over a near tie while the reader aims a finger.
     const held=previous?.from.version===last.version && previous.to.x===to.x && previous.to.y===to.y;
-    const score=Math.hypot(x-hand.x,y-hand.y)-cell.height*(priority+(held?1:0));
-    if(best && best.score<=score || !freeRow(state,to))return;
-    best={to,epoch:world.epoch,score,x,y,rx,ry,shifted:x!==start,ink:color(last),from:last,
+    const score=Math.hypot(x-hand.x,y-hand.y)-cell.height*(priority+(held?(across ? .12 : 1):0));
+    if(best && best.score<=score || !freeRow(state,to,across?last:null))return;
+    best={to,epoch:world.epoch,score,x,y,rx,ry,across,shifted:x!==start,ink:color(last),from:last,
       key:[world.epoch,to.x,to.y,last.version].join('/'),
       // A place name alongside the ring can look like an answer. Leave
       // the start of that row clear, without enlarging the tap target.
@@ -106,6 +113,14 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
     if(z && readable(z) && (!live || [...state.peers.values()].some(p=>p.id!==state.selfId &&
         p.y===z.y && p.x===wrap(z.x+z.width,world.width))))offer(a,a,live?1:0);
   }
+  const poem=stanzaAt(state,data[6],find);
+  // A neighbouring cursor's name may graze one of the other syllables.
+  // The addressed syllable and the entire touch target still need room.
+  if(poem && poem.heads.every(h=>page(h).inside) && poem.heads.filter(readable).length>=2 &&
+     (poem.rows.some(Boolean) || !memory.writtenHere(poem.heads[0].version))) {
+    const priority=poem.rows.some(Boolean)?1.5:0;
+    for (const [i,h] of poem.heads.entries()) if (!poem.rows[i]) offer(h,h,priority,true);
+  }
   if(best) best.holes=holes;
   return best;
 }
@@ -122,7 +137,10 @@ export function confirmDot(touched,now,state) {
     state.world.epoch!==now.epoch) return;
   const {from,to}=now;
   const source=state.cells.get(cellKey(from.x,from.y));
-  if(source?.version!==from.version || !freeRow(state,to))return;
+  if(source?.version!==from.version || !freeRow(state,to,now.across?from:null))return;
+  // The initial syllable is part of the intended word. Never substitute
+  // a different row in response to two hands tapping at once.
+  if(now.across)return to;
   // Offer only consecutive rows the reader already saw empty. No list of
   // destinations leaves the phone. A normal drag has no such preference.
   const {world,cell,size}=state;

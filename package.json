@@ -43,6 +43,7 @@
     "test:landmarks": "node tests/landmarks-browser.mjs",
     "test:crossing": "node tests/crossed-cursors.mjs",
     "test:opening": "node tests/opening-browser.mjs",
+    "test:acrostic": "node tests/acrostic-browser.mjs",
     "test:chain": "node tests/word-chain-browser.mjs",
     "test:ensemble": "node tests/ensemble-browser.mjs",
     "test:relay-return": "node tests/relay-return-browser.mjs",
