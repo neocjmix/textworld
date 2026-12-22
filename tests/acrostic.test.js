@@ -4,6 +4,7 @@ import {World} from '../server/world.js';
 import {TraceIndex,browserInk} from '../server/traces.js';
 import {finishedInitials} from '../server/acrostic.js';
 import {chunkOf} from '../shared/regions.js';
+import {openingAt,answerShift} from '../public/trace-marks.js';
 
 function sheet(t) {
   let now=100000;
@@ -145,4 +146,20 @@ test('only a newly finished intact vertical word earns a receipt before publicat
   write('a',4,40,'물');
   write('a',2,40,'밤\n바\n다');
   assert.equal(received(4,42),false);
+});
+
+test('hold the initial and thread when writing a long continuation across a seam, never a neighbouring row',t=>{
+  const {w,write,read,tick}=sheet(t);
+  write('a',511,22,'밤\n바\n다');
+  tick(1800);
+  const packet=[[],[],[],[],null,[],read()];
+  const at=(x,y)=>openingAt({world:w,cells:w.cells,cursor:{x,y}},packet);
+  const start=at(1,22);
+  assert.deepEqual(start,{x:511,y:22});
+  assert.equal(at(2,22),undefined);
+  assert.equal(at(1,25),undefined);
+  assert.equal(answerShift(start,{x:6,y:22},w.width,320/9),0);
+  assert.ok(answerShift(start,{x:15,y:22},w.width,320/9)>0);
+  write('b',511,23,'달');
+  assert.equal(at(1,22),undefined);
 });

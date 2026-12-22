@@ -27,6 +27,13 @@ export function openingAt(state, data) {
   const {world,cursor} = state;
   if (!data) return;
   const dx = point => wrap(cursor.x-point.x+world.width/2,world.width)-world.width/2;
+  // The vertical initial is part of this line. Leaving a margin from
+  // the first typed cell can crop the thread off a narrow display.
+  if (data[6]) {
+    const poem=stanzaAt(state,data[6],find);
+    const initial=poem?.heads.find((c,i)=>!poem.rows[i] && c.y===cursor.y && dx(c)===c.width);
+    if (initial) return {x:initial.x,y:cursor.y};
+  }
   for (const [start,end,reply] of data[0]) {
     if (reply) continue;
     const a=find(state,start), e=find(state,end);

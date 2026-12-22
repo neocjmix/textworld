@@ -8,7 +8,7 @@ import {residentInk} from '../server/traces.js';
 
 let offset=0;
 const app=createTextworld({now:()=>Date.now()+offset,storagePath:':memory:',metricsEnabled:false,gmToken:'fixture',
-  gmRandom:()=>Number(process.env.ROLL||.85)});
+  gmRandom:()=>Number(process.env.ROLL||.29)});
 const {port}=await app.listen(0,'127.0.0.1'), w=app.world;
 const browser=process.env.ENGINE==='webkit' ? await webkit.launch() :
   await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'});
@@ -60,7 +60,7 @@ try {
   if (!process.env.REALTIME) offset+=7000;
   await wait(process.env.REALTIME?10500:3550);
   assert.equal([...w.cells.values()].filter(residentInk).length,0,'let the two strangers speak on their own');
-  await snap(a,'quiet');
+  await Promise.all([snap(a,'quiet'),snap(b,'quiet-b')]);
   if(!process.env.REALTIME)offset+=13200;
   try {
     await Promise.all([a,b].map(p=>dot(p).waitFor({timeout:process.env.REALTIME?14500:8500})));
@@ -90,8 +90,19 @@ try {
     await p.waitForFunction(()=>!textworld.inspect().pending);
   };
   await Promise.all([say(a,pair[0]),say(b,pair[1])]);
-  await Promise.all([waitLines(a,2),waitLines(b,2)]);
-  await snap(b,'both');
+  try {await Promise.all([waitLines(a,2),waitLines(b,2)]);}
+  catch(error) {
+    for (const [j,p] of [a,b].entries()) {
+      await snap(p,'reply-'+j);
+      console.log('after writing',j,JSON.stringify(await p.evaluate(()=>{
+        const s=textworld.inspect();
+        return {camera:s.camera,cursor:s.cursor,peers:s.peers.map(p=>[p.name,p.x,p.y]),
+          text:s.cells.filter(c=>c.width).map(c=>c.text).join(''),marks:s.discovery.traces};
+      })));
+    }
+    throw error;
+  }
+  await Promise.all([snap(a,'mine'),snap(b,'both')]);
   await a.close();await b.close();
   const c=await visit(2);
   await dot(c).waitFor({timeout:4800});
