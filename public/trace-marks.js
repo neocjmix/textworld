@@ -1,3 +1,4 @@
+import { threadMarks, drawThread } from './word-thread.js';
 import { sharedMargin, drawSprig } from './shared-margin.js';
 import { createReplyMemory } from './reply-memory.js';
 import { cellKey, wrap } from '../shared/world.js';
@@ -60,12 +61,13 @@ function clippedLine(p,q,end,state,holes,avoid) {
 
 export function traceMarks(state, data, people, holes, memory) {
   const { world, camera, size, cell, regions, cursor } = state;
-  const [visible, distant, groups=[]] = data;
+  const [visible, distant, groups=[], links=[]] = data;
   const marks = [], bearings = [];
   const obstacles=state.labels?.length ? [...holes,...state.labels] : holes;
   const onPage = c => project(c, world, camera, cell, size);
   const color = c => hue(regions.versions.get(c.version)?.palette);
   const linked=new Map();
+  const threads=threadMarks(state,links,find,onPage,color,obstacles);
   for (const [rows,flower] of groups) {
     const heads=rows.map(p=>find(state,p));
     if (heads.some(c=>!c)) continue;
@@ -79,6 +81,7 @@ export function traceMarks(state, data, people, holes, memory) {
   for (const [start, end, answer, resident] of visible) {
     const a = find(state,start), e = find(state,end), b = find(state,answer);
     if (!a || !e || answer && !b) continue;
+    if (resident && b && threads.some(t=>t.next===b)) continue;
     const p = onPage(a), q = onPage(e);
     const own=memory?.own(e.version);
     const unseen=!!b && memory?.waiting(e.version,b.version);
@@ -138,6 +141,7 @@ export function traceMarks(state, data, people, holes, memory) {
       break;
     }
   }
+  for (const {next,...thread} of threads) marks.push(thread);
   return marks;
 }
 
@@ -188,12 +192,13 @@ export function createTraceLayer(host, repaint) {
         if (!svg) { svg = createMark(); host.append(svg); active.set(key,svg); }
         svg.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
         dwell(svg,p.note);
-        const sig = [first,second,h,p.angle,p.cut,p.unseen,p.scale,p.colors,p.flower].join(':');
+        const sig = [first,second,h,p.angle,p.cut,p.unseen,p.scale,p.colors,p.flower,p.thread].join(':');
         if (svg.dataset.signature === sig) continue;
         svg.dataset.signature = sig;
         svg.classList.toggle('edge', !!p.edge);
         svg.classList.toggle('fresh-reply',!!p.unseen);
         svg.classList.toggle('paired',p.paired === true);
+        if (p.thread) { drawThread(svg,p); continue; }
         if (p.colors) { drawSprig(svg,p); continue; }
         const [a,b] = svg.children;
         a.setAttribute('stroke',first); b.setAttribute('stroke',second || first);
@@ -214,7 +219,7 @@ export function createTraceLayer(host, repaint) {
       for (const [k,n] of active) if (!used.has(k)) { forget(n); active.delete(k); }
       return last;
     },
-    inspect: () => last.map(({edge,paired,resident,unseen,colors,flower}) => ({edge:!!edge,paired:!!paired,resident:!!resident,unseen:!!unseen,
-      ...(colors ? {lines:colors.length,flower} : {})})),
+    inspect: () => last.map(({edge,paired,resident,unseen,colors,flower,thread}) => ({edge:!!edge,paired:!!paired,resident:!!resident,unseen:!!unseen,
+      ...(colors ? {lines:colors.length,flower} : {}), ...(thread ? {thread:true} : {})})),
   };
 }

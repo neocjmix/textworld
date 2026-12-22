@@ -1,4 +1,5 @@
 import { cellKey, wrap } from '../shared/world.js';
+import { wordChainReader } from './word-chain.js';
 import { chunkOf, REGION } from '../shared/regions.js';
 
 // The WebSocket authority assigns these operation ids. Keep the distinction
@@ -60,7 +61,8 @@ function beginning(world,c) {
 // leave a long column, prior neighbour, single initial and existing question
 // alone. Only a later, aligned second hand can make this small stitch.
 function plainPair(world,[a,b]) {
-  if (world.getCell(a.x,a.y-1)?.text?.trim() || world.getCell(b.x,b.y+1)?.text?.trim()) return false;
+  const above=world.getCell(a.x,a.y-1);
+  if ((ink(above) && !residentInk(above)) || ink(world.getCell(b.x,b.y+1))) return false;
   for (const c of [a,b]) {
     let letters=0,gap=0;
     for(let i=0;i<Math.min(44,world.width);i++) {
@@ -153,7 +155,7 @@ export class TraceIndex {
       const candidates=[...this.starts.values()].flatMap(chunk=>[...chunk.values()]);
       if (!candidates.some(head=>gathering(world,head))) return null;
     }
-    const rows = new Map(), groups = new Map();
+    const rows = new Map(), groups = new Map(), chain=wordChainReader(world,browserInk);
     const together = index=>{
       if (groups.has(index)) return groups.get(index);
       const heads=this.starts.get(index);
@@ -186,11 +188,15 @@ export class TraceIndex {
       return hits;
     };
     return (actor, chunks) => {
-      const close = [], distant = [], exchanges=[], shared=[];
+      const close = [], distant = [], exchanges=[], shared=[], threads=[];
       const visible = c => chunks.has(chunkOf(c.x,c.y,world.width));
+      const link=cells=>{
+        if (cells && threads.length<5 && cells.every(visible)) threads.push(cells.map(packed));
+      };
       for (const index of chunks) {
         for (const { anchor, end, reply, resident } of inChunk(index)) {
           if (!visible(anchor) || (reply && !visible(reply))) continue;
+          if (resident && reply) link(chain.invitation(end,reply));
           close.push([packed(anchor), packed(end), reply && packed(reply), resident ? 1 : 0]);
         }
         if (close.length >= 10) break;
@@ -243,11 +249,13 @@ export class TraceIndex {
         for (const line of shared.sort((a,b)=>b.length-a.length)) {
           if (line.some(c=>used.has(c))) continue;
           line.forEach(c=>used.add(c));
+          for (let i=1;i<line.length;i++) link(chain.adjacent(line[i-1],line[i]));
           paths.push([line.map(packed), new Set(line.map(c=>c.author)).size>=3 ? 1 : 0]);
           if (paths.length===3) break;
         }
-        return [close,distant,paths];
+        return threads.length ? [close,distant,paths,threads] : [close,distant,paths];
       }
+      if (threads.length) return [close,distant,[],threads];
       return close.length || distant.length ? [close, distant] : null;
     };
   }

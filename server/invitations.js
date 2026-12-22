@@ -8,6 +8,7 @@ export const fragments = Object.freeze([
   '다음 역은…', '문 너머엔…', '여기 이름은?', '무슨 소리야?',
   '어제 잃어버린 건…', '오늘을 한 글자로?', '이 길의 끝엔…', '저쪽은 몇 시야?',
   '암호의 첫 글자는?', '빈칸 속에는…', '새벽 세 시에…', '오늘의 행운은…',
+  '파도→도시→시…', '서울→울산→산…', '약속→속도→도…',
 ].map(line=>'봇·'+line));
 const QUIET = 8500, PAUSE = 90000, DISTRICT = 15*60000;
 const near = (a,b,x,y) => Math.abs(a.x-b.x)<=x && Math.abs(a.y-b.y)<=y;
