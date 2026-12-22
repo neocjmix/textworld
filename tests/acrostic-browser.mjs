@@ -55,6 +55,23 @@ try {
   await write(d,'눈');
   await d.waitForFunction(()=>!textworld.inspect().discovery.traces.some(m=>m.verse),null,{timeout:3500});
   assert.equal(row(1),'눈'+words[1]);
+  await d.close();
+
+  // All three positions to the right are under the tools. Keep the short
+  // cue on the paper and point to the initial, never to a button above it.
+  world.setAuthorPalette('maker',5);
+  world.applyWrite({x:2315,y:690,text:'소\n나\n기',author:'maker',id:'maker:input:1',epoch:world.epoch});
+  const e=await arrive(await context('원주',9,412),2300,700);
+  await e.setViewportSize({width:412,height:869});
+  await trace(e,{edge:true,cut:true});
+  await snap(e,'47-5-cut');
+  const cue=await e.locator('svg.trace-mark.edge').boundingBox();
+  const bar=await e.locator('.map-actions').boundingBox();
+  assert.ok(cue.x<bar.x-20,'the tip ends before the word');
+  assert.equal(await e.locator('.reply-dot:not([hidden])').count(),0);
+  await go(e,2314,700);
+  await e.locator('.reply-dot:not([hidden])').waitFor({timeout:4500});
+  assert.equal(await e.locator('.trace-mark.edge').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS Enter, three original syllables, three completions, a small kite, return and overwrite');
 } finally {await close();}

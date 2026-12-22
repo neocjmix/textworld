@@ -1,4 +1,4 @@
-import { nextDot, hitDot, confirmDot } from './reply-dot.js';
+import { nextDot, hitDot, confirmDot, freeRow } from './reply-dot.js';
 import { stanzaAt, verseMark, drawVerse } from './acrostic.js';
 import { threadMarks, drawThread } from './word-thread.js';
 import { sharedMargin, drawSprig } from './shared-margin.js';
@@ -113,7 +113,7 @@ function groupCut(state,heads,onPage,obstacles,avoid) {
   }
 }
 
-export function traceMarks(state, data, people, holes, memory) {
+export function traceMarks(state, data, people, holes, memory, offered) {
   const { world, camera, size, cell, regions, cursor } = state;
   const [visible, distant, groups=[], links=[], leftBehind] = data;
   const marks = [], bearings = [];
@@ -126,10 +126,34 @@ export function traceMarks(state, data, people, holes, memory) {
   const page=stanzaAt(state,data[6],find);
   const poem=verseMark(state,page,obstacles,onPage,color,memory);
   if (poem) marks.push(poem);
-  else if (page && data[6][3] && !people.length && !distant.length && !visible.length && !groups.length) {
+  if (page && !offered && data[6][3] && !people.length && !distant.length && !visible.length && !groups.length) {
     const out=page.heads.map(onPage).find(p=>!p.inside);
     const next=page.rows.find(Boolean);
-    if (out) bearings.push({...out,color:color(page.heads[0]),second:next && color(next[0])});
+    let cut;
+    // Right beside the toolbar the word can be visible but every open
+    // continuation is covered. Point along the row, without offering a
+    // tap on the initial itself or panning on somebody else's behalf.
+    if (state.readyForReply && cell.height>=20 && page.heads.every(h=>centre(h).inside)) {
+      for (const [i,h] of page.heads.entries()) {
+        if (page.rows[i]) continue;
+        const p=centre(h), x=p.x+2.5*cell.width;
+        if (x+22<=size.width && !holes.some(b=>x+22>b.left && x-22<b.right &&
+            p.y+13>b.top && p.y-13<b.bottom)) continue;
+        if (!freeRow(state,{x:wrap(h.x+2,world.width),y:h.y},h)) continue;
+        // Stop before the glyph. A chevron one row higher can look
+        // like a pointer to the share button.
+        const hint={x:p.x-cell.width/2-12,y:p.y,angle:0};
+        const clear=hint.x>13 && !obstacles.some(b=>hint.x+10>b.left && hint.x-10<b.right &&
+          hint.y+7>b.top && hint.y-7<b.bottom) && clearPaper(hint,10,6,state);
+        if (clear && !marks.some(m=>m.box && hint.x+10>m.box.left && hint.x-10<m.box.right &&
+          hint.y+7>m.box.top && hint.y-7<m.box.bottom)) {
+          cut=hint;
+          marks.push({...cut,key:'verse-cut/'+traceKey(h),first:color(h),edge:true,cut:true});
+          break;
+        }
+      }
+    }
+    if (!cut && out) bearings.push({...out,color:color(page.heads[0]),second:next && color(next[0])});
   }
   for (const [rows,flower,invite] of groups) {
     const heads=rows.map(p=>find(state,p));
@@ -324,9 +348,9 @@ export function createTraceLayer(host, repaint) {
     receive(value) { if (!value) clear(); else data = value; },
     draw(state, people, holes) {
       if (!data) return last;
-      last = traceMarks(state, data, people, holes,memory);
       const color=c=>hue(state.regions.versions.get(c.version)?.palette);
       dot=nextDot(state,data,memory,[...holes,...(state.labels||[])],find,color,dot);
+      last = traceMarks(state, data, people, holes, memory, dot);
       if(dot) {
         hollow.style.transform='translate('+dot.x.toFixed(1)+'px,'+dot.y.toFixed(1)+'px)';
         hollow.style.color=dot.ink;
