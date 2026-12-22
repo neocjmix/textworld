@@ -44,7 +44,7 @@ export function groupBearings(points, size, holes = []) {
     const prev = groups.get(k);
     const count = (prev?.count || 0) + (p.count || 1);
     if (prev && prev.d <= d) prev.count = count;
-    else groups.set(k, { dx: p.dx, dy: p.dy, color: p.color, d, count, approximate: !!p.approximate });
+    else groups.set(k, { dx: p.dx, dy: p.dy, color: p.color, d, count, approximate: !!p.approximate, spanX: p.spanX, spanY: p.spanY });
   }
   const kept = [];
   for (const group of [...groups.values()].sort((a, b) => a.d - b.d)) {
@@ -54,8 +54,19 @@ export function groupBearings(points, size, holes = []) {
     // halfway between two streets. Dot products work across the ±π cut.
     const match = kept.find(g => (group.dx * g.dx + group.dy * g.dy) >= joins * group.d * g.d ||
       Math.abs(g.x - point.x) < 38 && Math.abs(g.y - point.y) < 29);
-    if (match) match.count += group.count;
-    else kept.push({ ...group, ...point });
+    if (match) { match.count += group.count; continue; }
+    // On adjacent chunk borders the two centres may be half a screen
+    // apart for hands only one cell apart. Their uncertainty cones overlap.
+    // Blend ONLY coarse rays, never displace a known bearing.
+    const overlap = group.approximate && kept.find(g => g.approximate &&
+      Math.abs(g.dx - group.dx) <= group.spanX * 1.01 && Math.abs(g.dy - group.dy) <= group.spanY * 1.01 &&
+      g.dx * group.dx + g.dy * group.dy >= .78 * group.d * g.d);
+    if (overlap) {
+      const total = overlap.count + group.count;
+      for (const key of ['dx', 'dy']) overlap[key] = (overlap[key] * overlap.count + group[key] * group.count) / total;
+      overlap.count = total; overlap.d = Math.hypot(overlap.dx, overlap.dy);
+      Object.assign(overlap, edgePosition(overlap, size, holes, 21, 18));
+    } else kept.push({ ...group, ...point });
   }
   return kept;
 }
@@ -75,7 +86,8 @@ export function offscreenPeople({ world, peers, selfId, regions, camera, cell, s
     const x = (index % cols) * REGION.cols, y = Math.floor(index / cols) * REGION.rows;
     add({ x: x + (Math.min(REGION.cols, world.width - x) - 1) / 2,
       y: y + (Math.min(REGION.rows, world.height - y) - 1) / 2,
-      count, color: profileColor(palette)?.ink || '#555', approximate: true });
+      count, color: profileColor(palette)?.ink || '#555', approximate: true,
+      spanX: REGION.cols * cell.width, spanY: REGION.rows * cell.height });
   }
   return groupBearings(points, size, holes);
 }

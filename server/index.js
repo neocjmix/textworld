@@ -585,7 +585,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           try { plan = actor.input.plan(message.action, world, world.cells); }
           catch { throw new PolicyError('BAD_INPUT', '네이티브 입력 범위를 확인할 수 없습니다.'); }
           measurements.record('input.plan_ms', performance.now() - plannedAt);
-          const result = policy.acceptCursorPlan(plan, `${peer.id}:input:${message.sequence}`);
+          const landing = actor.source === 'public_ws' && actor.hello && message.sequence === 1 && message.action.kind === 'goto';
+          const result = policy.acceptCursorPlan(plan, `${peer.id}:input:${message.sequence}`, { landing });
           actor.input.restore(plan.next.snapshot());
           measurements.record('input.cursor_actions');
           measurements.record('input.context_entries', actor.input.native.entries.length);

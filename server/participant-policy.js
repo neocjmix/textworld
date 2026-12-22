@@ -188,9 +188,9 @@ export class ParticipantPolicy {
   }
 
   /** Internal, server-derived plan. Clients never supply its coordinates. */
-  acceptCursorPlan(plan, id) {
+  acceptCursorPlan(plan, id, { landing = false } = {}) {
     const { operation, next, native } = plan;
-    if (!operation) return this.acceptMove({ ...next.cursor, epoch: this.world.epoch }, { native });
+    if (!operation) return this.acceptMove({ ...next.cursor, epoch: this.world.epoch }, { native, landing });
     const from = operation.type === 'write'
       ? writePlan(operation.text, operation.x, operation.y, this.world, { lineStartX: operation.lineStartX }).cursor : this.peer;
     const cost = Math.min(LIMITS.move.burst, Math.hypot(shortest(next.cursor.x - from.x, this.world.width), shortest(next.cursor.y - from.y, this.world.height)));
@@ -208,7 +208,7 @@ export class ParticipantPolicy {
     Object.assign(this.peer, next.cursor);
     return { ...result, cursor: { ...next.cursor } };
   }
-  acceptMove({ x, y, epoch, intent }, { native = false } = {}) {
+  acceptMove({ x, y, epoch, intent }, { native = false, landing = false } = {}) {
     this.assertEpoch(epoch);
     const point = this.canonical(x, y);
     if (intent !== undefined && intent !== 'native-caret') throw new PolicyError('BAD_MOVE', '알 수 없는 이동 의도입니다.');
@@ -218,9 +218,12 @@ export class ParticipantPolicy {
       }
     }
     const distance = Math.hypot(shortest(point.x - this.peer.x, this.world.width), shortest(point.y - this.peer.y, this.world.height));
-    // A GPS/shared-address relocation may span a large world, but spends an
-    // entire burst. Repeating such relocations cannot create a free scan path.
-    const cost = Math.min(distance, LIMITS.move.burst);
+    // Only the server can mark the first placement of a new browser session.
+    // Its temporary world-centre spawn is not travel. Budget a landing for each
+    // admitted session on the same network and leave room for the first drag.
+    // Session creation, observation and all subsequent move limits still apply.
+    const ceiling = landing ? LIMITS.network.move.burst / (2 * LIMITS.network.sessions) : LIMITS.move.burst;
+    const cost = Math.min(distance, ceiling);
     this.charge('move', [this.move, this.network?.move], cost,
       cost ? () => this.admitAction?.(1, point, this.peer) : undefined);
     this.peer.x = point.x; this.peer.y = point.y;

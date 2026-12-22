@@ -319,3 +319,14 @@ test('invalid native edits and stale epochs cannot mutate or consume effect budg
   f.write('A', { author: 'forged-author' });
   assert.equal(f.world.getCell(100, 100).author, f.peer.id);
 });
+
+test('a group can land at a shared address and take a first step, later travel still costs distance', t => {
+  const network = new NetworkBudgets({ now: () => 0 }).get('shared-address');
+  const group = Array.from({ length: LIMITS.network.sessions }, () => fixture(t, { network }));
+  for (const f of group) {
+    const plan = { next: { cursor: { x: 1100, y: 500 } } };
+    f.policy.acceptCursorPlan(plan, 'first', { landing: true });
+    assert.equal(f.move(1101).cost, 1);
+    assert.throws(() => f.move(0, 0), errorIs(429, 'RATE_LIMITED'));
+  }
+});
