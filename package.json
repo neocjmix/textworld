@@ -38,6 +38,7 @@
     "test:opening": "node tests/opening-browser.mjs",
     "test:chain": "node tests/word-chain-browser.mjs",
     "test:ensemble": "node tests/ensemble-browser.mjs",
+    "test:relay-return": "node tests/relay-return-browser.mjs",
     "test:revisit": "node tests/revisit-browser.mjs",
     "test:notes": "node tests/field-notes.mjs",
     "test:meeting": "node tests/meeting-place.mjs",

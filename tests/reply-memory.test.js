@@ -42,3 +42,24 @@ test('an unvisited pair can be discovered as two colours. No location inside the
   assert.equal(index.sample(),null,'overwriting the middle full stop removes the indexed ending');
   assert.equal(readTrace(w,put('a',2,2,'...').at(-1)),null);
 });
+
+test('only joined lines are promoted, the latest of my own rows matters, and a solo draft expires',()=>{
+  let raw='',now=10;
+  const memo=createReplyMemory({getItem:()=>raw,setItem:(k,v)=>raw=v,removeItem:()=>raw=''},()=>now);
+  memo.remember(3,false);
+  assert.equal(raw,'');
+  assert.equal(memo.together([2,4]),undefined);
+  assert.equal(raw,'');
+  assert.deepEqual(memo.together([3,4]).note,[3,4]);
+  assert.deepEqual(JSON.parse(raw),[[3,10,0]]);
+  memo.read(3,4);
+  assert.equal(memo.together([3,4]).note,null);
+  memo.remember(6,false);
+  assert.equal(memo.together([3,4,6]).note,null);
+  assert.deepEqual(memo.together([3,4,6,7]).note,[6,7]);
+  memo.remember(9,false);
+  now+=86400000;
+  assert.equal(memo.together([9,10]),undefined);
+  assert.ok(!memo.own(3));
+  assert.ok(!memo.own(9));
+});

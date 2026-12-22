@@ -1,11 +1,12 @@
-// Only the versions of a few of this browser's question marks and the first
-// visible glyph in a reply. Never store the words, a peer id or a location.
+// Only versions of a few of this browser's questions or joined line starts,
+// and the last head it saw. Never store the words, a peer id or a location.
 // This ring is local; it is not part of a handshake, observation or request.
 export const REPLIES_KEY = 'literally-replies-v1';
 const day = 86400000, max = 8;
 const version = n=>Number.isSafeInteger(n) && n>0;
 export function createReplyMemory(storage,clock=Date.now) {
   let saved=[];
+  const recent=new Map();
   function refresh() {
     try {
       const raw=storage?.getItem(REPLIES_KEY);
@@ -25,13 +26,31 @@ export function createReplyMemory(storage,clock=Date.now) {
   }
   refresh();
   save();
+  function keep(n,at) {
+    refresh();
+    if (saved.some(([id])=>id===n)) return;
+    saved=[...saved.slice(1-max),[n,at,0]];
+    save();
+  }
   return {
-    remember(n) {
+    remember(n,question=true) {
       if (!version(n)) return;
-      refresh();
-      if (saved.some(([id])=>id===n)) return;
-      saved=[...saved.slice(1-max),[n,clock(),0]];
-      save();
+      if (question) { keep(n,clock()); return; }
+      // A lone word is ephemeral. Promote its receipt only when a second
+      // hand has actually joined it while this page is still open.
+      recent.set(n,clock());
+      if (recent.size>128) recent.delete(recent.keys().next().value);
+    },
+    together(ids) {
+      for (const n of ids) if (recent.has(n)) {
+        const at=recent.get(n);
+        recent.delete(n);
+        if (clock()>=at && clock()-at<day) keep(n,at);
+      }
+      const own=ids.findLast(n=>this.own(n));
+      if (own==null) return;
+      const last=ids.at(-1);
+      return {mine:true,note:this.waiting(own,last)?[own,last]:null};
     },
     own(n) {return saved.some(([id,t])=>id===n && clock()-t<day);},
     waiting(n,b) {return version(b) && saved.some(([id,t,seen])=>id===n && clock()-t<day && seen<b && b>id);},

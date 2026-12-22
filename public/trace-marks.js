@@ -71,14 +71,18 @@ export function traceMarks(state, data, people, holes, memory) {
   for (const [rows,flower,invite] of groups) {
     const heads=rows.map(p=>find(state,p));
     if (heads.some(c=>!c)) continue;
-    if (invite) {
+    const contact=memory?.together?.(heads.map(c=>c.version));
+    const note=contact?.note;
+    if (note || invite && !contact) {
       const off=heads.map(onPage).find(p=>!p.inside);
-      if (off) bearings.push({...off,color:color(heads.at(-2)),second:color(heads.at(-1))});
+      if (off) bearings.push({...off,color:color(heads.at(-2)),second:color(heads.at(-1)),unseen:!!note});
     }
     const room=sharedMargin(state,heads,obstacles);
     if (!room || marks.some(m=>Math.abs(m.x-room.x)<34 && m.y<room.y+room.h+28 && room.y<m.y+m.h+28)) continue;
     const colors=heads.map(color);
     const mark={...room,key:'leaf/'+heads.map(traceKey).join('/'),colors,flower:!!flower,first:colors[0],second:colors[1],paired:true};
+    if (contact) mark.mine=true;
+    if (note) Object.assign(mark,{note,unseen:true});
     marks.push(mark);
     for (const c of heads) linked.set(traceKey(c),mark);
   }
@@ -91,7 +95,7 @@ export function traceMarks(state, data, people, holes, memory) {
     const unseen=!!b && memory?.waiting(e.version,b.version);
     const group=linked.get(traceKey(a));
     if (group && b && group===linked.get(traceKey(b))) {
-      if (unseen) Object.assign(group,{unseen:true,note:[e.version,b.version]});
+      if (unseen && !group.mine) Object.assign(group,{unseen:true,note:[e.version,b.version]});
       continue;
     }
     const guide=!b && !own || b && !resident && (unseen || !own);
@@ -161,13 +165,28 @@ export function createTraceLayer(host, repaint) {
   try {storage=localStorage;} catch {}
   const memory=createReplyMemory(storage);
   const reading=new Map();
-  const canSee=()=>!document.hidden && !!document.querySelector('#overview')?.hidden && !host.hidden;
+  const overlays=['intro','profile-panel'].map(id=>document.getElementById(id)).filter(Boolean);
+  const canSee=()=>!document.hidden && !host.hidden && overlays.every(el=>el.hidden);
+  function pause(node) {
+    clearTimeout(reading.get(node)?.timeout);
+    reading.delete(node);
+  }
+  function changed() {
+    for(const node of reading.keys()) pause(node);
+    if (canSee()) repaint();
+  }
+  const visibility=new MutationObserver(changed);
+  for(const el of [host,...overlays]) visibility.observe(el,{attributeFilter:['hidden']});
+  document.addEventListener('visibilitychange',changed);
   function forget(node) {
-    clearTimeout(reading.get(node)); reading.delete(node);
+    pause(node);
     node.remove();
   }
   function dwell(node,note) {
-    if (!note || reading.has(node) || !canSee()) return;
+    const pending=reading.get(node);
+    if (!note || !canSee()) { if (pending) pause(node); return; }
+    if (pending?.id===note[0] && pending.reply===note[1]) return;
+    if (pending) pause(node);
     const timeout=setTimeout(()=>{
       reading.delete(node);
       if (canSee() && node.isConnected && !host.closest('[hidden]')) {
@@ -175,7 +194,7 @@ export function createTraceLayer(host, repaint) {
         repaint();
       }
     },2800);
-    reading.set(node,timeout);
+    reading.set(node,{timeout,id:note[0],reply:note[1]});
   }
   let data, last = [];
   const active = new Map();

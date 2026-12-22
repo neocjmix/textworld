@@ -1349,7 +1349,7 @@ function connect() {
       }
     } else if (message.type === 'ack') {
       browserMeasurements.ack(message.id);
-      if (message.question && message.seq) wayfinding.remember(message.seq);
+      if (message.seq) wayfinding.remember(message.seq,!!message.question);
       const predicted = actions.get(message.inputSequence)?.prediction;
       if (message.epoch === world.epoch && predicted && message.cursor
         && (predicted.x !== message.cursor.x || predicted.y !== message.cursor.y)) {
