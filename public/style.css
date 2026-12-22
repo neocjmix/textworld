@@ -158,6 +158,13 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   height: var(--cell-height);
   background: var(--cursor-fill);
 }
+/* A diagonal paper fold when another hand rests on the same empty cell.
+   The white crease also separates two identical palette choices. */
+#cursor[data-together]:not([data-jumping]) {
+  background:linear-gradient(132deg,var(--cursor-fill) calc(54% - .85px),white calc(54% - .6px),
+    white calc(54% + .6px),var(--guest-fill) calc(54% + .85px));
+  box-shadow:inset 0 -1.5px var(--guest-ink);
+}
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .surface, .hud-button {

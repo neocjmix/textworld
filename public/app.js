@@ -599,8 +599,13 @@ function draw(cameraFrame = false) {
   // Both damage tracking and moving-camera frames place the same name tags.
   ctx.font = '10px Arial';
   const names = { cells:localCells, world, cell:d, size, cursor, taken:[] };
+  let together;
   for (const peer of peers.values()) {
     if (peer.id === selfId) continue;
+    if (!together && peer.x===cursor.x && peer.y===cursor.y) {
+      const agents=wayfinding.agents(regions);
+      if (agents && !agents.has(peer.id)) together=peer;
+    }
     const width = labelWidth(peer.name || '방문자');
     for (const y of visibleInstances(peer.y, world.height, startY, camera.y + v.rows)) {
       for (const x of visibleInstances(peer.x, world.width, startX, camera.x + v.cols)) {
@@ -609,6 +614,19 @@ function draw(cameraFrame = false) {
         cursors.push({ key: `p:${peer.id}:${x},${y}`, paint: `${position.px},${position.py}:${peer.color}:${peer.name}`, peer, ...position });
       }
     }
+  }
+  // Two hands can occupy one cell. Only split the fill on blank paper,
+  // so the original single multiply tint over ink and CJK tails survives.
+  const here=together && localCells.get(cellKey(cursor.x,cursor.y));
+  const duet=connected && together && !composing && !nativeInput?.text && here?.width!==0 && !here?.text?.trim();
+  const bar=$('cursor');
+  if (duet && bar.dataset.together!==together.color) {
+    bar.dataset.together=together.color;
+    bar.style.setProperty('--guest-fill',cursorFill(together.color));
+    bar.style.setProperty('--guest-ink',together.color);
+  } else if (!duet && bar.hasAttribute('data-together')) {
+    delete bar.dataset.together;
+    bar.style.removeProperty('--guest-fill'); bar.style.removeProperty('--guest-ink');
   }
   const labels=names.taken.map(b=>({left:b.x,top:b.y,right:b.x+b.width,bottom:b.y+b.height}));
   wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor, scenery: thingItems, zoom, labels });
@@ -907,6 +925,7 @@ function jump() {
     if (lastJump !== now) return;
     if (time - now >= JUMP_DURATION) {
       cursorElement.style.transform = '';
+      cursorElement.removeAttribute('data-jumping');
       return;
     }
     const pose = jumpPose(time - now);
@@ -914,6 +933,7 @@ function jump() {
     cursorElement.style.transform = `translate(-50%, -50%) translateY(${offset}px) scale(${pose.width}, ${pose.height})`;
     requestAnimationFrame(animateJump);
   };
+  cursorElement.setAttribute('data-jumping','');
   animateJump(now);
 }
 // Heart: radiates around the cursor; the server touches glyphs within HEART_REACH.

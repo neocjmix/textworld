@@ -36,6 +36,7 @@
     "test:freshness": "node tests/freshness-browser.mjs",
     "test:exploration": "node tests/exploration-browser.mjs",
     "test:landmarks": "node tests/landmarks-browser.mjs",
+    "test:crossing": "node tests/crossed-cursors.mjs",
     "test:opening": "node tests/opening-browser.mjs",
     "test:chain": "node tests/word-chain-browser.mjs",
     "test:ensemble": "node tests/ensemble-browser.mjs",
