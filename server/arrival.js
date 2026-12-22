@@ -1,4 +1,5 @@
 import { wrap, occupiedCell } from '../shared/world.js';
+import { browserInk } from './traces.js';
 
 // Only an initial imprecise arrival may look for breathing room. Explicit
 // addresses, edits and the return button never use this function. No claim
@@ -10,8 +11,21 @@ export function arrival(world, target, nearby) {
     const dx=wrap(peer.x-target.x+width/2,width)-width/2;
     if (Math.abs(dx)<11) blocked.add(peer.y);
   }
+  // A third hand arriving after two adjacent lines should see a natural
+  // opening below them, not have to reverse the reading order. A free GPS
+  // address still wins. Do not follow a single sticker or a lone neighbour.
+  const below=wrap(target.y+1,height);
+  const line=y=>{
+    for(let dx=-3;dx<=3;dx++) {
+      const c=world.getCell(target.x+dx,y);
+      if (c?.width && c.text?.trim() && browserInk(c)) return true;
+    }
+    return false;
+  };
+  const continuing=blocked.has(target.y) && blocked.has(below) || line(target.y) && line(below);
+  const order=continuing ? [0,1,2,3,4,-1,-2,-3,-4] : [0,1,-1,2,-2,3,-3,4,-4];
   let best=target, score=0;
-  for (const d of [0,1,-1,2,-2,3,-3,4,-4]) {
+  for (const d of order) {
     const y = wrap(target.y+d,height);
     if (blocked.has(y)) continue;
     let room=0;

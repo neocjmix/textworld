@@ -45,3 +45,17 @@ test('same-place arrivals occupy nearby rows in order, exact links and the GPS b
   assert.deepEqual(ack.cursor,{x:10,y:10});
   assert.equal(w.getCell(9,10).text,'남');
 });
+
+test('first placement continues two real lines even after both authors left and across a seam',t=>{
+  const w=new World({width:128,height:64}),target={x:127,y:63};
+  t.after(()=>w.close());
+  const write=(x,y,author)=>w.applyWrite({x,y,text:'같이 걸을래',author,id:author+':input:1',epoch:1});
+  assert.deepEqual(arrival(w,target,[target,{x:0,y:0}]),{x:127,y:1});
+  write(127,63,'a');
+  write(0,0,'b');
+  assert.deepEqual(arrival(w,target,[]),{x:127,y:1});
+  write(126,1,'c');
+  assert.deepEqual(arrival(w,target,[]),{x:127,y:2});
+  const far={x:24,y:63};
+  assert.equal(arrival(w,far,[]),far);
+});

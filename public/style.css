@@ -466,3 +466,11 @@ svg.trace-mark.sprig { stroke-width:1.12; opacity:.84; }
 @media (prefers-contrast:more) {
   #app[data-panning] :is(.top-controls,.action-dock):not(:focus-within) { opacity:1; }
 }
+
+/* The little horizontal tail folds into the brace as soon as a whole
+   question fits. During a drag, let that motion be seen before release. */
+#app[data-panning] svg.trace-mark:not(.edge,.paired) { opacity:.95; stroke-width:1.75; }
+@media (prefers-reduced-motion:no-preference) {
+  svg.trace-mark:not(.edge,.paired) { transition: opacity .24s, stroke-width .24s; }
+  #app[data-panning] svg.trace-mark:not(.edge,.paired) { animation:none; transition-duration:0s; }
+}
