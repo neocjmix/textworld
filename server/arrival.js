@@ -1,5 +1,6 @@
 import { wrap, occupiedCell } from '../shared/world.js';
-import { chunkOf } from '../shared/regions.js';
+import { chunkOf, chunksIn } from '../shared/regions.js';
+import { inkHint, readInkHint } from '../shared/ink-address.js';
 import { browserInk, residentInk } from './traces.js';
 
 // Only an initial imprecise arrival may look for breathing room. Explicit
@@ -71,4 +72,28 @@ export function replyArrival(world,target,reply,nearby,chunks) {
     if(!busy)return i?{x,y:row}:target;
   }
   return target;
+}
+
+// A bounded second chance for a shared place after the chart has changed.
+// Only current, public line starts qualify. A tie, stale hint or missing
+// endpoint leaves the exact geographic target untouched.
+export function inkArrival(world,target,hint,traces) {
+  const decoded=readInkHint(hint,world.epoch);
+  if (!decoded || traces.epoch!==world.epoch) return target;
+  const {width,height}=world, {span,first,old}=decoded;
+  const box={x:target.x-span-96,y:target.y-48,cols:193,rows:97};
+  let match;
+  for (const index of chunksIn(box,width,height)) {
+    const heads=traces.starts.get(index);
+    if (!heads) continue;
+    for (const c of heads.values()) {
+      if (c.version!==first || wrap(c.x-box.x,width)>=box.cols ||
+          wrap(c.y-box.y,height)>=box.rows) continue;
+      if (match) return target;
+      match={x:wrap(c.x+span,width),y:c.y};
+    }
+  }
+  if (!match || match.x===target.x && match.y===target.y ||
+      inkHint(match,world,world.cells,old)!==hint) return target;
+  return match;
 }

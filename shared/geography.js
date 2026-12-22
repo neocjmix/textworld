@@ -181,10 +181,13 @@ export function readAddress(params,world) {
   if (!params.has('x') || !params.has('y')) return null;
   const x = Number(params.get('x')), y = Number(params.get('y'));
   if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return null;
+  return readPlace(params,world) || {x,y};
+}
+export function readPlace(params,world) {
   const token = params.get('at');
   if (/^[0-9a-z]{1,6}\.[0-9a-z]{1,6}$/.test(token || '')) {
     const [a,b] = token.split('.').map(t => (parseInt(t,36)+.5)/1024);
     if (a < CHART.width && b < CHART.height) return chartCell(a,b,world);
   }
-  return {x,y};
+  return null;
 }

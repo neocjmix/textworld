@@ -1,6 +1,7 @@
 import { createBrowserMeasurements } from './measurements.js';
 import { wrap, cellKey, graphemes, graphemeWidth, gpsToCell } from '/shared/world.js';
-import { addressOf, readAddress } from '/shared/geography.js';
+import { addressOf, readAddress, readPlace } from '/shared/geography.js';
+import { readInkHint, shareAddress } from '/shared/ink-address.js';
 import { CursorInput } from '/shared/cursor-input.js';
 import { freshnessStyle, STAGE_OPACITY } from '/shared/freshness.js';
 import { VIEW_LIMITS } from '/shared/participant-rules.js';
@@ -437,7 +438,7 @@ function cancelComposition() {
   preedit = ''; preeditRange = null;
   schedule();
 }
-function move(x, y, { nearby = false, reply, manual = true, resetPan = true, newOrigin = true, preserveMotion = false, cameraImmediate = false, panView = false, relative = false, home = false } = {}) {
+function move(x, y, { nearby = false, reply, shareInk, manual = true, resetPan = true, newOrigin = true, preserveMotion = false, cameraImmediate = false, panView = false, relative = false, home = false } = {}) {
   if (!world) return;
   if (!preserveMotion) motion.cancel();
   const next = { x: wrap(x, world.width), y: wrap(y, world.height) };
@@ -446,9 +447,9 @@ function move(x, y, { nearby = false, reply, manual = true, resetPan = true, new
   cancelComposition();
   const action = home ? { kind: 'home', newOrigin: false } : relative
     ? { kind: 'move', dx: x - cursor.x, dy: y - cursor.y, newOrigin, ...(reply ? {reply} : {}) }
-    : { kind: 'goto', ...next, ...(nearby ? {nearby:true} : {}) };
-  // A tap below ink is its own movement. Never coalesce it with a drag.
-  if (!perform(action, { defer: !reply })) return;
+    : { kind: 'goto', ...next, ...(nearby ? {nearby:true} : {}), ...(shareInk ? {ink:shareInk} : {}) };
+  // A tap below ink or a shared address is its own movement.
+  if (!perform(action, { defer: !reply && !shareInk })) return;
   if (manual) navigationRevision++;
   if (resetPan) panRemainder = { x: 0, y: 0 };
   center({ immediate: cameraImmediate, residual: panView, direct: panView && cameraImmediate, timeConstant: panView ? 50 : 80 });
@@ -1192,7 +1193,7 @@ if (!overview.supported) $('overview-toggle').hidden = true;
 $('share').onclick = async event => {
   stopPan();
   if (!world) return;
-  const url = new URL(location.href); url.hash = addressOf(cursor, world);
+  const url = new URL(location.href); url.hash = shareAddress(cursor, world, !composing && !pending.size && cells);
   try { await navigator.clipboard.writeText(url.href); notice('이 위치의 링크를 복사했습니다.'); }
   catch { history.replaceState(null, '', url); notice('주소창에 위치를 담았습니다. 주소를 복사해 주세요.'); }
   restorePointerTyping(event);
@@ -1211,7 +1212,9 @@ function goToHash() {
   const params = new URLSearchParams(location.hash.slice(1));
   const point = world && readAddress(params, world);
   if (point) {
-    move(point.x, point.y, { cameraImmediate: true }); return true;
+    const hint=params.get('ink');
+    const shareInk=readInkHint(hint,world.epoch) && readPlace(params,world) ? hint : undefined;
+    move(point.x, point.y, { cameraImmediate: true, shareInk }); return true;
   }
   return false;
 }
@@ -1416,14 +1419,14 @@ function connect() {
       if (message.epoch === world.epoch && predicted && message.cursor
         && (predicted.x !== message.cursor.x || predicted.y !== message.cursor.y)) {
         const action=actions.get(message.inputSequence)?.action;
-        if (message.placement && (action?.nearby || action?.reply)) {
+        if (message.placement && (action?.nearby || action?.reply || action?.ink)) {
           // A keystroke can beat the landing receipt. Rebase its local
           // prediction on the accepted seat without sending the key twice.
           try {
             reconcileInput({state:message.placement,sequence:message.inputSequence});
             if (replyOrigin && action.reply) replyOrigin=undefined;
             refreshLocalCells();
-            center({timeConstant:60});
+            center({timeConstant:60,immediate:!!action.ink});
           } catch { send({type:'sync'}); }
         } else send({ type: 'sync' });
       }

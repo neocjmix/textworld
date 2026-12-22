@@ -26,7 +26,10 @@ const client = async ([latitude,longitude],hash='') => {
   const p = await browser.newPage({...devices['Pixel 7'], viewport:{width:390,height:844},screen:{width:390,height:844},
     reducedMotion:'reduce', deviceScaleFactor:2, locale:'ko-KR', permissions:['geolocation'],geolocation:{latitude,longitude,accuracy:50}});
   p.on('pageerror',e=>errors.push(e.message));
-  await p.addInitScript(()=>sessionStorage.setItem('textworld-intro-seen','1'));
+  await p.addInitScript(()=>{
+    sessionStorage.setItem('textworld-intro-seen','1');
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async url=>{window.copied=url;}}});
+  });
   await p.goto(url+hash);
   await p.waitForFunction(()=>window.textworld?.inspect().connected && !window.textworld.inspect().pending);
   return p;
@@ -68,6 +71,10 @@ try {
   await dev.send('Input.insertText',{text:'글'});
   await a.waitForFunction(()=>!window.textworld.inspect().pending && !window.textworld.inspect().composing);
   assert.equal(list('글').length,1);
+  await a.click('#share');
+  const saved=new URL(await a.evaluate(()=>window.copied));
+  const hint=new URLSearchParams(saved.hash.slice(1));
+  assert.ok(hint.get('ink'));
   await b.click('#overview-toggle');
   await b.waitForFunction(()=>{const s=window.textworld.inspect().overview;return s.progress>.95 && s.mappedLand;});
   const start = w.width;
@@ -93,6 +100,19 @@ try {
   await c.waitForFunction(()=>window.textworld.inspect().cells.some(c=>c.text==='글'));
   await snap(c,'06-return');
   assert.equal(list('글').length,1);
+  const end=(await state(a)).cursor;
+  const place=readAddress(hint,w);
+  const d=await client(south,saved.hash);
+  const reached=(p,at)=>p.waitForFunction(at=>{
+    const s=window.textworld.inspect();
+    return s.connected && s.cursor.x===at.x && s.cursor.y===at.y && s.cells.some(c=>c.text==='한');
+  },at,{timeout:5500});
+  await reached(d,end);
+  await snap(d,'07-follow');
+  write('B',end.x-2,end.y,'봄');
+  const e=await client(south,saved.hash);
+  await reached(e,place);
+  console.log('shared, then overwritten',{end,place});
   assert.deepEqual(errors,[]);
   console.log({ epoch:w.epoch, from:at, originalLink:target, ink:[list('한')[0].x,list('한')[0].y], map:w.geography, errors });
 } finally { await browser.close(); await app.close(); }
