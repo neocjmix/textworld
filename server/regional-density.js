@@ -137,6 +137,29 @@ export class RegionalDensity {
       },
     };
   }
+  sample(key,extra,now) {
+    const bin=this.ink.bins.get(key);
+    const result=sampleDistrict({ now, area:districtArea(this.world,key), extra,
+      ink:bin?.total || 0, authors:bin?.by.size || 0, before:this.clocks.get(key) },this.policy);
+    if (!extra && result.state.high == null) this.clocks.delete(key);
+    else this.clocks.set(key,result.state);
+    return result;
+  }
+  save() {
+    const encoded=this.encode(this.world.epoch);
+    if (this.saved===encoded) return;
+    this.saved=encoded;
+    this.world.enqueue(()=>this.world.statement(saveSQL).run(encoded));
+  }
+  // Recheck just the sampled district on the live, pre-swap chart. A late
+  // recovery must cancel its low-water clock even when staging is abandoned.
+  stillDue({key},step) {
+    const extra=this.world.geography?.find(([x,y])=>district({x,y})===key)?.[2] || 0;
+    const {delta}=this.sample(key,extra,this.world.now());
+    const valid=Math.sign(delta)===Math.sign(step) && Math.abs(delta)>=Math.abs(step);
+    if (!valid) this.save();
+    return valid;
+  }
   observe(now = this.world.now()) {
     const {world,policy} = this;
     if (world.epoch !== this.ink.epoch) this.ink.reset();
@@ -146,23 +169,15 @@ export class RegionalDensity {
     const due = [];
     const keys = new Set([...this.ink.bins.keys(),...allocations.keys(),...this.clocks.keys()]);
     for (const key of keys) {
-      const bin = this.ink.bins.get(key);
       const extra = allocations.get(key) || 0;
-      const {state,delta,density} = sampleDistrict({ now, area:districtArea(world,key), extra,
-        ink:bin?.total || 0, authors:bin?.by.size || 0, before:this.clocks.get(key) },policy);
-      if (!extra && state.high == null) this.clocks.delete(key);
-      else this.clocks.set(key,state);
+      const {state,delta,density} = this.sample(key,extra,now);
       const change = delta > 0 ? Math.min(delta,policy.maxWidth-world.width,policy.maxHeight-world.height) :
         Math.max(delta,CHART.width-world.width,CHART.height-world.height);
       if (change && Math.sign(change) === Math.sign(delta) && (extra || areas.length < policy.maxRegions)) {
         due.push({ key, delta:change, density, since:state.last ?? (state.high ?? state.low) });
       }
     }
-    const encoded = this.encode(world.epoch);
-    if (this.saved !== encoded) {
-      this.saved = encoded;
-      world.enqueue(()=>world.statement(saveSQL).run(encoded));
-    }
+    this.save();
     if (now-this.lastPublish < policy.publishEveryMs) return null;
     return due.sort((a,b) => a.since-b.since || b.density-a.density || a.key-b.key)[0] || null;
   }

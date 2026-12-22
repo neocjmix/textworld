@@ -215,3 +215,59 @@ test('private indexes switch to the new chart together with changed punctuation 
   assert.deepEqual(current.bins,expected.bins);
   assert.equal(current.world,w);
 });
+
+test('late returning hands can cancel a due retreat before the geometry goes live',async t=>{
+  let now=12;
+  const w=new World({...box,now:()=>now});
+  t.after(()=>w.close());
+  const controller=new RegionalDensity(w,{maxWidth:8192,maxHeight:4096});
+  write(w,3492,400,'다시 올게');
+  await reshapeRegion(w,()=>[],controller,{key,delta:8});
+  controller.observe(now);
+  now+=4*86400000;
+  const due=controller.observe(now);
+  assert.ok(due.delta<0);
+  const epoch=w.epoch;
+  let entered=false;
+  const result=await reshapeRegion(w,()=>[],controller,due,{sliceMs:0,pause:async()=>{
+    if(entered) return;
+    entered=true;
+    for(let i=0;i<9;i++) {
+      const {cells}=write(w,3492,406+i,'바다가 보이는 쪽으로','writer'+i);
+      controller.ink.changed(cells);
+    }
+  }});
+  assert.ok(entered);
+  assert.equal(result.changed,false);
+  assert.equal(result.reason,'superseded');
+  assert.equal(w.epoch,epoch);
+  assert.equal(w.getCell(3492,406).text,'바');
+  assert.equal(controller.clocks.get(key).low,undefined);
+  for(let i=0;i<9;i++) controller.ink.changed(write(w,3492,406+i,' '.repeat(25)).cells);
+  assert.equal(controller.observe(now+1000),null);
+  assert.equal(controller.observe(now+23*3600000),null);
+  assert.ok(controller.observe(now+25*3600000).delta<0);
+});
+
+test('a burst that fades in the middle of a copy cannot force extra land',async t=>{
+  let now=12;
+  const w=new World({...box,now:()=>now});
+  t.after(()=>w.close());
+  for(let i=0;i<18;i++) write(w,3492,394+i,'기다리는 사람이 많아','old'+i);
+  const controller=new RegionalDensity(w,{maxWidth:8192,maxHeight:4096});
+  controller.observe(now);
+  now+=4*60000;
+  const due=controller.observe(now);
+  assert.ok(due.delta>0);
+  let faded=false;
+  const result=await reshapeRegion(w,()=>[],controller,due,{sliceMs:0,pause:async()=>{
+    if(faded) return;
+    faded=true;
+    for(let i=0;i<18;i++) controller.ink.changed(write(w,3492,394+i,' '.repeat(20)).cells);
+  }});
+  assert.ok(faded);
+  assert.equal(result.changed,false);
+  assert.equal(result.reason,'superseded');
+  assert.equal(w.width,box.width);
+  assert.equal(controller.clocks.get(key)?.high,undefined);
+});

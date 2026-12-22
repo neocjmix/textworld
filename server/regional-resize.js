@@ -237,6 +237,9 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
         if (stale()) return deferred;
       }
       if (stale()) return deferred;
+      // Only observed decisions carry a density. An explicit geometric step
+      // (e.g. a recovery drill) has no demand timer to re-evaluate.
+      if (dirty.size && decision.density!=null && !controller.stillDue(decision,step)) return deferred;
       // No yield between replay, proof of the final occupancy and SQL swap.
       const patch=dirty.size ? plan.revise(dirty) : null;
       if ((dirty.size && !patch) || plan.ink!==world.ink) return deferred;
