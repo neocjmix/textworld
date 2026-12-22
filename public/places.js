@@ -11,20 +11,33 @@ export const CONTINENTS = [
 // Landmark points from Wikidata (CC0). The artist's city symbol represents
 // the whole city until there is room to show the individual buildings.
 const DETAILS = [
-  ['경복궁', 37.57988, 126.9768, 4, 'roof', '서울'], // Q482485
+  ['경복궁', 37.57988, 126.9768, 4, 'hall', '서울'], // Q482485
   ['남산서울타워', 37.55122, 126.98828, 4, 'namsan', '서울'], // Q69134
   ['롯데월드타워', 37.5125, 127.1025, 4, 'spire', '서울'], // Q494895
   ['광안대교', 35.14633, 129.12864, 4, 'bridge', '부산'], // Q485443
   ['첨성대', 35.83472, 129.219, 4, 'stars', '경주'], // Q562765
   ['수원화성', 37.28073, 127.01020, 4, 'wall', '수원'], // Q482423
   ['한라산', 33.3667, 126.5333, 4, 'island', '제주'], // Q5642786
+  ['인천대교', 37.413889, 126.566667, 4, 'cables', '인천'], // Q483949
+  ['보통문', 39.027222, 125.741667, 4, 'gate', '평양'], // Q717009
+  ['한빛탑', 36.376658, 127.388047, 4, 'hanbit', '대전'], // Q16100566
+  ['경포대', 37.795000, 128.894389, 4, 'pavilion', '강릉'], // Q12583922
+  ['울산바위', 38.195743, 128.471397, 4, 'crags', '설악산'], // Q56063386
+  ['남이섬', 37.791667, 127.525556, 4, 'poplars', '춘천'], // Q27308542
+  ['83타워', 35.853389, 128.566444, 4, 'tower83', '대구'], // Q2472610
+  ['간절곶', 35.359700, 129.361611, 4, 'cape', '울산'], // Q10855091
+  ['전동성당', 35.810000, 127.150000, 4, 'brick', '전주'], // Q2942222
+  ['무등산', 35.134167, 126.988889, 4, 'columns', '광주'], // Q6931712
+  ['갓바위', 34.791931, 126.425714, 4, 'rocks', '목포'], // Q5526958
+  ['오동도', 34.744890, 127.766111, 4, 'wooded', '여수'], // Q16181364
   ['에펠탑', 48.8583, 2.29448, 4, 'lattice', '파리'], // Q243
   ['만리장성', 40.4314, 116.5644, 4, 'wall', '베이징'], // Q12501
   ['자유의 여신상', 40.6892, -74.0444, 4, 'torch', '뉴욕'], // Q9202
 ];
 const symbols = {
-  서울: 'namsan', 부산: 'bridge', 대전: 'bridge', 인천: 'port', 광주: 'ridge', 경주: 'pagoda', 강릉: 'port',
-  평양: 'roof', 전주: 'roof', 수원: 'roof', 대구: 'ridge', 제주: 'island', 포항: 'port', 원산: 'port',
+  서울: 'namsan', 부산: 'bridge', 대전: 'hanbit', 인천: 'cables', 광주: 'columns', 경주: 'pagoda', 강릉: 'pavilion',
+  평양: 'gate', 전주: 'brick', 수원: 'wall', 대구: 'tower83', 제주: 'island', 포항: 'port', 원산: 'port',
+  속초: 'crags', 목포: 'rocks', 여수: 'wooded', 춘천: 'poplars', 울산: 'cape',
   파리: 'lattice', 런던: 'clock', 도쿄: 'lattice', 오사카: 'roof', 시드니: 'sails', 카이로: 'pyramids',
   뉴욕: 'skyline', 홍콩: 'skyline', 싱가포르: 'skyline', 베이징: 'roof', 상하이: 'spire',
   샌프란시스코: 'bridge', 두바이: 'spire', 방콕: 'pagoda', 타이베이: 'spire',
@@ -109,16 +122,19 @@ const fits = (p, size, rx, ry) => p.x >= rx && p.x <= size.width - rx && p.y >= 
 // open side, suppressing them before they can cover someone's line.
 function roomFor(p, state, boxes) {
   const {cell,size}=state;
-  const rw = Math.min(58, Math.max(29, (p.title || p.label).length * 5.5 + 6));
-  const clear = (point, rh) => {
+  const textWidth = Math.min(58, Math.max(29, (p.title || p.label).length * 5.9 + 6));
+  const clear = (point, rw, rh) => {
     if (!fits(point, size, rw, rh) || blocked(point, boxes, rw, rh)) return false;
     return clearPaper(point,rw,rh,state);
   };
-  for (const small of [false, true]) {
-    const rh = small ? 9 : 33, dist = rh + Math.max(13, cell.height * .6);
+  const close=p.title && size.height>=470;
+  for (const drawing of close ? [82,54,0] : [54,0]) {
+    const small=!drawing, large=drawing>54;
+    const rw=Math.max(textWidth,large?43:29);
+    const rh = small ? 9 : large ? 47 : 33, dist = rh + Math.max(13, cell.height * .6);
     for (const [dx, dy] of [[0, -dist], [-rw - 9, -dist + 8], [rw + 9, -dist + 8], [0, dist], [rw + 9, dist - 8], [-rw - 9, dist - 8]]) {
       const point = { x: p.x + dx, y: p.y + dy };
-      if (clear(point, rh)) return { dx, dy, small, box: footprint(point, rw, rh) };
+      if (clear(point, rw, rh)) return { dx, dy, small, large, box: footprint(point, rw, rh) };
     }
   }
   return null;
@@ -225,6 +241,7 @@ export function createPlaces(host) {
         node.style.transform = 'translate3d(' + p.x.toFixed(2) + 'px,' + p.y.toFixed(2) + 'px,0)';
         node.classList.toggle('rim', !p.inside);
         node.classList.toggle('small', !!p.room?.small);
+        node.classList.toggle('detail', !!p.room?.large);
         node.firstChild.hidden = p.inside && !p.pin;
         node.lastChild.hidden = p.inside && !p.room;
         if (p.inside && p.room) {

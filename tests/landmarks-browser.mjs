@@ -56,6 +56,28 @@ try {
     await go(p,pt.x,pt.y); await see(p,label,file);
     assert.deepEqual((await state(p)).cursor,pt);
   }
+  for (const [label,lat,lon,art] of [
+    ["인천대교",37.413889,126.566667,"cables"],
+    ["보통문",39.027222,125.741667,"gate"],
+    ["한빛탑",36.376658,127.388047,"hanbit"],
+    ["경포대",37.795,128.894389,"pavilion"],
+    ["울산바위",38.195743,128.471397,"crags"],
+    ["남이섬",37.791667,127.525556,"poplars"],
+    ["83타워",35.853389,128.566444,"tower83"],
+    ["간절곶",35.3597,129.361611,"cape"],
+    ["전동성당",35.81,127.15,"brick"],
+    ["무등산",35.134167,126.988889,"columns"],
+    ["갓바위",34.791931,126.425714,"rocks"],
+    ["오동도",34.74489,127.766111,"wooded"],
+  ]) {
+    const at=gpsToCell(lat,lon,world);
+    await go(p,at.x,at.y);
+    await see(p,label,'detail-'+art);
+    const svg=p.locator('.place.detail').filter({hasText:label}).locator('svg');
+    const box=await svg.boundingBox();
+    assert.ok(box && box.width>80 && box.height>70,label);
+    assert.deepEqual((await state(p)).cursor,at);
+  }
   await p.mouse.move(340,320); await p.mouse.down();
   await p.mouse.move(242,320,{steps:8});
   assert.ok(await p.locator('#app[data-panning]').count());
@@ -63,5 +85,5 @@ try {
   await p.waitForFunction(()=>!document.querySelector('#app[data-panning]'));
   assert.equal(await p.locator('.top-controls').evaluate(el=>getComputedStyle(el).opacity),'1');
   assert.deepEqual(errors,[]);
-  console.log('PASS city and four landmarks, hit testing, stable position on zoom, HUD return.');
+  console.log('PASS cities and sixteen landmarks, hit testing, stable position on zoom, HUD return.');
 } finally {await close();}

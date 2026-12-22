@@ -107,3 +107,18 @@ test('a town underfoot keeps its own name on the paper and the torus even when i
     }
   }
 });
+
+test('a large landmark yields to paper and gives a short viewport its normal size drawing',()=>{
+  const at=gpsToCell(36.376658,127.388047,base);
+  const cell={width:18,height:52};
+  const view=(height,cells=new Map())=>{
+    const camera={x:at.x+.5-195/18,y:at.y+.5-height/104};
+    return placeLayout(atlas(base),{...state,cell,cells,cursor:at,zoom:2,camera,size:{width:390,height}},[],[])
+      .find(p=>p.label==='한빛탑');
+  };
+  assert.ok(view(844).room.large);
+  assert.equal(view(380).room.large,false);
+  const cells=new Map();
+  for(let dx=-8;dx<=8;dx++) for(let dy=-3;dy<=3;dy++) cells.set(cellKey(at.x+dx,at.y+dy),{text:'글'});
+  assert.equal(view(844,cells),undefined);
+});
