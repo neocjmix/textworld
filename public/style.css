@@ -435,3 +435,11 @@ svg.trace-mark.paired { opacity: .93; }
   .trace-mark.paired path { animation: answer-ink 1.1s ease-out; }
   @keyframes answer-ink { from { stroke-dasharray: 0 80; stroke-width: 3; } to { stroke-dasharray: 80 80; stroke-width: 1.35; } }
 }
+
+/* A second line of ink points back to a place. No hit target or badge. */
+svg.trace-mark.edge.paired path:last-child { stroke-width:2.15; }
+svg.trace-mark.fresh-reply { stroke-width:2; filter:drop-shadow(0 0 2px white); }
+@media (prefers-reduced-motion:no-preference) {
+  .trace-mark.fresh-reply.paired path { animation:answer-ink 1.1s ease-out, recall 1.2s ease-in-out 2; }
+  @keyframes recall { 50% { stroke-width:3.2; opacity:.62 } }
+}

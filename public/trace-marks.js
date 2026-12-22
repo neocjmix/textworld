@@ -1,3 +1,4 @@
+import { createReplyMemory } from './reply-memory.js';
 import { cellKey, wrap } from '../shared/world.js';
 import { REGION, chunkColumns } from '../shared/regions.js';
 import { profileColor } from '../shared/profile-colors.js';
@@ -40,7 +41,7 @@ export function answerShift(opening,cursor,width,cols) {
   return Math.max(0,Math.min(readingRoom(cols),n+2.7-cols/2));
 }
 
-export function traceMarks(state, data, people, holes) {
+export function traceMarks(state, data, people, holes, memory) {
   const { world, camera, size, cell, regions, cursor } = state;
   const [visible, distant] = data;
   const marks = [], bearings = [];
@@ -50,7 +51,11 @@ export function traceMarks(state, data, people, holes) {
     const a = find(state,start), e = find(state,end), b = find(state,answer);
     if (!a || !e || answer && !b) continue;
     const p = onPage(a), q = onPage(e);
-    if (!p.inside && !q.inside && !b) bearings.push({ ...q, color:color(e) });
+    const own=memory?.own(e.version);
+    const unseen=!!b && memory?.waiting(e.version,b.version);
+    if (!p.inside && !q.inside && (!b && !own || b && !resident && (unseen || !own))) {
+      bearings.push({ ...p, color:color(e), second:b?color(b):null, unseen });
+    }
     if (!p.inside || marks.length >= 3) continue;
     // The narrow margin on the outside of a line belongs to its neighbours.
     // Never put a joining stroke over an occupied column or the local caret.
@@ -69,19 +74,22 @@ export function traceMarks(state, data, people, holes) {
     }
     if (busy || marks.some(m => closeTo(m, { x, y:p.y }))) continue;
     marks.push({ key: traceKey(a) + (b ? '+' + traceKey(b) : ''), x, y:p.y, h, first:color(a),
-      second:b ? color(b) : null, resident:!!resident, paired:!!b });
+      second:b ? color(b) : null, resident:!!resident, paired:!!b,
+      ...(unseen ? {unseen:true, note:[e.version,b.version]} : {}) });
   }
   const cols = chunkColumns(world.width);
-  if (!marks.length && people.length < 3) for (const [index,palette] of distant) {
+  if (!marks.length && people.length < 3) for (const [index,palette,other] of distant) {
     if (regions.chunks.has(index)) continue;
     const x = index % cols * REGION.cols, y = Math.floor(index / cols) * REGION.rows;
     const p = onPage({ x:x + (Math.min(REGION.cols,world.width-x)-1)/2, y:y + (Math.min(REGION.rows,world.height-y)-1)/2 });
-    if (!p.inside) bearings.push({ ...p, color:hue(palette) });
+    if (!p.inside) bearings.push({ ...p, color:hue(palette), second:other!=null?hue(other):null });
   }
-  if (!marks.length && people.length < 3) for (const p of bearings.sort((a,b) => Math.hypot(a.dx,a.dy)-Math.hypot(b.dx,b.dy))) {
+  const weight=p=>p.unseen ? -1 : p.second ? 1 : 0;
+  if (people.length < 3) for (const p of bearings.sort((a,b) => weight(a)-weight(b) || Math.hypot(a.dx,a.dy)-Math.hypot(b.dx,b.dy))) {
+    if (marks.length && !p.unseen) break;
     const pos = edgePosition(p, size, holes, 22, 18);
-    if (pos && !people.some(q => closeTo(pos,q))) {
-      marks.push({ ...pos, key:'rim', first:p.color, edge:true });
+    if (pos && !people.some(q => closeTo(pos,q)) && !marks.some(q=>closeTo(pos,q))) {
+      marks.push({ ...pos, key:'rim', first:p.color, edge:true, second:p.second, unseen:!!p.unseen, paired:!!p.second });
       break;
     }
   }
@@ -95,17 +103,38 @@ function createMark() {
   return svg;
 }
 
-export function createTraceLayer(host) {
+export function createTraceLayer(host, repaint) {
+  let storage;
+  try {storage=localStorage;} catch {}
+  const memory=createReplyMemory(storage);
+  const reading=new Map();
+  const canSee=()=>!document.hidden && !!document.querySelector('#overview')?.hidden && !host.hidden;
+  function forget(node) {
+    clearTimeout(reading.get(node)); reading.delete(node);
+    node.remove();
+  }
+  function dwell(node,note) {
+    if (!note || reading.has(node) || !canSee()) return;
+    const timeout=setTimeout(()=>{
+      reading.delete(node);
+      if (canSee() && node.isConnected && !host.closest('[hidden]')) {
+        memory.read(...note);
+        repaint();
+      }
+    },2800);
+    reading.set(node,timeout);
+  }
   let data, last = [];
   const active = new Map();
-  function clear() { data = null; last = []; for (const node of active.values()) node.remove(); active.clear(); }
+  function clear() { data = null; last = []; for (const node of active.values()) forget(node); active.clear(); }
   return {
     clear,
+    remember:memory.remember,
     openingAt: state => openingAt(state,data),
     receive(value) { if (!value) clear(); else data = value; },
     draw(state, people, holes) {
       if (!data) return last;
-      last = traceMarks(state, data, people, holes);
+      last = traceMarks(state, data, people, holes,memory);
       const used = new Set();
       for (const p of last) {
         const { key, x, y, h, first, second } = p;
@@ -113,16 +142,19 @@ export function createTraceLayer(host) {
         let svg = active.get(key);
         if (!svg) { svg = createMark(); host.append(svg); active.set(key,svg); }
         svg.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
-        const sig = [first,second,h,p.angle].join(':');
+        dwell(svg,p.note);
+        const sig = [first,second,h,p.angle,p.unseen].join(':');
         if (svg.dataset.signature === sig) continue;
         svg.dataset.signature = sig;
         const [a,b] = svg.children;
         a.setAttribute('stroke',first); b.setAttribute('stroke',second || first);
         svg.classList.toggle('edge', !!p.edge);
+        svg.classList.toggle('fresh-reply',!!p.unseen);
         svg.classList.toggle('paired',p.paired === true);
         if (p.edge) {
-          a.setAttribute('d','M-6 0h.3M-1 0h.3M4 0h.3');
-          b.setAttribute('d','M9 -3l3 3-3 3');
+          a.setAttribute('d',second?'M-6 -2h.3M-1 -2h.3M4 -2h.3':'M-6 0h.3M-1 0h.3M4 0h.3');
+          b.setAttribute('d',second?'M-6 3h.3M-1 3h.3M4 3h.3M9 -3l3 3-3 3':'M9 -3l3 3-3 3');
+          a.setAttribute('transform',second?'rotate(' + p.angle * 180 / Math.PI + ')':'');
           b.setAttribute('transform','rotate(' + p.angle * 180 / Math.PI + ')');
         } else if (h < 1) {
           a.setAttribute('d','M4 -5q-5 0-5 5'); b.setAttribute('d','M-1 0q0 5 5 5');
@@ -133,9 +165,9 @@ export function createTraceLayer(host) {
           if (!second) b.setAttribute('stroke-dasharray','1 4');
         }
       }
-      for (const [k,n] of active) if (!used.has(k)) { n.remove(); active.delete(k); }
+      for (const [k,n] of active) if (!used.has(k)) { forget(n); active.delete(k); }
       return last;
     },
-    inspect: () => last.map(({edge,paired,resident}) => ({edge:!!edge,paired:!!paired,resident:!!resident})),
+    inspect: () => last.map(({edge,paired,resident,unseen}) => ({edge:!!edge,paired:!!paired,resident:!!resident,unseen:!!unseen})),
   };
 }

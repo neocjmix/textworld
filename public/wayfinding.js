@@ -69,7 +69,7 @@ export function createWayfinding(host, repaint) {
   const controls = ['.identity', '.map-actions', '.action-dock'].map(s => document.querySelector(s));
   const observer = new ResizeObserver(() => { dirty = true; repaint(); });
   for (const el of [...controls, host]) observer.observe(el);
-  const pool = [], traces = createTraceLayer(host);
+  const pool = [], traces = createTraceLayer(host,repaint);
   let places;
   import('./places.js').then(({ createPlaces }) => {
     places = createPlaces(host); repaint();
@@ -96,6 +96,7 @@ export function createWayfinding(host, repaint) {
     last = groups;
   }
   return {
+    remember:traces.remember,
     openingAt: state => traces.openingAt(state),
     agents(regions) { return handles && new Set(handles.map(h => regions?.labels.get(h)?.id)); },
     reset() { bins = []; handles = null; paint([]); places?.clear(); traces.clear(); },

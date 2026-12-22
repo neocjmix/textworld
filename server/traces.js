@@ -9,6 +9,11 @@ export function browserInk(cell) {
 export const residentInk = cell => !!cell?.author && cell.group?.startsWith(cell.author + ':invitation:') === true;
 export const terminal = cell => (cell?.text === '?' || cell?.text === '？' || cell?.text === '…') &&
   (browserInk(cell) || residentInk(cell));
+// Ordinary keyboards often produce three full stops instead of U+2026.
+export const ending = (c,world) => terminal(c) || c?.text==='.' && browserInk(c) && [1,2].every(dx=>{
+  const prev=world.getCell(c.x-dx,c.y);
+  return prev?.text==='.' && prev.author===c.author;
+});
 const ink = c => c && (c.width === 0 || !!c.text?.trim());
 const packed = c => [c.x, c.y, c.version];
 
@@ -17,14 +22,14 @@ const packed = c => [c.x, c.y, c.version];
 // tail, measure gaps in columns, and allow an ordinary word space in a line.
 export function readTrace(world, end) {
   const at = (dx, dy) => world.getCell(end.x + dx, end.y + dy);
-  if (!terminal(end) || ink(at(end.width,0)) && at(end.width,0).author === end.author) return null;
+  if (!ending(end,world) || ink(at(end.width,0)) && at(end.width,0).author === end.author) return null;
   let anchor = end, len = 0, gap = 0;
   for (let dx = 1; dx < Math.min(44, world.width); dx++) {
     const c = at(-dx, 0);
     if (!ink(c)) { if (++gap > 1) break; continue; }
     if (c.author !== end.author) break;
     gap = 0;
-    if (c.width && !terminal(c)) { anchor = c; len = dx; }
+    if (c.width && !terminal(c) && c.text!=='.') { anchor = c; len = dx; }
   }
   if (!len) return null;
   const other = c => c?.width && c.text?.trim() && c.version > end.version && c.author !== end.author && browserInk(c);
@@ -60,11 +65,12 @@ export class TraceIndex {
     for (const c of cells) {
       const index = chunkOf(c.x, c.y, world.width);
       const bin = bins.get(index);
-      if (!terminal(c) && !bin) continue;
+      const possible=ending(c,world);
+      if (!possible && !bin) continue;
       const key = cellKey(c.x, c.y);
       const entry = bin || new Map();
       entry.delete(key);
-      if (terminal(c)) entry.set(key,c);
+      if (possible) entry.set(key,c);
       if (entry.size) bins.set(index,entry); else bins.delete(index);
     }
   }
@@ -91,7 +97,7 @@ export class TraceIndex {
       return hits;
     };
     return (actor, chunks) => {
-      const close = [], distant = [];
+      const close = [], distant = [], exchanges=[];
       const visible = c => chunks.has(chunkOf(c.x,c.y,world.width));
       for (const index of chunks) {
         for (const { anchor, end, reply, resident } of inChunk(index)) {
@@ -109,9 +115,18 @@ export class TraceIndex {
         if (Math.max(Math.abs(dx),Math.abs(dy)) !== radius || distant.length >= 3) continue;
         const k = wrap(cy + dy,rowsCount) * cols + wrap(cx + dx,cols);
         if (chunks.has(k) || !bins.has(k)) continue;
-        const t = inChunk(k).find(t => !t.reply && t.end.author !== id);
+        const hits=inChunk(k);
+        const t = hits.find(t => !t.reply && t.end.author !== id);
         if (t && !distant.some(d => d[0] === k)) distant.push([k, world.authorColorAt(t.end.author,t.end.version)]);
+        else if (actor.horizon && !t && !exchanges.length) {
+          // Anyone in the area can discover the colours of a recent human
+          // exchange. Only the two coarse palette numbers leave the chunk.
+          const pair=hits.find(t=>t.reply && !t.resident && t.reply.author!==id && world.now()-t.reply.updatedAt<45*60000);
+          if (pair) exchanges.push([k,world.authorColorAt(pair.end.author,pair.end.version),
+            world.authorColorAt(pair.reply.author,pair.reply.version)]);
+        }
       }
+      if (!distant.length) distant.push(...exchanges);
       return close.length || distant.length ? [close, distant] : null;
     };
   }

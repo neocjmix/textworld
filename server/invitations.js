@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { occupiedCell, writePlan } from '../shared/world.js';
-import { browserInk, readTrace, residentInk, terminal } from './traces.js';
+import { browserInk, readTrace, residentInk, ending } from './traces.js';
 
 // The resident leaves the real answer row empty. These are all short enough
 // to read on one half of a phone screen and never address the visitor by name.
@@ -19,7 +19,7 @@ function occupiedConversation(world, p, now) {
     if (!c || !c.width || !c.text?.trim()) continue;
     if (residentInk(c)) return true;
     // A fresh line, an existing call or an exchange has priority.
-    if (browserInk(c) && (now-c.updatedAt<45000 || (terminal(c) && readTrace(world,c)))) return true;
+    if (browserInk(c) && (now-c.updatedAt<45000 || (ending(c,world) && readTrace(world,c)))) return true;
   }
   return false;
 }

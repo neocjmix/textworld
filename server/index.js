@@ -29,7 +29,7 @@ import { pruneRecords } from './retention.js';
 import { DENSITY } from './density.js';
 import { reshapeRegion } from './regional-resize.js';
 import { RegionalDensity } from './regional-density.js';
-import { TraceIndex } from './traces.js';
+import { TraceIndex, ending } from './traces.js';
 import { horizonPackets } from './horizon.js';
 import { createOverview, createPresence } from './overview.js';
 import { adaptOnline, stopResize } from './resize-online.js';
@@ -627,7 +627,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           measurements.record('input.cursor_actions');
           measurements.record('input.context_entries', actor.input.native.entries.length);
           if (message.epoch !== world.epoch) measurements.record('input.after_resize');
-          dispatch(actor, result.cells || [], () => send(socket, { type: 'ack', id: message.id, inputSequence: message.sequence, seq: result.seq,
+          const question = actor.horizon && result.cells?.some(c=>ending(c,world));
+          dispatch(actor, result.cells || [], () => send(socket, { type: 'ack', ...(question ? {question:true} : {}), id: message.id, inputSequence: message.sequence, seq: result.seq,
             viewRevision: hub.nextTick(), epoch: world.epoch, ...(placement ? {placement} : {}), cursor: { x: peer.x, y: peer.y } }), true);
         } else if (message.type === 'jump') { jump(actor); }
         else if (message.type === 'heart') {

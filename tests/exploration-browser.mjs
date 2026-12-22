@@ -103,10 +103,13 @@ try {
   assert.equal(app.world.getCell(3560,400).text,'바');
   assert.notEqual(app.world.getCell(3560,399).author,app.world.getCell(3560,400).author);
   await go(reader,3500,399);
-  await reader.waitForFunction(() => window.textworld.inspect().discovery.traces.length === 0, null, {timeout:4000});
+  await reader.waitForFunction(() => !window.textworld.inspect().discovery.traces.some(t=>!t.edge), null, {timeout:4000});
   // Revisit from shared world cells after both authors have moved away.
   await go(a, 3602,380);
   await go(b, 3604,380);
+  // A passing reader sees a coarse two-ink direction once the authors
+  // clear that edge. No new-reply treatment belongs to this reader.
+  await reader.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t=>t.edge && t.paired && !t.unseen), null, {timeout:4200});
   await go(reader, 3567,404);
   await reader.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t => t.paired), null, {timeout:4600});
   await take(reader, '02d-return');
