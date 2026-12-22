@@ -45,6 +45,7 @@
     "test:chain": "node tests/word-chain-browser.mjs",
     "test:ensemble": "node tests/ensemble-browser.mjs",
     "test:relay-return": "node tests/relay-return-browser.mjs",
+    "test:third-return": "node tests/third-return-browser.mjs",
     "test:revisit": "node tests/revisit-browser.mjs",
     "test:notes": "node tests/field-notes.mjs",
     "test:reply-dot": "node tests/reply-dot-browser.mjs",

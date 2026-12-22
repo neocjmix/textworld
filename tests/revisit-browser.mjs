@@ -15,7 +15,8 @@ try {
   const answer=await arrive(b,3505,400);
   await write(answer,'달맞이역');
   await trace(answer,{paired:true,edge:false,unseen:false});
-  assert.equal(await memory(answer),null);
+  assert.equal((await memory(answer)).length,1);
+  assert.equal((await memory(answer))[0][2],0);
   await answer.close();
   const returning=await arrive(a,3479);
   assert.notEqual(await returning.evaluate(()=>window.textworld.inspect().selfId),firstId);

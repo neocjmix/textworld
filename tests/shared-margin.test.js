@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import test from 'node:test';
 import { World } from '../server/world.js';
 import { TraceIndex } from '../server/traces.js';
+import { createReplyMemory } from '../public/reply-memory.js';
 import { traceMarks } from '../public/trace-marks.js';
 import { chunkOf } from '../shared/regions.js';
 
@@ -197,4 +198,20 @@ test('a distant bearing hands off to its newly observed ink without blinking or 
   state.camera.x=0;
   write('b',71,0,'   ');
   assert.equal(edge(),false);
+});
+
+test('a multi-input question recalls the third line only with matching surviving punctuation and reply',t=>{
+  const {write,sample,state}=setup(t);
+  const memo=createReplyMemory(null);
+  write('a',1022,511,'국수');
+  const end=write('a',2,511,'?')[0];
+  const b=write('b',1022,0,'한 그릇')[0];
+  memo.remember(end.version);
+  memo.read(end.version,b.version);
+  const c=write('c',1022,1,'두 그릇')[0];
+  const data=sample(), marks=()=>traceMarks(state,data,[],[],memo);
+  assert.deepEqual(marks()[0].note,[end.version,c.version]);
+  write('d',2,511,'?');
+  assert.equal(marks()[0].unseen,undefined,'a stale packet cannot borrow a replacement question');
+  assert.equal(traceMarks(state,sample(),[],[],memo)[0].unseen,undefined);
 });

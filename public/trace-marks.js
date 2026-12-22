@@ -124,7 +124,17 @@ export function traceMarks(state, data, people, holes, memory) {
   for (const [rows,flower,invite] of groups) {
     const heads=rows.map(p=>find(state,p));
     if (heads.some(c=>!c)) continue;
-    const contact=memory?.together?.(heads.map(c=>c.version));
+    // A reader remembers the punctuation they sent. A verse on the wire
+    // starts with the first glyph, often a different input operation. Only
+    // use the ending of the same still-visible question and its exact reply.
+    const contact=memory?.together?.(heads.map((head,i)=>{
+      if (heads[i+1]) for(const [start,end,reply,resident] of visible) {
+        if (resident || find(state,start)!==head || find(state,reply)!==heads[i+1]) continue;
+        const e=find(state,end);
+        if (e && memory.own(e.version)) return e.version;
+      }
+      return head.version;
+    }));
     const note=contact?.note;
     if (note || invite && !contact) {
       const off=heads.map(onPage).find(p=>!p.inside);
@@ -149,6 +159,9 @@ export function traceMarks(state, data, people, holes, memory) {
     if (!a || !e || answer && !b) continue;
     const opener=origin && find(state,origin);
     if (opener) memory?.together?.([opener.version]);
+    // A punctuated pair has a brace, not a shared margin yet. Its second
+    // writer can still come back after another hand adds a third line.
+    if (b && !resident) memory?.together?.([b.version]);
     if (resident && b && threads.some(t=>t.next===b)) continue;
     const p = onPage(a), q = onPage(e);
     const own=memory?.own(e.version);
@@ -158,7 +171,7 @@ export function traceMarks(state, data, people, holes, memory) {
       if (unseen && !group.mine) Object.assign(group,{unseen:true,note:[e.version,b.version]});
       continue;
     }
-    const guide=!b && !own || b && !resident && (unseen || !own);
+    const guide=!b && !own || b && !resident && (unseen || !own && !memory?.own(b.version));
     if (guide && !marks.length && people.length<3 && p.inside!==q.inside) {
       const cut=clippedLine(p,q,e,state,obstacles,people);
       if (cut) {
