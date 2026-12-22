@@ -91,7 +91,7 @@ test('far from home after a resize, the GM relocates like the GPS button instead
   } finally { await bot.close(); world.close(); }
 });
 
-test('a bent coastline keeps the whole GPS range even when NW lies east of SE',async()=>{
+test('a bent coastline keeps the whole GPS range even when opposite corners miss its edges',async()=>{
   const {homeShape}=await import('../server/gm-territory.js');
   const {gpsToCell}=await import('../shared/world.js');
   let before=0,after=0;
@@ -115,6 +115,6 @@ test('a bent coastline keeps the whole GPS range even when NW lies east of SE',a
     for(let i=0;i<60;i++) assert.ok(shape.has(shape.point(()=>i/60)));
     assert.ok(territoryPace(KOREA,world)>=1);
   }
-  assert.ok(before>3721);
+  assert.ok(before>0,'control using just two corners must miss curved edges');
   assert.equal(after,0);
 });

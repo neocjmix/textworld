@@ -1,4 +1,4 @@
-import { CHART,cellChart } from '../shared/geography.js';
+import { CHART,cellChart,geography } from '../shared/geography.js';
 import { CITIES } from './place-points.js';
 import { placeDrawing } from './place-art.js';
 import { gpsToCell, wrap } from '../shared/world.js';
@@ -30,11 +30,12 @@ const symbols = {
   샌프란시스코: 'bridge', 두바이: 'spire', 방콕: 'pagoda', 타이베이: 'spire',
 };
 const latitudeScale = (latitude, longitude, world) => {
-  const a = gpsToCell(latitude, longitude - .5, world);
-  const b = gpsToCell(latitude, longitude + .5, world);
-  const c = gpsToCell(Math.min(90, latitude + .5), longitude, world);
-  const d = gpsToCell(Math.max(-90, latitude - .5), longitude, world);
-  return Math.sqrt(wrap(b.x - a.x, world.width) * Math.abs(d.y - c.y));
+  // Tile area per square degree. Counting only the projected east and
+  // south components confuses shear with more room for a landmark.
+  const r=latitude*Math.PI/180;
+  const base=(CHART.width/360)*(CHART.height*Math.PI/360)*Math.cos(r);
+  const density=geography(world).area((longitude+180)*CHART.width/360,(1-Math.sin(r))*CHART.height/2);
+  return Math.sqrt(base*density);
 };
 const gap = (a, b, span) => Math.min(Math.abs(a - b), span - Math.abs(a - b));
 
