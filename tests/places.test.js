@@ -175,7 +175,32 @@ test('a city leaving the viewport waits for the drawing to clear before becoming
   assert.ok(at(40));
   assert.ok(at(-28));
   assert.ok(at(-44));
-  assert.equal(at(-52),false);
+  assert.ok(at(-52));
+  assert.equal(at(-68),false);
   assert.equal(at(-33),false);
   assert.equal(at(-26),true);
+});
+
+test('rounded writing cells and clipped roofs cannot toggle names while the paper barely moves',()=>{
+  const world={width:4143,height:2095,projection:1,geography:[[3488,416,17,17],[3552,416,30,30]]};
+  const list=atlas(world), size={width:390,height:844};
+  const holes=[{left:12,top:12,right:102,bottom:48},{left:331,top:15,right:374,bottom:201},
+    {left:12,top:776,right:58,bottom:827}];
+  for(const [x,y,scale,dx,dy,dz] of [
+    [3515,399.46,1.7,0,.08,0], [3503,417.46,1,0,.08,0], [3495,449,1,0,1,0],
+    [3509,429,1,1,0,0], [3513,415,1.39,0,0,.02]
+  ]) {
+    let last=[], selected;
+    for(let i=0;i<12;i++) {
+      const k=i%2, zoom=scale+dz*k;
+      const cell={width:9*zoom,height:26*zoom};
+      const cursor={x:Math.round(x+dx*k),y:Math.round(y+dy*k)};
+      const camera={x:x+dx*k+.5-195/cell.width,y:y+dy*k+.5-366/cell.height};
+      last=placeLayout(list,{...state,world,size,cell,cursor,camera,placeAnchorY:366,zoom},[],holes,last);
+      const names=last.map(p=>[p.label,p.inside]).sort();
+      if(i===2) selected=names;
+      if(i>2) assert.deepEqual(names,selected,'unstable marker at '+[x,y,scale]);
+    }
+    assert.ok(selected.length);
+  }
 });

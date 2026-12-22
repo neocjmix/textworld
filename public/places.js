@@ -110,7 +110,7 @@ function localTown(list,cursor,world,held,enter=30) {
     if (dx>6) continue;
     const distance=Math.hypot(dx*9,gap(p.y,cursor.y,world.height)*26);
     const rank=distance-(held===p?54-enter:0);
-    if (!distance) return p;
+    if (distance<.01) return p;
     if (rank<best) { choice=p; best=rank; }
   }
   return choice;
@@ -128,14 +128,15 @@ function fixedRoom(p, large) {
   return {dx:0,dy,large,center,rx,ry,box:footprint(center,rx,ry)};
 }
 
-function closeDetail(list,{cursor,world,zoom,cell},held) {
+function closeDetail(list,{world,zoom,cell},cursor,town,held) {
   if (!cursor || zoom<1.28) return;
   let best, rank=108;
   for (const p of detailsByAtlas.get(list) || []) {
     const keeping=p===held;
     if (zoom<(keeping?1.28:1.4) || p.scale*zoom<(keeping?16:17.5)) continue;
     const d=Math.hypot(gap(p.x,cursor.x,world.width)*cell.width,gap(p.y,cursor.y,world.height)*cell.height);
-    if (!d) return p;
+    if (d<.01) return p;
+    if (town && p.district!==town.label) continue;
     const cost=d-(keeping?32:0);
     if (cost<rank) { rank=cost;best=p; }
   }
@@ -149,15 +150,19 @@ export function placeLayout(atlas, state, people, holes, previous=[]) {
   if (size.width < 190 || size.height < 155) return [];
   const prior=new Map(previous.map(p=>[p.point,p]));
   const focus=previous.find(p=>p.focus);
-  const town=zoom>=(focus?.town ? .82 : .9) && localTown(atlas,state.cursor,world,focus?.town,21);
-  let detail=closeDetail(atlas,state,focus?.title && focus.point);
-  if (detail && town && detail.district!==town.label &&
-      (detail.x!==state.cursor.x || detail.y!==state.cursor.y)) detail=undefined;
+  // A one-pixel drag can cross the writing caret's rounding boundary.
+  // Measure selection on the continuous paper, independently of that cell.
+  const cx=wrap(camera.x+size.width/(2*cell.width),world.width);
+  const gaze=state.placeAnchorY==null ? state.cursor : {
+    x:wrap(cx-.5,world.width),
+    y:wrap(camera.y+state.placeAnchorY/cell.height-.5,world.height)
+  };
+  const town=zoom>=(focus?.town ? .82 : .9) && localTown(atlas,gaze,world,focus?.town,21);
+  const detail=closeDetail(atlas,state,gaze,town,focus?.title && focus.point);
   const featured=detail || town;
   const near=[], out=[];
   const limit=Math.min(760,size.height*.9);
-  const cx=wrap(camera.x+size.width/(2*cell.width),world.width);
-  const keep=48;
+  const keep=48, fringe=32;
   function add(point) {
     if (gap(point.x,cx,world.width)*cell.width>size.width/2+limit+keep+cell.width) return;
     const last=prior.get(point);
@@ -171,9 +176,9 @@ export function placeLayout(atlas, state, people, holes, previous=[]) {
       if (detail) p.title=detail.district+' · '+detail.label;
     }
     // Let the last sliver of the actual illustration scroll away. Another
-    // 18px of travel separates leaving the sheet from entering it again.
+    // row of travel separates leaving the sheet from entering it again.
     const room=fixedRoom(p,!!p.title && size.height>=(last?.room?.large?440:470));
-    const pad=last?.inside?18:0;
+    const pad=last?.inside?fringe:0;
     p.inside=q.inside || (room.box.right>=-pad && room.box.left<=size.width+pad &&
       p.y>=-pad && room.box.top<=size.height+pad);
     if (p.inside) {
@@ -201,25 +206,36 @@ export function placeLayout(atlas, state, people, holes, previous=[]) {
   for (const p of near.sort((a,b)=>Number(!!b.focus)-Number(!!a.focus) || order(a,b))) {
     const {center,rx,ry}=p.room;
     const margin=prior.get(p.point)?.inside?0:8;
-    if (blocked(p,boxes,6+margin,6+margin) || blocked(center,boxes,rx+margin,ry+margin)) continue;
+    if (result.length>=(short?2:3) || blocked(p,boxes,6+margin,6+margin) ||
+        blocked(center,boxes,rx+margin,ry+margin)) {
+      // A clipped drawing might not win a spot. Its name can stay on the
+      // rim until the pin actually enters, even if only the roof would fit.
+      if (p.beyond>(prior.get(p.point)?.inside===false?0:fringe)) {
+        p.inside=false;
+        p.room=undefined;
+        out.push(p);
+      }
+      continue;
+    }
     // Ink and roofs can mute an illustration, but cannot move or resize it.
     p.room.dim=!clearPaper(center,rx,ry,paper) || blocked(center,sceneryBoxes,rx,ry);
     p.pin=clearPaper(p,6,6,paper) && !blocked(p,sceneryBoxes,5,5);
     boxes.push(p.room.box,footprint(p,9,9));
     result.push(p);
-    if (result.length===(short?2:3)) break;
   }
-  boxes.push(...holes,...(state.labels||[]),...people.map(p=>p.box || footprint(p,28,21)));
+  const reserved=[...holes,...(state.labels||[]),...people.map(p=>p.box || footprint(p,28,21))];
   const edge=[], maxEdges=short || people.length>=3?1:2;
   for (const p of out.sort(order)) {
     const held=prior.get(p.point)?.inside===false;
+    if (!held && p.beyond<fringe) continue;
     const rx=Math.min(62,Math.max(23,p.label.length*5.4+12));
     const rim=edgePosition(p,size,holes,rx+6,18);
     const pad=held?0:5;
     if (!rim || !clearPaper(rim,rx+pad,10+pad,state) || blocked(rim,sceneryBoxes,rx+pad,12+pad) ||
-        blocked(rim,boxes,rx+pad,16+pad) || edge.some(e=>Math.cos(e.angle-rim.angle)>(held ? .84 : .78))) continue;
+        blocked(rim,boxes,rx+(held?0:16),16+(held?0:28)) || blocked(rim,reserved,rx+pad,16+pad) ||
+        edge.some(e=>Math.cos(e.angle-rim.angle)>(held ? .84 : .72))) continue;
     edge.push({...p,...rim});
-    boxes.push(footprint(rim,rx+12,24));
+    reserved.push(footprint(rim,rx+12,24));
     if (edge.length===maxEdges) break;
   }
   return [...result,...edge];
