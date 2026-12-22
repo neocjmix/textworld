@@ -1,4 +1,5 @@
 import { CHART, cellChart, geography } from '../shared/geography.js';
+import { BACKGROUND, sampleBackground, resizeBackground } from './background-density.js';
 import { DENSITY, inkArea } from './density.js';
 import { browserInk, TraceIndex } from './traces.js';
 import { cellKey, wrap } from '../shared/world.js';
@@ -41,7 +42,7 @@ export class RegionalInk {
   constructor(world) { this.world = world; this.reset(); }
   reset() {
     this.epoch = this.world.epoch;
-    this.heads = new Map(); this.bins = new Map();
+    this.heads = new Map(); this.bins = new Map(); this.total=0;
     this.changed(this.world.cells.values());
   }
   changed(cells) {
@@ -51,7 +52,7 @@ export class RegionalInk {
       const old = heads.get(id);
       if (old) {
         const bin = bins.get(old.key);
-        bin.total -= old.width;
+        bin.total -= old.width; this.total-=old.width;
         const left = bin.by.get(old.author)-old.width;
         if (left) bin.by.set(old.author,left); else bin.by.delete(old.author);
         if (!bin.total) bins.delete(old.key);
@@ -62,7 +63,7 @@ export class RegionalInk {
       const key = district(cellChart(c.x,c.y,world));
       const bin = bins.get(key) || {total:0,by:new Map()};
       bin.by.set(c.author,(bin.by.get(c.author) || 0)+width);
-      bin.total += width;
+      bin.total += width; this.total+=width;
       bins.set(key,bin);
       heads.set(id,{key,width,author:c.author});
     }
@@ -107,6 +108,7 @@ export class RegionalDensity {
     const raw = world.db.prepare("SELECT value FROM meta WHERE key='regional_clocks'").get();
     const saved = raw && JSON.parse(raw.value);
     this.clocks = saved?.epoch === world.epoch ? new Map(saved.list) : new Map();
+    this.background = saved?.epoch === world.epoch ? saved.background || {} : {};
     this.lastPublish = saved?.published ?? -Infinity;
   }
   // Build replacement indexes from the unpublished layout. Visibility and
@@ -145,6 +147,11 @@ export class RegionalDensity {
     else this.clocks.set(key,result.state);
     return result;
   }
+  sampleWorld(now) {
+    const result=sampleBackground(this.world,this.ink.total,now,this.background,this.policy);
+    this.background=result.state;
+    return result;
+  }
   save() {
     const encoded=this.encode(this.world.epoch);
     if (this.saved===encoded) return;
@@ -153,7 +160,16 @@ export class RegionalDensity {
   }
   // Recheck just the sampled district on the live, pre-swap chart. A late
   // recovery must cancel its low-water clock even when staging is abandoned.
-  stillDue({key},step) {
+  stillDue(decision,step) {
+    const {key}=decision;
+    if (key===BACKGROUND) {
+      const next=this.sampleWorld(this.world.now());
+      const to=resizeBackground(this.world,decision,step);
+      const valid=next.delta*step>0 && Math.abs(to.width-this.world.width)<=Math.abs(next.vector[0]) &&
+        Math.abs(to.height-this.world.height)<=Math.abs(next.vector[1]);
+      if (!valid) this.save();
+      return valid;
+    }
     const extra=this.world.geography?.find(([x,y])=>district({x,y})===key)?.[2] || 0;
     const {delta}=this.sample(key,extra,this.world.now());
     const valid=Math.sign(delta)===Math.sign(step) && Math.abs(delta)>=Math.abs(step);
@@ -166,7 +182,8 @@ export class RegionalDensity {
     this.nextAt = now + policy.sampleMs;
     const areas = world.geography || [];
     const allocations = new Map(areas.map(a=>[district({x:a[0],y:a[1]}),a[2]]));
-    const due = [];
+    const background=this.sampleWorld(now);
+    const due = background.delta ? [background] : [];
     const keys = new Set([...this.ink.bins.keys(),...allocations.keys(),...this.clocks.keys()]);
     for (const key of keys) {
       const extra = allocations.get(key) || 0;
@@ -179,25 +196,31 @@ export class RegionalDensity {
     }
     this.save();
     if (now-this.lastPublish < policy.publishEveryMs) return null;
-    return due.sort((a,b) => a.since-b.since || b.density-a.density || a.key-b.key)[0] || null;
+    return due.sort((a,b) => a.since-b.since || b.density-a.density ||
+      (a.key===BACKGROUND ? -1 : b.key===BACKGROUND ? 1 : a.key-b.key))[0] || null;
   }
-  encode(epoch, clocks=this.clocks, published=this.lastPublish) {
-    return JSON.stringify({ epoch, published:Number.isFinite(published) ? published : null, list:[...clocks] });
+  encode(epoch, clocks=this.clocks, published=this.lastPublish, background=this.background) {
+    return JSON.stringify({ epoch, published:Number.isFinite(published) ? published : null, list:[...clocks], background });
   }
   // Invoked within the same transaction as installing the new cells and chart.
   transaction(key, now, to) {
     const clocks = new Map(this.clocks);
-    if (to.geography.some(a=>district({x:a[0],y:a[1]}) === key)) clocks.set(key,{...clocks.get(key),last:now});
-    else clocks.delete(key);
-    const saved = this.encode(this.world.epoch+1,clocks,now);
+    const background=key===BACKGROUND ? {...this.background,last:now} : this.background;
+    if (key!==BACKGROUND) {
+      if (to.geography.some(a=>district({x:a[0],y:a[1]}) === key)) clocks.set(key,{...clocks.get(key),last:now});
+      else clocks.delete(key);
+    }
+    const saved = this.encode(this.world.epoch+1,clocks,now,background);
     return {
       install: () => this.world.statement(saveSQL).run(saved),
-      published: () => { this.clocks = clocks; this.lastPublish = now; this.saved = saved; if (this.ink.epoch !== this.world.epoch) this.ink.reset(); },
+      published: () => { this.clocks = clocks; this.background=background; this.lastPublish = now; this.saved = saved; if (this.ink.epoch !== this.world.epoch) this.ink.reset(); },
     };
   }
 }
 
-export function allocate(world, { key,delta }) {
+export function allocate(world, decision) {
+  const {key,delta}=decision;
+  if(key===BACKGROUND) return resizeBackground(world,decision,delta);
   if (!Number.isInteger(delta) || !delta) throw new RangeError('Expected a whole step');
   const a = (world.geography || []).filter(p=>district({x:p[0],y:p[1]}) !== key);
   const prev = (world.geography || []).find(p=>district({x:p[0],y:p[1]}) === key);

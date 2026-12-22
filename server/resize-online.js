@@ -126,11 +126,13 @@ async function choose(world, job, seed, control, from) {
 }
 
 function rowNumbers(size) { return new Set(Array.from({length:size},(_,i) => i)); }
-export function adaptOnline(world, getPeers, { cooldown, seed = randomInt(0,2**32), record = () => {} } = {}) {
+export function adaptOnline(world, getPeers, { cooldown, seed = randomInt(0,2**32), record = () => {}, measureOnly = false } = {}) {
   if (world.resizeJob) return world.resizeJob.done;
   const floor = world.geography?.length ? regionalFloor(world.geography) : undefined;
   const control = world.densityController.decide({ floor, now:world.now(), occupied:world.ink, width:world.width, height:world.height, lastResize:world.lastResize, cooldown });
-  if (control.reason !== 'due') return Promise.resolve(control);
+  // Production's chart controller owns both scales. Retain the legacy
+  // forecast for metrics without racing a second, destructive seam plan.
+  if (measureOnly || control.reason !== 'due') return Promise.resolve(control);
   const from = { width:world.width, height:world.height }, epoch = world.epoch;
   const job = { cancelled:false, capture() {}, worker:null };
   world.resizeJob = job;

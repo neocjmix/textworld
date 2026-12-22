@@ -740,7 +740,9 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           }
         }
       }
-      const result = await adaptOnline(world, peers, { record:(name,value) => measurements.record(name,value) });
+      const chartManaged=!!regional && process.env.TEXTWORLD_REGIONAL!=='observe' &&
+        world.width>=4096 && world.height>=2048;
+      const result = await adaptOnline(world, peers, { measureOnly:chartManaged, record:(name,value) => measurements.record(name,value) });
       measurements.record('density.actual', result.density);
       measurements.record('density.projected', result.projectedDensity);
       measurements.record('density.target_area', result.targetArea);
