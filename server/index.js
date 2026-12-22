@@ -394,6 +394,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   } });
   const gm = gmToken ? createGMBot({ token: gmToken, world, runner, publish, territory: KOREA,
     peers: actor => spatial.peersFor(actor), removeActor, presence,
+    visitors: () => [...clients.values()].filter(a=>a.horizon && !a.detached && !a.closed && !a.draining),
+    onInvitation: () => measurements.record('activity.invitation'),
     createActor: (name, position) => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },
       { name, position, view: { cols: 48, rows: 20 } }, 'gm'); weathering.automaticAuthors.add(actor.peer.id); presence(actor); return actor; } }) : null;
   const gmMCP = gm && createGMMCP({gm,token:gmToken,db:world.db,issuer:gmIssuer,
@@ -607,6 +609,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           const channel = actor.source === 'public_ws' ? 'input' : 'play';
           const result = policy.acceptCursorPlan(plan, `${peer.id}:${channel}:${message.sequence}`, { landing });
           actor.input.restore(plan.next.snapshot());
+          if (actor.horizon) {
+            actor.settledAt = world.now();
+            if (result.cells?.length) actor.lastInkAt = actor.settledAt;
+          }
           measurements.record('input.cursor_actions');
           measurements.record('input.context_entries', actor.input.native.entries.length);
           if (message.epoch !== world.epoch) measurements.record('input.after_resize');

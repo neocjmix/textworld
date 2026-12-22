@@ -12,6 +12,7 @@ const dailyMetrics = new Set([...usageMetrics, 'process.elapsed_ms', 'process.cp
  'client.reported.submit_to_draw_ms', 'metrics.failures', 'expiration.lag_ms', 'topology.growth', 'topology.shrink',
  'overload.admitted_candidates', 'overload.refused_candidates', 'client.reported.visible_ms', 'client.reported.hidden_ms']);
 export const METRICS = new Set(['process.cpu_limit_cores','process.memory_limit_bytes','process.cpu_ms','process.rss_bytes','process.heap_bytes','process.elapsed_ms','process.event_loop_p99_ms','process.event_loop_max_ms','process.event_loop_utilization',
+ 'activity.invitation','regional.growth','regional.shrink','regional.deferred','regional.demand',
  'input.cursor_actions','input.after_resize','input.plan_ms','input.context_entries','input.snapshot_bytes',
  'density.actual','density.projected','density.target_area','density.net_growth_cells_per_second','density.net_decay_cells_per_second','density.above_band','density.at_limit','observer.ink_density','topology.area_delta','topology.growth','topology.shrink','topology.local_preserved','topology.local_reset',
  'activity.peer_ms','activity.session_created','activity.session_closed','world.width','world.height','world.ws_peers','world.http_peers','world.cells','world.occupied','world.area','world.db_bytes','world.wal_bytes','world.db_free_bytes','world.peers','world.network_entries','world.waiters',

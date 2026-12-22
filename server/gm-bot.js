@@ -3,6 +3,7 @@ import { readBody } from './agent-http.js';
 import { createGMConfigStore, validateGMConfig } from './gm-config.js';
 import { abortableDelay } from './agent-turns.js';
 import { createSprite, createTrail, frameAt, chargeEffect } from './gm-sprite.js';
+import { Invitations, givesRoom } from './invitations.js';
 import { occupiedCell, graphemes, writePlan, gpsToCell, wrap } from '../shared/world.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -25,7 +26,8 @@ export function territoryPace(box, world) {
 }
 const shortest = (delta, size) => ((delta % size) + size + size / 2) % size - size / 2;
 
-export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null }) {
+export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null, visitors, onInvitation }) {
+  const invitations = visitors && territory && process.env.TEXTWORLD_INVITATIONS !== 'off' ? new Invitations(world,random) : null;
   const store = createGMConfigStore(world.db);
   // Older releases kept the operator's mode in memory. Seed it once on upgrade.
   world.db.prepare("INSERT OR IGNORE INTO meta(key,value) VALUES ('gm_mode',?)")
@@ -267,17 +269,27 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       }
       if (mode === 'auto' && !active && !applying && !observing && !(await returnHome())) {
         const config = current.config, now = Date.now();
+        const readers = invitations ? visitors() : [];
+        const offer = invitations?.choose(readers,area());
+        if (offer && invitations.leave(actor,offer,publish,presence)) {
+          last = '한 줄을 남기고 기다리는 중';
+          onInvitation?.();
+          schedule(3200);
+          return;
+        }
+        const clear = id => !givesRoom(config.actions[id],actor.peer,readers);
         const event = config.events.filter(item => now >= eventDue.get(item.action) && conditionMatches(item.condition))
           .sort((a,b)=>eventDue.get(a.action)-eventDue.get(b.action))[0];
         if (event) {
           eventDue.set(event.action, now + interval(event));
-          await execute(event.action, config);
+          if (clear(event.action)) await execute(event.action, config);
+          else last = '가까운 사람에게 자리를 내주는 중';
         } else {
           if (!state || now >= stateUntil) {
             state = selectState(config);
             stateUntil = now + between(state.durationMs);
           }
-          const candidates = state.actions.filter(id => available(id, config, now));
+          const candidates = state.actions.filter(id => available(id, config, now) && clear(id));
           if (candidates.length) await execute(choice(candidates), config);
           delay = between(config.rhythm.stepPauseMs);
         }
@@ -437,7 +449,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   }
 
   return {
-    remap: resize => sprite?.remap(resize), state: status, inspect, authenticate, command: executeCommand,
+    remap: resize => { sprite?.remap(resize); invitations?.remap(resize); }, state: status, inspect, authenticate, command: executeCommand,
     async handle(req, res, json) {
       const denied = authenticate(req.headers.authorization);
       if (denied) return json(res, denied, { error: denied === 429 ? '잠시 후 다시 시도하세요.' : 'Not found' });
