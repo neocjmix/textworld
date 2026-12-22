@@ -68,9 +68,13 @@ export function traceMarks(state, data, people, holes, memory) {
   const color = c => hue(regions.versions.get(c.version)?.palette);
   const linked=new Map();
   const threads=threadMarks(state,links,find,onPage,color,obstacles);
-  for (const [rows,flower] of groups) {
+  for (const [rows,flower,invite] of groups) {
     const heads=rows.map(p=>find(state,p));
     if (heads.some(c=>!c)) continue;
+    if (invite) {
+      const off=heads.map(onPage).find(p=>!p.inside);
+      if (off) bearings.push({...off,color:color(heads.at(-2)),second:color(heads.at(-1))});
+    }
     const room=sharedMargin(state,heads,obstacles);
     if (!room || marks.some(m=>Math.abs(m.x-room.x)<34 && m.y<room.y+room.h+28 && room.y<m.y+m.h+28)) continue;
     const colors=heads.map(color);

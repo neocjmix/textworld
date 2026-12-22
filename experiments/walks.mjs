@@ -117,11 +117,13 @@ async function measure(index,mode) {
       put('older',origin.x-18,origin.y+5,'꽃 나무 달 집 강아지');
       put('older',origin.x+8,origin.y-8,'사과 사과 나무');
     }
+    const lines=mode==='poem' ? ['발끝에','참 작은','여름이 닿았다'] :
+      mode==='chain' ? ['파도','도시'] : [phrase];
     if(mode==='person') {
       const person=await enter('#x='+x+'&y='+y);
       await person.waitForFunction(x=>window.textworld.inspect().cursor.x===x,x);
-    } else put('writer',x,y,phrase);
-    const ends=writePlan(phrase,x,y,w).cells.filter(c=>c.width && c.text.trim());
+    } else lines.forEach((line,i)=>put('writer-'+i,x,y+i,line));
+    const ends=lines.flatMap((line,i)=>writePlan(line,x,y+i,w).cells.filter(c=>c.width && c.text.trim()));
     const p=await enter(), dev=await p.context().newCDPSession(p);
     await p.waitForFunction(pt=>{const c=window.textworld.inspect().cursor;return c.x===pt.x&&c.y===pt.y;},origin);
     if(mode==='busy') {

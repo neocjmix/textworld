@@ -187,6 +187,17 @@ export class TraceIndex {
       rows.set(index,hits);
       return hits;
     };
+    // A stranger can follow the colours of a recent verse or a relay.
+    // Run the costly word check once per sampled group, never per spectator.
+    const invitations=new Map();
+    function invites(line) {
+      if (!invitations.has(line)) {
+        const recent=world.now()-line.at(-1).updatedAt<45*60000;
+        invitations.set(line,recent && (new Set(line.map(c=>c.author)).size>=3 ||
+          !!chain.adjacent(line.at(-2),line.at(-1))));
+      }
+      return invitations.get(line);
+    }
     return (actor, chunks) => {
       const close = [], distant = [], exchanges=[], shared=[], threads=[];
       const visible = c => chunks.has(chunkOf(c.x,c.y,world.width));
@@ -228,6 +239,15 @@ export class TraceIndex {
       for (let radius = 0; radius <= 3; radius++) for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
         if (Math.max(Math.abs(dx),Math.abs(dy)) !== radius || distant.length >= 3) continue;
         const k = wrap(cy + dy,rowsCount) * cols + wrap(cx + dx,cols);
+        if (actor.horizon && !distant.length && !exchanges.length && this.starts.has(k)) {
+          const line=together(k).find(row=>!row.every(visible) && !row.some(c=>c.author===id) && invites(row));
+          if (line) {
+            const missing=line.find(c=>!visible(c));
+            const a=line.at(-2), b=line.at(-1);
+            exchanges.push([chunkOf(missing.x,missing.y,world.width),world.authorColorAt(a.author,a.version),
+              world.authorColorAt(b.author,b.version)]);
+          }
+        }
         if (!bins.has(k)) continue;
         const hits=inChunk(k);
         const t = hits.find(t => !t.reply && t.end.author !== id && coarse(t)!=null);
@@ -250,7 +270,8 @@ export class TraceIndex {
           if (line.some(c=>used.has(c))) continue;
           line.forEach(c=>used.add(c));
           for (let i=1;i<line.length;i++) link(chain.adjacent(line[i-1],line[i]));
-          paths.push([line.map(packed), new Set(line.map(c=>c.author)).size>=3 ? 1 : 0]);
+          paths.push([line.map(packed), new Set(line.map(c=>c.author)).size>=3 ? 1 : 0,
+            invites(line) && !line.some(c=>c.author===id) ? 1 : 0]);
           if (paths.length===3) break;
         }
         return threads.length ? [close,distant,paths,threads] : [close,distant,paths];

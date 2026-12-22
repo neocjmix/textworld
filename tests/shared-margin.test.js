@@ -129,3 +129,37 @@ test('keep one margin when a pair already has a question or a third row is unrel
   assert.equal(answer.colors,undefined);
   assert.equal(answer.paired,true);
 });
+
+test('a fresh flowering verse or a two-word relay can be found without a view of its words',t=>{
+  const {w,write,index,sample,state}=setup(t);
+  const a=write('writer-1',53,0,'파도')[0];
+  const b=write('writer-2',53,1,'도시')[0];
+  const k=chunkOf(a.x,a.y,w.width);
+  const outside=new Set([0]), guest={peer:{x:0,y:0,id:'writer-2'},horizon:true};
+  const coarse=[[k,w.authorColorAt(a.author,a.version),w.authorColorAt(b.author,b.version)]];
+  assert.deepEqual(sample(outside),[[],coarse]);
+  assert.equal(index.sample()(guest,outside),null);
+  assert.equal(sample()[2][0][2],1);
+  const mark=traceMarks(state,sample(),[],[]).find(p=>p.edge);
+  assert.ok(mark.paired);
+  const at=w.now();w.now=()=>at+46*60000;
+  assert.equal(sample(outside),null);
+  assert.equal(sample()[2][0][2],0);
+  write('writer-3',53,2,'빛나는 창가');
+  assert.equal(sample(outside)[1].length,1);
+  write('writer-4',53,1,'    ');
+  assert.equal(sample(outside),null);
+});
+
+test('a plain pair, two alternating people and questions get different priority',t=>{
+  const {write,sample}=setup(t);
+  const none=new Set();
+  write('a',31,13,'별이');
+  write('b',31,14,'빛난다');
+  write('a',31,15,'새벽에');
+  assert.equal(sample(none),null);
+  write('c',31,16,'너와 나');
+  assert.equal(sample(none)[1][0].length,3);
+  write('d',59,0,'지금 몇 시?');
+  assert.equal(sample(none)[1][0].length,2);
+});
