@@ -26,7 +26,7 @@ import { expire, EXPIRY_BATCH } from './expiration.js';
 import { attachWeathering, weatheringConfig } from './weathering/runtime.js';
 import { pruneRecords } from './retention.js';
 import { DENSITY } from './density.js';
-import { createOverview } from './overview.js';
+import { createOverview, createPresence } from './overview.js';
 import { adaptOnline, stopResize } from './resize-online.js';
 import { localContinuity } from './local-continuity.js';
 import { translateTrail } from '../shared/relocation.js';
@@ -167,6 +167,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     maxDurationMs: 30000, typingPerSecond: 10, movementPerSecond: 160 }, sessionIdleMs: 120000, maxWaitMs: 25000 };
   const peers = () => [...actors].filter(actor => !actor.closed).map(actor => actor.peer);
   const overview = createOverview({ world, peers, now });
+  // People on the public map only: bots (GM, agents, playtests) are not company.
+  const presenceSummary = createPresence({ world, peers: () => [...actors].filter(actor => !actor.closed && actor.source === 'public_ws').map(actor => actor.peer), now });
   const wireCounters = new WeakMap();
   function sampleWire(socket) {
     const counter = wireCounters.get(socket);
@@ -326,7 +328,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       color, x: Math.floor(world.width / 2), y: Math.floor(world.height / 2) };
     world.reserveAuthor(peer.id, color);
     peer.name ||= `여행자 ${actors.size + 1}`;
-    const actor = { peer, network, palette, closed: false, hello: false, alive: true, lastSnapshotEpoch: null, regions };
+    const actor = { peer, network, palette, source, closed: false, hello: false, alive: true, lastSnapshotEpoch: null, regions };
     actor.policy = new ParticipantPolicy({ world, peer, now: policyNow, network, admitAction: source==='gm' ? (units,point,prev,affected)=>admitAction(units,point,prev,affected,true) : admitAction,
       isVisible: (x, y) => {
         const rectangle = viewRectangle(world, peer, actor.observer.view);
@@ -454,6 +456,11 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'GET required' });
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         return res.end(req.method === 'HEAD' ? undefined : overview.body());
+      }
+      if (url.pathname === '/api/presence') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'GET required' });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(req.method === 'HEAD' ? undefined : presenceSummary.body());
       }
       if (url.pathname === '/version') return json(res, 200, clientBuild);
       if (url.pathname === '/health') return json(res, 200, { ok: true, world: publicWorld(world), peers: actors.size, capacity: maxParticipants,

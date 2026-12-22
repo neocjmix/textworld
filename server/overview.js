@@ -64,3 +64,34 @@ export function createOverview({ world, peers, now = Date.now, ttlMs = OVERVIEW.
     },
   };
 }
+
+// What the desktop notice shows a first visitor: how many people are on the
+// map now, how many share the busiest neighbourhood (a 64×32 patch, about two
+// phone screens) and how many glyphs the map holds. Counts only: no places.
+export const NEIGHBOURHOOD = Object.freeze({ cols: 64, rows: 32 });
+export function summarizePresence(world, peers) {
+  const bins = new Map();
+  let people = 0, crowd = 0;
+  for (const peer of peers) {
+    people++;
+    if (!Number.isFinite(peer?.x) || !Number.isFinite(peer?.y)) continue;
+    const k = Math.floor(peer.x / NEIGHBOURHOOD.cols) + ':' + Math.floor(peer.y / NEIGHBOURHOOD.rows);
+    const count = (bins.get(k) || 0) + 1;
+    bins.set(k, count);
+    crowd = Math.max(crowd, count);
+  }
+  let glyphs = 0;
+  for (const cell of world.cells.values()) if (cell.leadX === undefined || cell.leadX === null || cell.leadX === cell.x) glyphs++;
+  return { people, crowd, glyphs };
+}
+
+export function createPresence({ world, peers, now = Date.now, ttlMs = OVERVIEW.ttlMs }) {
+  let cached = null;
+  return {
+    body() {
+      const time = now();
+      if (!cached || time - cached.at >= ttlMs) cached = { at: time, body: JSON.stringify(summarizePresence(world, peers())) };
+      return cached.body;
+    },
+  };
+}

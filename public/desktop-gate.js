@@ -19,3 +19,38 @@ export function drawQr(host, url) {
   svg.append(modules);
   host.replaceChildren(svg);
 }
+
+// Live company on the notice: shown only once three or more people are on the
+// map, so an empty or near-empty world never reads as a ghost town. Counts
+// only; the server sends no places or names.
+export const PRESENCE_MIN = 3;
+export function presenceLines({ people = 0, crowd = 0, glyphs = 0 } = {}) {
+  if (!(people >= PRESENCE_MIN)) return null;
+  const more = [];
+  if (crowd >= people) more.push('모두 한 동네에 모여 있어요');
+  else if (crowd >= 2) more.push(`그중 ${crowd}명은 한 동네에 모여 있어요`);
+  if (glyphs > 0) more.push(`남아 있는 글자 ${glyphs.toLocaleString('ko-KR')}자`);
+  return { now: `지금 ${people.toLocaleString('ko-KR')}명이 지도 위에 있어요`, more: more.join(' · ') };
+}
+
+export function watchPresence(host, { every = 15000, fetcher = fetch } = {}) {
+  const people = host.querySelector('#gate-live-people'), more = host.querySelector('#gate-live-more');
+  let timer = 0;
+  const show = lines => {
+    host.hidden = !lines;
+    if (!lines) return;
+    people.textContent = lines.now;
+    more.textContent = lines.more;
+    more.hidden = !lines.more;
+  };
+  const tick = async () => {
+    clearTimeout(timer);
+    try {
+      const response = await fetcher('/api/presence', { cache: 'no-store' });
+      if (response.ok) show(presenceLines(await response.json()));
+    } catch { /* keep the last answer; the next tick tries again */ }
+    if (!document.hidden) timer = setTimeout(tick, every);
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); else clearTimeout(timer); });
+  tick();
+}
