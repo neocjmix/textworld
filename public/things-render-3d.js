@@ -8,7 +8,10 @@ import { DIR as dir, RIGHT as right, UP as up, lineRGB } from './things-style.js
 import { modelKey, WAITING } from './things-layer.js';
 import { GROUND_IDS, groundSprite } from './things-ground.js';
 
-const SUPERSAMPLE = 2, MAX_MODELS = 96;
+// Models are kept to draw more sprites of them (another zoom or a new word
+// colour reuses the sprite, not the model). Capped by vertex bytes, not count:
+// a village block or a road network is megabytes, a tree a few KB.
+const SUPERSAMPLE = 2, MAX_MODELS = 96, MODEL_BYTES = 12 * 1024 * 1024;
 const DIR = new THREE.Vector3(...dir), RIGHT = new THREE.Vector3(...right), UP = new THREE.Vector3(...up);
 
 let gl = null, glFailed = false, buffers = null;
@@ -75,12 +78,30 @@ function renderer() {
 
 // Built models, least recently used first; geometry is freed when it falls out.
 const models = new Map();
+let modelBytes = 0, trimTimer = null;
+// Over the budget, models not used for a while go, oldest first. Models used
+// together in one drawing pass (a view, the lab's sheet) are never pushed out
+// by each other, so a pass that needs more than the budget still completes.
+const MODEL_IDLE_MS = 3000;
+function trim() {
+  trimTimer = null;
+  const idle = performance.now() - MODEL_IDLE_MS;
+  for (const [key, value] of models) {
+    if (models.size <= MAX_MODELS && modelBytes <= MODEL_BYTES) break;
+    if (value.used > idle) continue;
+    models.delete(key); modelBytes -= value.bytes; value.geometry.dispose();
+  }
+  if (models.size > MAX_MODELS || modelBytes > MODEL_BYTES) trimTimer = setTimeout(trim, MODEL_IDLE_MS);
+}
 const keep = (key, built, p) => {
   // Ribbons start at their first word: shift so x=0 is that word.
   if (p.start != null) built.geometry.translate(p.opts.length / 2 - p.start, 0, 0), built.geometry.computeBoundingSphere();
   built.geometry.computeBoundingBox();
-  models.set(key, built);
-  if (models.size > MAX_MODELS) { const [old, value] = models.entries().next().value; models.delete(old); value.geometry.dispose(); }
+  const g = built.geometry;
+  built.bytes = Object.values(g.attributes).reduce((sum, a) => sum + a.array.byteLength, g.index ? g.index.array.byteLength : 0);
+  built.used = performance.now();
+  models.set(key, built); modelBytes += built.bytes;
+  if (!trimTimer) trimTimer = setTimeout(trim, MODEL_IDLE_MS);
   return built;
 };
 // Geometry is built in a worker (things-worker.js) where the page says where
@@ -114,7 +135,7 @@ function startWorker() {
 function model(p) {
   const key = modelKey(p);
   let hit = models.get(key);
-  if (hit) { models.delete(key); models.set(key, hit); return hit; }
+  if (hit) { models.delete(key); models.set(key, hit); hit.used = performance.now(); return hit; }
   const seed = 101 + p.variant * 977 + (p.id.length * 31);
   const w = failed ? null : startWorker();
   if (w) {
