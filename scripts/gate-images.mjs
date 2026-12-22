@@ -2,7 +2,7 @@
 // link preview (public/images/og-image.png) from the live map, so both show
 // what the service is now. Run it whenever the map's look or the notice's
 // words change:
-//   node scripts/gate-images.mjs [site=https://textworld-production-987c.up.railway.app] [x=2680] [y=862]
+//   node scripts/gate-images.mjs [site=https://textworld-production-987c.up.railway.app] [x] [y]
 // The preview's words are read from the notice itself (public/index.html).
 import { chromium } from 'playwright';
 import { readFile } from 'node:fs/promises';
@@ -19,7 +19,7 @@ const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, 
 await phone.addInitScript(() => sessionStorage.setItem('textworld-intro-seen', '1'));
 const map = await phone.newPage();
 await map.goto(`${site}/#x=${x}&y=${y}`);
-await map.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().fontReady && window.textworld.inspect().things > 10, null, { timeout: 90000 });
+await map.waitForFunction(() => window.textworld?.inspect().connected && window.textworld.inspect().fontReady && window.textworld.inspect().things > 0, null, { timeout: 90000 });
 let last = -1, stable = 0;
 for (const t0 = Date.now(); stable < 12 && Date.now() - t0 < 120000;) {
   await map.waitForTimeout(150);

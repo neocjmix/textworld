@@ -11,8 +11,8 @@ test('presence counts people, the busiest neighbourhood and glyphs, not places',
   world.applyWrite({ author: 'a', id: 'w', epoch: 1, x: 0, y: 0, text: '나무 ab' });
   const near = [{ x: 1, y: 1 }, { x: NEIGHBOURHOOD.cols - 1, y: 2 }, { x: 500, y: 300 }];
   const summary = summarizePresence(world, near);
-  assert.deepEqual(summary, { people: 3, crowd: 2, glyphs: 5 }, 'wide glyphs count once; the space counts');
-  assert.deepEqual(Object.keys(summary).sort(), ['crowd', 'glyphs', 'people']);
+  assert.deepEqual(summary, { people: 3, crowd: 2, glyphs: 5, gather: [32, 0] }, 'wide glyphs count once; the space counts; the middle of the busiest patch to 8 cells');
+  assert.equal(summarizePresence(world, [{ x: 9, y: 9 }, { x: 900, y: 9 }]).gather, null, 'one person alone is never pointed at');
 });
 
 test('/api/presence counts browsers on the map and leaves agents out', async t => {
@@ -41,4 +41,11 @@ test('the desktop notice shows company only from three people up', async () => {
     { now: '지금 7명이 지도 위에 있어요', more: '그중 3명은 한 동네에 모여 있어요 · 남아 있는 글자 10,924자' });
   assert.deepEqual(presenceLines({ people: 3, crowd: 3, glyphs: 0 }), { now: '지금 3명이 지도 위에 있어요', more: '모두 한 동네에 모여 있어요' });
   assert.equal(presenceLines({ people: 4, crowd: 1, glyphs: 0 }).more, '');
+});
+
+test('the start chooser offers a shared place, your own place, or the gathering', async () => {
+  const { startCopy } = await import('../public/desktop-gate.js');
+  assert.match(startCopy('here').body, /위치를 허용하면/);
+  assert.match(startCopy('here', { shared: true }).body, /공유받은 그 자리/);
+  assert.equal(startCopy('crowd', { crowd: 4 }).title, '4명이 모인 곳으로 안내할게요.');
 });

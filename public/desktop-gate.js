@@ -33,7 +33,7 @@ export function presenceLines({ people = 0, crowd = 0, glyphs = 0 } = {}) {
   return { now: `지금 ${people.toLocaleString('ko-KR')}명이 지도 위에 있어요`, more: more.join(' · ') };
 }
 
-export function watchPresence(host, { every = 15000, fetcher = fetch } = {}) {
+export function watchPresence(host, { every = 15000, fetcher = fetch, onUpdate = () => {} } = {}) {
   const people = host.querySelector('#gate-live-people'), more = host.querySelector('#gate-live-more');
   let timer = 0;
   const show = lines => {
@@ -47,10 +47,56 @@ export function watchPresence(host, { every = 15000, fetcher = fetch } = {}) {
     clearTimeout(timer);
     try {
       const response = await fetcher('/api/presence', { cache: 'no-store' });
-      if (response.ok) show(presenceLines(await response.json()));
+      if (response.ok) {
+        const summary = await response.json(), lines = presenceLines(summary);
+        show(lines);
+        onUpdate(lines ? summary : null);
+      }
     } catch { /* keep the last answer; the next tick tries again */ }
     if (!document.hidden) timer = setTimeout(tick, every);
   };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); else clearTimeout(timer); });
   tick();
+}
+
+// Two ways in once there is company: from where you are (the plain link, or
+// the shared place it already names) or beside the people gathered now. The
+// QR follows the choice; the gathered place is the server's rough middle of
+// the busiest neighbourhood, so it moves only when they do.
+export function startCopy(choice, { crowd = 0, shared = false } = {}) {
+  if (choice === 'crowd') return { title: `${crowd}명이 모인 곳으로 안내할게요.`,
+    body: '카메라로 비추면 지금 이야기가 오가는 동네에서 바로 시작합니다. 가입 없이 들어가요.' };
+  return shared
+    ? { title: '휴대폰 카메라로 비춰 주세요.', body: '공유받은 그 자리에서 시작합니다. 지도는 휴대폰과 태블릿에서 열리고, 가입 없이 들어가요.' }
+    : { title: '휴대폰 카메라로 비춰 주세요.', body: '지도는 휴대폰과 태블릿에서 열립니다. 가입 없이 들어가고, 위치를 허용하면 지금 있는 곳 근처에서 시작합니다.' };
+}
+
+export function setupGate(doc = document, here = location.href) {
+  const qr = doc.getElementById('gate-qr'), text = doc.getElementById('gate-qr-text'), chooser = doc.getElementById('gate-start');
+  const shared = /[#&]x=-?\d+/.test(new URL(here).hash);
+  let choice = 'here', summary = null, drawn = '';
+  const render = () => {
+    const crowdOpen = Boolean(summary?.gather) && summary.crowd >= 2;
+    chooser.hidden = !crowdOpen;
+    if (!crowdOpen) choice = 'here';
+    for (const button of chooser.querySelectorAll('[data-start]')) button.setAttribute('aria-checked', String(button.dataset.start === choice));
+    const url = choice === 'crowd' ? `${new URL(here).origin}/#x=${summary.gather[0]}&y=${summary.gather[1]}` : here;
+    if (url !== drawn) { drawQr(qr, url); drawn = url; }
+    const copy = startCopy(choice, { crowd: summary?.crowd, shared });
+    const strong = doc.createElement('strong'); strong.textContent = copy.title;
+    text.replaceChildren(strong, doc.createElement('br'), copy.body);
+  };
+  chooser.addEventListener('click', event => {
+    const button = event.target.closest('[data-start]');
+    if (!button) return;
+    choice = button.dataset.start; render();
+  });
+  chooser.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    choice = choice === 'here' ? 'crowd' : 'here'; render();
+    chooser.querySelector(`[data-start="${choice}"]`).focus();
+  });
+  render();
+  watchPresence(doc.getElementById('gate-live'), { onUpdate: next => { summary = next; render(); } });
 }

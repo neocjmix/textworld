@@ -67,22 +67,27 @@ export function createOverview({ world, peers, now = Date.now, ttlMs = OVERVIEW.
 
 // What the desktop notice shows a first visitor: how many people are on the
 // map now, how many share the busiest neighbourhood (a 64×32 patch, about two
-// phone screens) and how many glyphs the map holds. Counts only: no places.
+// phone screens), roughly where that is (their middle, to 8 cells; only when
+// two or more are there) so a newcomer can start beside them, and how many
+// glyphs the map holds. No names, no single person's place.
 export const NEIGHBOURHOOD = Object.freeze({ cols: 64, rows: 32 });
 export function summarizePresence(world, peers) {
   const bins = new Map();
-  let people = 0, crowd = 0;
+  let people = 0, crowd = 0, busiest = null;
   for (const peer of peers) {
     people++;
     if (!Number.isFinite(peer?.x) || !Number.isFinite(peer?.y)) continue;
     const k = Math.floor(peer.x / NEIGHBOURHOOD.cols) + ':' + Math.floor(peer.y / NEIGHBOURHOOD.rows);
-    const count = (bins.get(k) || 0) + 1;
-    bins.set(k, count);
-    crowd = Math.max(crowd, count);
+    const bin = bins.get(k) || { count: 0, x: 0, y: 0 };
+    bin.count++; bin.x += peer.x; bin.y += peer.y;
+    bins.set(k, bin);
+    if (bin.count > crowd) { crowd = bin.count; busiest = bin; }
   }
+  const snap = value => Math.round(value / 8) * 8;
+  const gather = crowd >= 2 ? [snap(busiest.x / crowd) % world.width, snap(busiest.y / crowd) % world.height] : null;
   let glyphs = 0;
   for (const cell of world.cells.values()) if (cell.leadX === undefined || cell.leadX === null || cell.leadX === cell.x) glyphs++;
-  return { people, crowd, glyphs };
+  return { people, crowd, glyphs, gather };
 }
 
 export function createPresence({ world, peers, now = Date.now, ttlMs = OVERVIEW.ttlMs }) {

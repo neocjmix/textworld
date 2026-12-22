@@ -9,8 +9,5 @@ if (eligible) {
 } else {
   document.getElementById('mobile-only').hidden = false;
   document.getElementById('gate-preview').src = '/images/gate-map.png';
-  import('./desktop-gate.js').then(({ drawQr, watchPresence }) => {
-    drawQr(document.getElementById('gate-qr'), location.href);
-    watchPresence(document.getElementById('gate-live'));
-  });
+  import('./desktop-gate.js').then(({ setupGate }) => setupGate());
 }

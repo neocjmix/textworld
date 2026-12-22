@@ -2,7 +2,7 @@
 
 공개 서비스 이름은 **Literally**이며, 개발 코드네임은 **텍스트월드(Textworld)**입니다.
 
-**함께 쓰는 지도.** 하나의 글자 지도 위에서 다른 사람의 커서를 보며 함께 씁니다. 글은 끼워 넣지 않고 덮어씁니다. 나무·집·길 같은 낱말을 쓰면 그 자리에 아이소메트릭 풍경이 그려지고, 글은 주변에 새 글이 쌓일수록 흐려지다 사라집니다(하트를 받으면 더 오래 남고, 어떤 글도 하루를 넘기지 않습니다). 휴대폰이나 태블릿에서 [공개 실험 지도](https://textworld-production-987c.up.railway.app)를 열면 가입 없이 바로 들어갑니다. 의견은 [Discussions](https://github.com/neocjmix/textworld/discussions)에 남겨 주세요.
+**함께 쓰는 지도.** 하나의 글자 지도 위에서 다른 사람의 커서를 보며 함께 씁니다. 글은 끼워 넣지 않고 덮어쓰며, 남긴 글은 한동안 그 자리에 머물러 나중에 온 누군가가 읽어 주기도 합니다. 휴대폰이나 태블릿에서 [공개 실험 지도](https://textworld-production-987c.up.railway.app)를 열면 가입 없이 바로 들어갑니다. 의견은 [Discussions](https://github.com/neocjmix/textworld/discussions)에 남겨 주세요.
 
 <img src="public/images/gate-map.png" alt="휴대폰에서 네 사람이 함께 글을 쓴 지도" width="280">
 
