@@ -47,13 +47,13 @@ export function createReplyMemory(storage,clock=Date.now) {
     },
     rested(n,cursor,world,cells) {
       if (!recent.has(n)) return;
-      const row=touchedLine(cursor,world,cells);
-      if (!row?.after || row.touched.version!==n) return;
+      const row=touchedLine(cursor,world,cells,true);
+      if (!row?.after || (row.space||row.touched).version!==n || row.touched.version>n) return;
       const {head}=row, now=clock();
       const mine=c=>recent.has(c.version) && now>=recent.get(c.version) && now-recent.get(c.version)<LINE_LIFE;
       const getCell=(x,y)=>cells.get(cellKey(wrap(x,world.width),wrap(y,world.height)));
       const end=isolatedEnd({width:world.width,getCell},head,mine);
-      if (!end || end.version!==n || wrap(end.x+end.width,world.width)!==cursor.x) return;
+      if (!end || end.version!==row.touched.version || wrap(end.x+end.width+row.after-1,world.width)!==cursor.x) return;
       // Two rows from one paste would share a receipt. Never guess.
       for (const c of cells.values()) if (c.version===head.version && c.y!==head.y && c.width && c.text.trim()) return;
       refresh();

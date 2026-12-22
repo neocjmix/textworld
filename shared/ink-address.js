@@ -12,9 +12,12 @@ export function inkHint(point,world,cells,epoch=world.epoch) {
   if (row) return [epoch,row.head.version,row.touched.version,row.span,row.after].map(n=>n.toString(36)).join('.');
 }
 
-export function touchedLine(point,world,cells) {
+export function touchedLine(point,world,cells,allowSpace=false) {
   const at=i=>cells.get(cellKey(wrap(point.x-i,world.width),point.y));
-  const after=ink(at(0)) ? 0 : 1;
+  // Only a local acknowledgment may include a single trailing space.
+  // Shared addresses still touch ink or the column immediately after it.
+  const space=allowSpace && at(1)?.text===' ' && !ink(at(0)) ? at(1) : undefined;
+  const after=ink(at(0)) ? 0 : space ? 2 : 1;
   const touched=at(after);
   if (!ink(touched) || after && (at(0)?.text || ink(at(-1)))) return;
   // Find the same two-column margin as the trace index. A short blank
@@ -27,7 +30,7 @@ export function touchedLine(point,world,cells) {
       const head=at(span);
       if (!head?.width || !Number.isSafeInteger(head.version) || head.version<1 ||
           !Number.isSafeInteger(touched.version) || touched.version<1) return;
-      return {head,touched,span,after};
+      return {head,touched,span,after,space};
     }
   }
 }

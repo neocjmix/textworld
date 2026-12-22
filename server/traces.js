@@ -292,9 +292,18 @@ export class TraceIndex {
         const elapsed=world.now()-writer.lastInkAt;
         if(elapsed<900 || elapsed>45000)continue;
         const end=shortLine(world,anchor,browserInk);
-        if(!end || end.version!==writer.lastInkSequence ||
-            wrap(end.x+end.width,world.width)!==writer.peer.x)continue;
-        matches.push({anchor,end,hand:writer.peer});
+        if (!end) continue;
+        const x=wrap(end.x+end.width,world.width);
+        // A keyboard can finish a composition with one written space.
+        // Do not treat a move, a second space, or a neighbour's as one.
+        let space;
+        if (writer.peer.x!==x) {
+          space=world.getCell(x,end.y);
+          if (wrap(x+1,world.width)!==writer.peer.x || space?.text!==' ' ||
+              !browserInk(space) || space.author!==anchor.author || space.version<end.version) continue;
+        }
+        if ((space||end).version!==writer.lastInkSequence) continue;
+        matches.push({anchor,end,hand:writer.peer,space});
       }
       paused.set(index,matches);
       return matches;
@@ -369,7 +378,7 @@ export class TraceIndex {
       if (actor.horizon && active?.get && active.size>1) for(const index of chunks) {
         if (!this.starts.has(index)) continue;
         for(const row of currentLines(index)) {
-          if(row.anchor.author===id || !visible(row.end) || !visible(row.hand))continue;
+          if(row.anchor.author===id || !visible(row.end) || !visible(row.hand) || row.space && !visible(row.space))continue;
           const score=distance(x,row.anchor.x,world.width)+3*distance(y,row.anchor.y,world.height);
           let place=0;
           while (place<current.length && (score>current[place].score ||
@@ -399,7 +408,11 @@ export class TraceIndex {
           stanza=packet; rank=score; newest=poem.latest;
         }
       }
-      const live=current.map(row=>[packed(row.anchor),packed(row.end),1]);
+      const live=current.map(row=>{
+        const entry=[packed(row.anchor),packed(row.end),1];
+        if (row.space) entry.push(row.space.version);
+        return entry;
+      });
       const nearby=inkRange(world,x,y,alone);
       // Outside the observation: a coarse direction of ink. No phrase, name,
       // exact coordinate or version. Never signal your own question to you.

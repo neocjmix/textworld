@@ -151,9 +151,16 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
     const [a,z]=[find(state,entry[0]),find(state,entry[1])];
     // A live offer ends as soon as the writer's hand leaves the line,
     // including the interval before the next neighbourhood update.
-    const live=entry[2];
-    if(z && readable(z) && (!live || [...state.peers.values()].some(p=>p.id!==state.selfId &&
-        p.y===z.y && p.x===wrap(z.x+z.width,world.width))))offer(a,a,live?1:0);
+    const [,,live,space]=entry;
+    if (!z || !readable(z)) continue;
+    let end=wrap(z.x+z.width,world.width);
+    if (space) {
+      const blank=state.cells.get(cellKey(end,z.y));
+      if (blank?.text!==' ' || blank.version!==space) continue;
+      end=wrap(end+1,world.width);
+    }
+    if(!live || [...state.peers.values()].some(p=>p.id!==state.selfId && p.y===z.y && p.x===end))
+      offer(a,a,live?1:0);
   }
   const poem=stanzaAt(state,data[6],find);
   // A neighbouring cursor's name may graze one of the other syllables.

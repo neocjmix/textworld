@@ -161,3 +161,26 @@ test('a crowd offers at most four local lines, nearest first, excluding the read
   assert.deepEqual([single[4],...single[5]].map(s=>s[0][0]),[34,42,50]);
   assert.ok(!JSON.stringify(packet).includes('writer'));
 });
+
+test('one final space from the same writing hand can finish an ordinary line at the seam',t=>{
+  let now=50000;
+  const w=new World({width:1024,height:512,now:()=>now});
+  t.after(()=>w.close());
+  const put=(author,x,text)=>w.applyWrite({author,id:author+':input:'+w.seq,x,y:0,text,epoch:w.epoch}).seq;
+  const line=put('writer',1020,'출발');
+  const last=put('writer',0,' ');
+  const reader={peer:{x:6,y:4,id:'reader'},horizon:true};
+  const writer={peer:{x:1,y:0,id:'writer'},horizon:true,settledAt:now,lastInkAt:now,lastInkSequence:last};
+  const people=new Map([['reader',reader],['writer',writer]]);
+  const read=()=>new TraceIndex(w).sample(people)(reader,new Set([31,0]),false);
+  now+=1000;
+  assert.deepEqual(read()[4],[[1020,0,line],[1022,0,line],1,last]);
+  writer.lastInkSequence=line;
+  assert.equal(read(),null);
+  writer.lastInkSequence=last;
+  put('other',0,' ');
+  assert.equal(read(),null);
+  writer.lastInkSequence=put('writer',0,'  ');
+  writer.peer.x=2;
+  assert.equal(read(),null);
+});
