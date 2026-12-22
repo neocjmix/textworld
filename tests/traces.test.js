@@ -113,3 +113,26 @@ test('an older long run cannot hide a new pair in another chunk', t=>{
   assert.equal(paths[0][0].length,2);
   assert.equal(paths[0][0][0][0],80);
 });
+
+test('a busy chunk keeps the recent reply here, the latest exchange, and a pair by the walking reader', t=>{
+  const {w,index,write}=fixture(t);
+  const chunks=new Set([chunkOf(2,2,w.width)]);
+  const starts=[];
+  for (const y of [1,5,9]) for(const x of [3,13,23]) {
+    const i=starts.length;
+    write('a'+i,x,y,'가자'); write('b'+i,x,y+1,'조금만');
+    starts.push([x,y]);
+  }
+  const sample=index.sample();
+  function read(x,y,id) {
+    const groups=sample({peer:{x,y,id},horizon:true},chunks)[2];
+    assert.equal(groups.length,3);
+    return groups.map(([path])=>path[0].slice(0,2));
+  }
+  const first=read(3,2,'a0');
+  assert.ok(first.some(([x,y])=>x===3 && y===1));
+  const moved=read(14,6,'a0');
+  assert.deepEqual(moved,[[23,9],[3,1],[13,5]]);
+  const stranger=read(24,2,'passer');
+  assert.ok(stranger.some(([x,y])=>x===23 && y===1));
+});

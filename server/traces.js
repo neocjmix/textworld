@@ -211,16 +211,16 @@ export class TraceIndex {
       if (groups.has(index)) return groups.get(index);
       const heads=this.starts.get(index);
       if (!heads || this.headCount<2) return [];
-      const found=[];
+      const endings=new Map();
       for (const c of [...heads.values()].reverse()) {
         if (world.getCell(c.x,c.y)?.version!==c.version || !beginning(world,c)) continue;
         const line=gathering(world,c);
-        if (line) {
+        if (line && line.length>(endings.get(line.at(-1))?.length || 0)) {
           freshest.set(line,Math.max(...line.map(c=>c.version)));
-          found.push(line);
+          endings.set(line.at(-1),line);
         }
-        if (found.length>=6) break;
       }
+      const found=[...endings.values()];
       groups.set(index,found);
       return found;
     };
@@ -305,8 +305,28 @@ export class TraceIndex {
       }
       isolated.set(index,null);
     };
+    // Deduplicate overlapping six-line windows once for identical
+    // subscriptions in this pulse. Exact chunk lists only, no coordinates,
+    // author choices or visibility decisions shared between different views.
+    const views=new Map();
+    const windows=(chunks,visible)=>{
+      if (this.headCount<2) return [];
+      const key=[...chunks].join(',');
+      if (views.has(key)) return views.get(key);
+      const candidates=[],used=new Set(),distinct=[];
+      for (const index of chunks) {
+        for (const line of together(index)) if (line.every(visible)) candidates.push(line);
+      }
+      for (const line of candidates.sort(compare)) {
+        if (line.some(c=>used.has(c))) continue;
+        for (const c of line) used.add(c);
+        distinct.push(line);
+      }
+      if (views.size<32) views.set(key,distinct);
+      return distinct;
+    };
     return (actor, chunks, alone=false, yieldToReaders) => {
-      const close = [], distant = [], exchanges=[], shared=[], threads=[];
+      const close = [], distant = [], exchanges=[], threads=[];
       const prompts=[], automatic=[];
       let human=false;
       const invitation=line=>invites(line) || alone && leftTogether(line);
@@ -328,16 +348,7 @@ export class TraceIndex {
         }
         if (close.length >= 10) break;
       }
-      // A long run has several valid six-row windows. Give its latest
-      // ending room even if the top of the paper arrived first. Each
-      // chunk contributes at most six candidates, shared by its readers.
-      if (this.headCount>=2) for (const index of chunks) {
-        for (const line of together(index)) {
-          if (!line.every(visible)) continue;
-          shared.push(line);
-        }
-        if (shared.length>12) { shared.sort(compare); shared.length=12; }
-      }
+      const shared=windows(chunks,visible);
       const { x, y, id } = actor.peer;
       // A newly paused line can still be outside the glass or under a
       // control. Keep a bounded set *within the subscription* so the phone
@@ -407,10 +418,28 @@ export class TraceIndex {
       // no coordinates, identities or text about that other line.
       if (distant.length || shared.length || human || live.length) yieldToReaders?.();
       if (shared.length || live.length) {
-        const used=new Set(), paths=[];
-        for (const line of shared.sort(compare)) {
-          if (line.some(c=>used.has(c))) continue;
-          line.forEach(c=>used.add(c));
+        // Keep the latest, a local exchange I took part in and a nearby
+        // opening. Three newer lines behind a toolbar shouldn't silence
+        // an answer at the cursor. Never send more than three groups.
+        const paths=[];
+        let selected=shared;
+        if (shared.length>3) {
+          let own,local,closest=Infinity;
+          for (let i=1;i<shared.length;i++) {
+            const line=shared[i], end=line[line.length-1];
+            if (!own && line.some(c=>c.author===id)) own=line;
+            const gap=distance(x,end.x,world.width)+3*distance(y,end.y,world.height);
+            if (gap<closest) { local=line; closest=gap; }
+          }
+          selected=new Set([shared[0]]);
+          if (own) selected.add(own);
+          selected.add(local);
+          for (const line of shared) {
+            if(selected.size===3)break;
+            selected.add(line);
+          }
+        }
+        for (const line of selected) {
           for (let i=1;i<line.length;i++) link(chain.adjacent(line[i-1],line[i]));
           paths.push([line.map(packed), new Set(line.map(c=>c.author)).size>=3 ? 1 : 0,
             invitation(line) && !line.some(c=>c.author===id) ? 1 : 0]);
