@@ -2,6 +2,7 @@
 // real browser frames. KEYBOARD_TEST_URL can point at a release for a read-only check.
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { chromium, devices, webkit } from 'playwright';
 import { createTextworld } from '../server/index.js';
 import { readAssetRelease } from '../server/asset-release.js';
@@ -182,7 +183,10 @@ async function checkTraceExport(page) {
   await button.tap();
   const link = page.getByRole('link', { name: '키보드 움직임 기록 저장' });
   await link.waitFor();
-  const file = await link.evaluate(async a => (await fetch(a.href)).json());
+  // Follow the link as a visitor would. A fetch of the blob URL is not
+  // equivalent to a download and can be blocked by a WebKit policy.
+  const [download] = await Promise.all([page.waitForEvent('download'),link.tap()]);
+  const file = JSON.parse(await readFile(await download.path(),'utf8'));
   assert.deepEqual(file.columns, report.columns); assert.ok(file.rows.length >= report.rows.length);
 }
 try {
