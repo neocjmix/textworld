@@ -160,7 +160,7 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
   // The addressed syllable and the entire touch target still need room.
   if(poem && (!poem.label || readable({x:poem.label[0],y:poem.label[1],width:2})) &&
      poem.heads.every(h=>page(h).inside) && poem.heads.filter(readable).length>=2 &&
-     (poem.rows.some(Boolean) || !memory.writtenHere(poem.heads[0].version))) {
+     (poem.rows.some(Boolean) || !memory.writtenHere(poem.heads[2].version))) {
     const priority=poem.rows.some(Boolean)?1.5:poem.label?-size.height/cell.height:0;
     const hint=separateInitial(state,poem);
     if (!hint || !offer(hint,hint,priority,true)) {

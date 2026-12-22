@@ -43,7 +43,20 @@ function caption(world,start) {
   return {x:label.x,y:label.y,cols};
 }
 
-export function readAcrostic(world,start,browserInk,active) {
+// The starter can leave before the first neighbourhood sample. Return
+// one bit with the existing commit receipt. Only the current writer's
+// own third initial, still isolated, can qualify. Never publish it early.
+export function finishedInitials(world,peer,seq,browserInk) {
+  const last=world.getCell(peer.x-2,peer.y);
+  if (!last || last.version!==seq || last.author!==peer.id || last.width!==2 ||
+      !syllable.test(last.text) || !browserInk(last)) return false;
+  const head=world.getCell(last.x,last.y-2);
+  if (head?.author!==peer.id) return false;
+  const poem=readAcrostic(world,head,browserInk,null,true);
+  return !!poem && !poem.rows.some(Boolean);
+}
+
+export function readAcrostic(world,start,browserInk,active,receipt=false) {
   if (!start || start.width!==2 || !syllable.test(start.text)) return;
   const label=residentInitial(start) && caption(world,start);
   if (!label && !browserInk(start)) return;
@@ -73,7 +86,7 @@ export function readAcrostic(world,start,browserInk,active) {
     const writer=active?.get?.(start.author);
     const written=writer?.lastInkSequence===last.version ? writer.lastInkAt : last.updatedAt;
     const age=world.now()-last.updatedAt;
-    if (age>=LINE_LIFE || !label && world.now()-written<1300) return;
+    if (age>=LINE_LIFE || !receipt && !label && world.now()-written<1300) return;
   }
   const latest=Math.max(last.version,...filled.map(row=>row.last.version));
   const recent=world.now()-Math.max(last.updatedAt,...filled.map(row=>row.last.updatedAt))<LINE_LIFE;

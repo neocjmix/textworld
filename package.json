@@ -44,6 +44,7 @@
     "test:crossing": "node tests/crossed-cursors.mjs",
     "test:opening": "node tests/opening-browser.mjs",
     "test:hanging": "node tests/hanging-browser.mjs",
+    "test:verse-return": "node tests/verse-return-browser.mjs",
     "test:verse-race": "node tests/verse-race-browser.mjs",
     "test:acrostic": "node tests/acrostic-browser.mjs",
     "test:chain": "node tests/word-chain-browser.mjs",

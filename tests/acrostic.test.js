@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {World} from '../server/world.js';
-import {TraceIndex} from '../server/traces.js';
+import {TraceIndex,browserInk} from '../server/traces.js';
+import {finishedInitials} from '../server/acrostic.js';
 import {chunkOf} from '../shared/regions.js';
 
 function sheet(t) {
@@ -125,4 +126,23 @@ test('the resident is never counted, and an erased or out of view caption retrac
   assert.equal(read()[2],2);
   write('c',32,15,' ');
   assert.equal(read(),null);
+});
+
+test('only a newly finished intact vertical word earns a receipt before publication',t=>{
+  const {w,write,read}=sheet(t);
+  const received=(x,y,id='a',seq=w.seq)=>finishedInitials(w,{x,y,id},seq,browserInk);
+  write('a',511,255,'밤\n바\n다');
+  assert.equal(received(1,1),true);
+  assert.equal(read(),null);
+  assert.equal(received(1,1,'b'),false);
+  assert.equal(received(1,1,'a',w.seq-1),false);
+  write('a',2,10,'가\n나\n다');
+  assert.equal(received(4,12),false);
+  write('a',2,20,'밤바다');
+  assert.equal(received(8,20),false);
+  write('a',2,30,'밤\n바\n다','play');
+  assert.equal(received(4,32),false);
+  write('a',4,40,'물');
+  write('a',2,40,'밤\n바\n다');
+  assert.equal(received(4,42),false);
 });

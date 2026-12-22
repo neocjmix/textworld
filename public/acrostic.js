@@ -1,7 +1,7 @@
 import {cellKey,wrap} from '../shared/world.js';
 import {sharedMargin} from './shared-margin.js';
 
-export function stanzaAt(state,packet,find) {
+export function stanzaAt(state,packet,find,memory) {
   if (!packet) return;
   const [starts,tails,hands,,label]=packet;
   const heads=starts.map(p=>find(state,p));
@@ -18,17 +18,19 @@ export function stanzaAt(state,packet,find) {
       if (c?.version!==heads[0].version || !dx && c.text!=='봇') return;
     }
   }
-  return {heads,rows,hands,label};
+  // The third initial was the receipt, even when Enter separated three
+  // different commits. A partial word can never count as an opening.
+  const versions=[heads[2].version,...rows.filter(Boolean).map(row=>row[0].version)];
+  const note=versions.length>1 ? memory?.together?.(versions)?.note : null;
+  return {heads,rows,hands,label,versions,note};
 }
 
 // In the spare margin a thread picks up the ink on each verse. Only a
 // completed word with three distinct hands lifts a little paper kite.
-export function verseMark(state,poem,holes,onPage,color,memory) {
+export function verseMark(state,poem,holes,onPage,color) {
   if (!poem) return;
-  const {heads,rows,hands}=poem;
+  const {heads,rows,hands,versions,note}=poem;
   const full=rows.every(Boolean), joined=rows.some(Boolean);
-  const versions=[heads[0].version,...rows.filter(Boolean).map(row=>row[0].version)];
-  const note=joined ? memory?.together?.(versions)?.note : null;
   if (!heads.every(h=>onPage(h).inside)) return;
   const room=sharedMargin(state,heads,holes,true);
   if (!room) return;

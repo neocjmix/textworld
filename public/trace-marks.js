@@ -123,10 +123,22 @@ export function traceMarks(state, data, people, holes, memory, offered) {
   const color = c => hue(regions.versions.get(c.version)?.palette);
   const linked=new Map();
   const threads=threadMarks(state,links,find,onPage,color,obstacles);
-  const page=stanzaAt(state,data[6],find);
-  const poem=verseMark(state,page,obstacles,onPage,color,memory);
+  const page=stanzaAt(state,data[6],find,memory);
+  const poem=verseMark(state,page,obstacles,onPage,color);
   if (poem) marks.push(poem);
-  if (page && !offered && data[6][3] && !people.length && !distant.length && !visible.length && !groups.length) {
+  // A returning writer may be several rows away, or see the word while
+  // the end of the answer is still off the glass. Only the visible thread
+  // carries a read receipt. Its edge can glow without starting the clock.
+  if (page?.note && !poem?.note && people.length<3) {
+    const joined=page.rows.filter(Boolean);
+    const first=color(page.heads[0]), second=color(joined.at(-1)[0]);
+    const out=[...page.heads,...joined.flat()].map(onPage).find(p=>!p.inside);
+    const cut=out && !offered && groupCut(state,page.heads,centre,obstacles,people);
+    if (cut) marks.push({...cut,key:'verse-back/'+traceKey(page.heads[0]),first,second,
+      edge:true,cut:true,paired:true,unseen:true});
+    else if (out) bearings.push({...out,color:first,second,unseen:true});
+  }
+  if (page && !page.note && !offered && data[6][3] && !people.length && !distant.length && !visible.length && !groups.length) {
     const out=page.heads.map(onPage).find(p=>!p.inside);
     const next=page.rows.find(Boolean);
     let cut;

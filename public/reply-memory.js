@@ -1,4 +1,4 @@
-// Only versions of a few of this browser's questions or joined line starts,
+// Only versions of a few questions, vertical words or joined lines,
 // and the last head it saw. Never store the words, a peer id or a location.
 // This ring is local; it is not part of a handshake, observation or request.
 export const REPLIES_KEY = 'literally-replies-v1';
@@ -33,9 +33,9 @@ export function createReplyMemory(storage,clock=Date.now) {
     save();
   }
   return {
-    remember(n,question=true) {
+    remember(n,opening=true) {
       if (!version(n)) return;
-      if (question) { keep(n,clock()); return; }
+      if (opening) { keep(n,clock()); return; }
       // A lone word is ephemeral. Promote its receipt only when a second
       // hand has actually joined it while this page is still open.
       recent.set(n,clock());
