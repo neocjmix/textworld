@@ -6,7 +6,6 @@ import { VIEW_LIMITS } from '/shared/participant-rules.js';
 import { createPanMotion } from './inertia.js';
 import { createNativeInput } from './native-input.js';
 import { projectLocalCells } from './local-world.js';
-import { createOverwriteCue, nearbyInk } from './overwrite-cue.js';
 import { createNativeSurface } from './native-surface.js';
 import { createCameraMotion } from './camera-motion.js';
 import { cursorFill, createPeerCursorLayer } from './cursor-colors.js';
@@ -60,7 +59,6 @@ Promise.all([import('./things-layer.js'),
 }).catch(error => console.warn('things unavailable', error));
 let thingsDirty = true, thingsBuilt = -Infinity, thingsTimer = null, thingCount = 0, thingItems = null;
 const input = $('input');
-const showOverwrite = createOverwriteCue($('overwrite-cue'));
 const nativeSurface = createNativeSurface(input);
 const baseCell = { width: 9, height: 26 };
 try {
@@ -173,8 +171,7 @@ const overview = createOverview({ host: $('viewport'), onTransition: side => { h
   state: () => ({ world, cursor, selfColor: peers.get(selfId)?.color, cursorScreen: cursorScreen() }),
   onActive(active) {
     $('overview-toggle').setAttribute('aria-pressed', String(active));
-    if (active) { showOverwrite(null); stopPan(); cancelComposition(); }
-    schedule();
+    if (active) { stopPan(); cancelComposition(); }
   } });
 let lastJump = -Infinity;
 let dragCameraOffset = null;
@@ -531,14 +528,6 @@ function drawThings(d, dpr) {
   things.draw({ world, camera, zoom, width: size.width, height: canvas.height / dpr, pixelWidth: canvas.width, pixelHeight: canvas.height, dpr,
     cursor: { x: (dx + .5) * d.width, y: (dy + .5) * d.height } });
 }
-function updateOverwriteCue() {
-  if (!connected || !world || document.activeElement !== input || composing || preedit ||
-      overview.active || drag?.moved || pinch || motion.active) {
-    showOverwrite(null);
-    return;
-  }
-  showOverwrite(nearbyInk(localCells, cursor, world.width));
-}
 function draw(cameraFrame = false) {
   const drawStarted=performance.now();let drawnGlyphs=0;
   // The backing store is rounded to physical pixels. Paint its whole extent,
@@ -550,7 +539,6 @@ function draw(cameraFrame = false) {
     ctx.fillStyle = paper; ctx.fillRect(0, 0, paintWidth, paintHeight); return;
   }
   const d = dimensions(), v = visible();
-  updateOverwriteCue();
   peerCursors.draw(peers, selfId, world, camera, v, d);
   drawThings(d, dpr);
   const startX = Math.floor(camera.x), startY = Math.floor(camera.y);
@@ -764,9 +752,8 @@ function queueViewport() {
 function sampleViewportOnce() {
   if (viewportFrame === null) viewportFrame = requestAnimationFrame(fitVisualViewport);
 }
-input.addEventListener('focus', () => { queueViewport(); schedule(); });
+input.addEventListener('focus', queueViewport);
 input.addEventListener('blur', () => {
-  showOverwrite(null);
   keyboardViewport.blur();
   delete input.dataset.touchFocus;
   queueViewport();
@@ -861,7 +848,6 @@ nativeInput = createNativeInput(input, {
   onPreedit(text, range) { preedit = text; preeditRange = range; updateNativeSurface(); },
   onCompositionChange(value) {
     composing = value;
-    if (value) showOverwrite(null); else schedule();
     if (value) { delete input.dataset.touchFocus; stopPan(); updateCursorSurface(); }
     sampleViewportOnce();
   },
@@ -979,11 +965,7 @@ function endPointer(event, cancelled = false) {
   else if (drag?.id === event.pointerId && drag.moved) motion.end();
   pointers.delete(event.pointerId);
   if (pinch && pointers.size < 2) { overview.release(); if (!overview.active) bounceBack(); }
-  if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) {
-    showOverwrite(null);
-    focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
-    schedule();
-  }
+  if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
   if (pointers.size === 1) {
     const [key, p] = [...pointers.entries()][0];
     drag = { id: key, x: p.x, y: p.y, startX: p.x, startY: p.y, moved: true };
@@ -1123,7 +1105,7 @@ $('share').onclick = async event => {
   restorePointerTyping(event);
 };
 function connection(value) {
-  if (!value) { showOverwrite(null); stopPan(); }
+  if (!value) stopPan();
   connected = value;
   const editable = value ? 'true' : 'false';
   if (input.contentEditable !== editable) input.contentEditable = editable;
