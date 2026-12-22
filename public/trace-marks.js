@@ -188,8 +188,10 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     if (opener) memory?.together?.([opener.version]);
     // A punctuated pair has a brace, not a shared margin yet. Its second
     // writer can still come back after another hand adds a third line.
-    if (b && !resident) memory?.together?.([b.version]);
-    if (resident && b && threads.some(t=>t.next===b)) continue;
+    if (b) memory?.together?.([b.version]);
+    // Once a second human joins, leave only their shared ink. The
+    // resident neither joins the flower nor gets a second bracket.
+    if (resident && b && (linked.has(traceKey(b)) || threads.some(t=>t.next===b))) continue;
     const p = onPage(a), q = onPage(e);
     const own=memory?.own(e.version);
     const unseen=!!b && memory?.waiting(e.version,b.version);

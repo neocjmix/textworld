@@ -147,6 +147,25 @@ function gathering(world,head) {
   return line.length>=3 || line.length===2 && (bridge || plainPair(world,line)) ? line : null;
 }
 
+// The first human line below an automatic prompt belongs to the reader
+// who wrote it. If they leave, offer *their* words, never the bot's colour.
+// A greeting the resident answered has its own path via caller().
+function leftUnder(world,t,active) {
+  const {anchor:label,end:stop,reply:head}=t;
+  if (!t.resident || !head || active.has(head.author) || label.text!=='봇' ||
+      stop.version!==label.version || label.group.includes(':invitation:reply:') ||
+      ![1,2].includes(wrap(head.y-label.y,world.height))) return;
+  const length=wrap(stop.x-label.x,world.width);
+  if (length>44 || world.getCell(label.x+2,label.y)?.text!=='·') return;
+  for(let i=0;i<length;i++) if(world.getCell(label.x+i,label.y)?.version!==label.version)return;
+  for(let dx=-3;dx<=3;dx++) {
+    const above=world.getCell(head.x+dx,head.y-1);
+    if (ink(above) && above.version!==label.version || ink(world.getCell(head.x+dx,head.y+1))) return;
+  }
+  const end=shortLine(world,head,browserInk,true);
+  if (end) return {anchor:head,end,index:chunkOf(end.x,end.y,world.width)};
+}
+
 // Both indexes are derived from surviving ink. Work per visible chunk and
 // the amount sent over the wire are bounded even for densely dotted paper.
 export class TraceIndex {
@@ -308,6 +327,7 @@ export class TraceIndex {
       paused.set(index,matches);
       return matches;
     };
+    const afterPrompt=new Map();
     const isolated=new Map();
     const quietLine=index=>{
       if (isolated.has(index)) return isolated.get(index);
@@ -426,7 +446,7 @@ export class TraceIndex {
         const k=chunkOf(mid,t.end.y,world.width);
         return chunks.has(k)?t.index:k;
       }
-      let missingVerse;
+      let missingVerse,handoff;
       for (const {index:k} of nearby) {
         if (distant.length >= 3) break;
         if (actor.horizon && !distant.length && !exchanges.length && this.starts.has(k)) {
@@ -453,6 +473,15 @@ export class TraceIndex {
         }
         if (!bins.has(k)) continue;
         const hits=inChunk(k);
+        if (!handoff && alone && active && actor.horizon) for (const hit of hits) {
+          if (!hit.resident || !hit.reply || hit.reply.author===id) continue;
+          if (!afterPrompt.has(hit)) afterPrompt.set(hit,leftUnder(world,hit,active));
+          const choice=afterPrompt.get(hit);
+          if (!choice) continue;
+          const to=coarse(choice);
+          if (to!=null && !nearby.some(place=>place.index===to)) continue;
+          handoff=choice; break;
+        }
         const t = hits.find(t => !t.resident && !t.reply && t.end.author !== id && coarse(t)!=null);
         if(!automatic.length && !t) {
           const prompt=hits.find(t=>t.resident && !t.reply && coarse(t)!=null);
@@ -512,22 +541,26 @@ export class TraceIndex {
         return threads.length ? [close,distant,paths,threads] : [close,distant,paths];
       }
       if (threads.length) return [close,distant,[],threads];
-      if (close.length || distant.length) return [close, distant];
-      const fallback=()=>prompts.length || automatic.length ? [prompts.slice(0,3),automatic] : null;
+      if (distant.length || close.some(entry=>!entry[3] || entry[4])) return [close, distant];
+      const fallback=()=>close.length ? [close,[]] :
+        prompts.length || automatic.length ? [prompts.slice(0,3),automatic] : null;
       if (!alone || !active || !actor.horizon) return fallback();
       // Last resort only. A real neighbour, a question or an existing
       // exchange always wins. Never reveal an unsubscribed endpoint.
-      for(const {index} of nearby) {
+      let choice;
+      if (!close.length) for (const {index} of nearby) {
         if (!this.starts.has(index)) continue;
-        const choice=quietLine(index);
-        if (!choice || choice.anchor.author===id) continue;
-        yieldToReaders?.();
-        const k=coarse(choice);
-        const {anchor,end}=choice;
-        if (k!=null) return [[],[[k,world.authorColorAt(anchor.author,anchor.version)]]];
-        return [[],[],[],[],[packed(anchor),packed(end)]];
+        const row=quietLine(index);
+        if (row && row.anchor.author!==id) { choice=row; break; }
       }
-      return fallback();
+      if (!choice && handoff && (!close.length || close.some(entry=>entry[2]?.[2]===handoff.anchor.version)))
+        choice=handoff;
+      if (!choice) return fallback();
+      yieldToReaders?.();
+      const k=coarse(choice);
+      const {anchor,end}=choice;
+      if (k!=null) return [close,[[k,world.authorColorAt(anchor.author,anchor.version)]]];
+      return [close,[],[],[],[packed(anchor),packed(end)]];
     };
   }
 }

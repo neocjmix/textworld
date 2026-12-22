@@ -184,3 +184,38 @@ test('one final space from the same writing hand can finish an ordinary line at 
   writer.peer.x=2;
   assert.equal(read(),null);
 });
+
+test('an unattended answer below an idle bot can point to a human line and give way to another',t=>{
+  const {w,read,write,advance}=scene(t);
+  w.reserveAuthor('gm',3); w.reserveAuthor('a',7); w.reserveAuthor('b',5);
+  write('봇·오늘의 행운은…',60,31,'gm','invitation');
+  const head=write('막차에 딱 한 자리',63,32,'a');
+  const i=chunkOf(63,32,w.width),j=chunkOf(66,32,w.width),z=chunkOf(76,31,w.width);
+  assert.equal(read([],['a']),null);
+  assert.equal(read([],[],false),null);
+  assert.deepEqual(read(),[[],[[j,7]]]);
+  assert.deepEqual(read([j]),[[],[[i,7]]]);
+  const local=read([i,j,z,chunkOf(60,31,w.width)]);
+  assert.equal(local[0][0][3],1);
+  assert.deepEqual(local[4][0],[63,32,head.version]);
+  assert.ok(!JSON.stringify(local).includes('자리'));
+  write('산책할래?',90,32,'b');
+  assert.deepEqual(read(),[[],[[chunkOf(90,32,w.width),5]]]);
+  write('         ',90,32,'b');
+  assert.deepEqual(read(),[[],[[j,7]]]);
+  advance(LINE_LIFE);
+  assert.equal(read(),null);
+});
+
+test('no distant handoff for partial captions, drawings, broken lines or a second row already below',t=>{
+  for(const kind of ['label','drawing','mixed','below','bot']) {
+    const {w,read,write}=scene(t);
+    write('봇·오늘의 행운은…',60,31,'gm','invitation');
+    write(kind==='drawing'?'나무 집':'막차에 딱 한 자리',63,32,'a',kind==='bot'?'play':'input');
+    if(kind==='label')write(' ',65,31,'b');
+    if(kind==='mixed')write('꽃',65,32,'b');
+    if(kind==='below')write('1',63,33,'a');
+    const candidate=read();
+    assert.ok(!candidate || !candidate[1].some(([k])=>k===chunkOf(66,32,w.width)),kind);
+  }
+});

@@ -66,6 +66,7 @@
     "test:reply-dot": "node tests/reply-dot-browser.mjs",
     "test:meeting": "node tests/meeting-place.mjs",
     "test:arrival": "node tests/arrival-browser.mjs",
+    "test:after-bot": "node tests/first-after-bot-browser.mjs",
     "test:call-return": "node tests/call-return-browser.mjs",
     "test:shade": "node tests/call-browser.mjs --tree",
     "test:call": "node tests/call-browser.mjs",
