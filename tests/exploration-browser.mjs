@@ -9,7 +9,7 @@ const app = createTextworld({ storagePath: ':memory:', metricsEnabled: false });
 const { port } = await app.listen(0, '127.0.0.1');
 const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chrome' }), headless: true });
 const shots = process.env.SHOTS;
-const errors = [];
+const errors = [], wires = new WeakMap();
 const take = async (p, name) => {
   if (!shots) return;
   await mkdir(shots, { recursive: true });
@@ -20,6 +20,7 @@ const at = async (name, palette, x, y) => {
   const p = await browser.newPage({ ...devices['Pixel 7'], viewport:{ width:390, height:844 }, screen:{ width:390, height:844 },
     deviceScaleFactor:2, reducedMotion:'reduce', locale:'ko-KR' });
   p.on('pageerror', e => errors.push(e.message));
+  p.on('websocket', ws => wires.set(p, ws));
   if (process.env.DEBUG_EXPLORATION) p.on('websocket', w => w.on('framereceived', e => { if (typeof e.payload === 'string' && e.payload.includes('horizon')) console.log(name, e.payload); }));
   await p.addInitScript(value => {
     sessionStorage.setItem('textworld-intro-seen', '1');
@@ -30,7 +31,16 @@ const at = async (name, palette, x, y) => {
   return p;
 };
 const go = async (p, x, y) => {
+  // A local prediction may still be waiting for its 40ms send, or be
+  // refused. Never attribute a failed teleport to a missing bearing.
+  const arrived = wires.get(p).waitForEvent('framereceived', { timeout: 4000, predicate: ({payload}) => {
+    if (typeof payload !== 'string' || payload[0] !== '{') return false;
+    const m = JSON.parse(payload);
+    return m.type === 'error' || m.type === 'ack' && m.cursor?.x === x && m.cursor?.y === y;
+  }});
   await p.evaluate(([x,y]) => { location.hash = 'x=' + x + '&y=' + y; }, [x,y]);
+  const result = JSON.parse((await arrived).payload);
+  assert.equal(result.type, 'ack', JSON.stringify(result));
   await p.waitForFunction(([x,y]) => { const c = window.textworld.inspect().cursor; return c.x === x && c.y === y; }, [x,y]);
 };
 const waitTotal = async (p, n) => p.waitForFunction(n => window.textworld.inspect().discovery.people.reduce((s,b) => s+b.count, 0) === n, n, {timeout:5000});
@@ -104,7 +114,9 @@ try {
   assert.equal(app.world.getCell(3560,399).text,'지');
   assert.equal(app.world.getCell(3560,400).text,'바');
   assert.notEqual(app.world.getCell(3560,399).author,app.world.getCell(3560,400).author);
-  await go(reader,3500,399);
+  // Keep the two revisits and the 531-cell seam crossing inside a single
+  // 640-cell burst even when no screenshots pace the fixture.
+  await go(reader,3516,399);
   await reader.waitForFunction(() => !window.textworld.inspect().discovery.traces.some(t=>!t.edge), null, {timeout:4000});
   // Revisit from shared world cells after both authors have moved away.
   await go(a, 3602,380);

@@ -64,8 +64,12 @@ try {
   for (const pass of [0, 1]) {
     await touch('touchStart', [{ x: 45, y: 400, id: 3 }, { x: 345, y: 400, id: 4 }]);
     for (const d of [120, 80, 50, 32, 24]) { await touch('touchMove', [{ x: 195 - d, y: 400, id: 3 }, { x: 195 + d, y: 400, id: 4 }]); await page.waitForTimeout(60); }
-    await touch('touchEnd', [{ x: 171, y: 400, id: 3 }]); await page.waitForTimeout(80);
-    await touch('touchEnd', []); await page.waitForTimeout(pass ? 1200 : 300);
+    await touch('touchEnd', [{ x: 171, y: 400, id: 3 }]);
+    // Lift the second finger while the spring is just beyond the minimum.
+    if (!pass) await page.waitForFunction(() => textworld.inspect().zoom > .6, null, {timeout: 2000});
+    else await page.waitForTimeout(80);
+    await touch('touchEnd', []); await page.waitForTimeout(pass ? 1200 : 430);
+    if (!pass) assert.equal((await inspect()).zoom, .6, 'the last finger cannot leave the spring above the minimum');
   }
   await page.waitForFunction(() => !document.getElementById('overview').hidden, null, { timeout: 5000 });
   await page.keyboard.press('Escape');

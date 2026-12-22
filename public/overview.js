@@ -441,14 +441,17 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   }
   function tick(time) {
     frame = null;
-    const dt = Math.min(64, last ? time - last : 16); last = time;
+    // Limit inertial travel on a slow frame. The fade still runs in real
+    // time, so a nearly invisible overlay can't eat the next map gesture.
+    const elapsed = Math.max(0, last ? time - last : 16), dt = Math.min(64, elapsed); last = time;
     if (!driven) {
-      const rate = reduced() ? 1 : 1 - Math.exp(-dt / 170);
+      const fading = target === 0 && p <= .12;
+      const rate = reduced() ? 1 : 1 - Math.exp(-elapsed / (fading ? 78 : 170));
       p += (target - p) * rate;
-      if (Math.abs(target - p) < .002) p = target;
+      if (Math.abs(target - p) < (fading ? .005 : .002)) p = target;
     }
     if (target === 0 && !driven) {
-      const decay = reduced() ? 0 : Math.exp(-dt / 140);
+      const decay = reduced() ? 0 : Math.exp(-elapsed / 140);
       du *= decay; dv *= decay; vu = vv = 0;
     } else if (!drag) {
       du += vu * dt; dv += vv * dt; const friction = Math.exp(-dt / 260); vu *= friction; vv *= friction;
@@ -541,7 +544,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   let side = false;
   function commit(next) { if (next !== side) { side = next; onTransition(next); } }
   const follow = () => commit(side ? p > .45 : p > .55);
-  function release() { driven = false; target = p > .5 ? 1 : 0; commit(target === 1); schedule(); }
+  function release() { driven = false; last = performance.now(); target = p > .5 ? 1 : 0; commit(target === 1); schedule(); }
   const api = {
     get active() { return target > 0 || p > 0 || driven; },
     get progress() { return p; },

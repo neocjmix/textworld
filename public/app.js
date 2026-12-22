@@ -523,7 +523,7 @@ function bounceBack() {
   if (reducedMotion()) { applyZoom(MIN_ZOOM); return; }
   const from = zoom, start = performance.now();
   const step = now => {
-    const t = Math.min(1, (now - start) / BOUNCE.ms), c = 1.9;
+    const t = Math.max(0, Math.min(1, (now - start) / BOUNCE.ms)), c = 1.9;
     // Ease out with a small overshoot past the minimum: the bounce.
     const k = 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2;
     applyZoom(t < 1 ? from + (MIN_ZOOM - from) * k : MIN_ZOOM);
@@ -1051,7 +1051,13 @@ function endPointer(event, cancelled = false) {
   if (cancelled || pinch) motion.cancel();
   else if (drag?.id === event.pointerId && drag.moved) motion.end();
   pointers.delete(event.pointerId);
-  if (pinch && pointers.size < 2) { overview.release(); if (!overview.active) bounceBack(); }
+  if (pinch && pointers.size < 2) {
+    // This is the only end of the pinch. The remaining finger may lift
+    // during the small overshoot; don't cancel the spring at e.g. 0.604.
+    pinch = null;
+    overview.release();
+    if (!overview.active) bounceBack();
+  }
   if (!cancelled && drag?.id === event.pointerId && !drag.moved && !pinch) {
     const seat=drag.dot && !composing && !pending.size && wayfinding.confirm(drag.dot,event,
       {world,cells:localCells,regions,peers,selfId,cursor,cell:dimensions(),size});
