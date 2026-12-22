@@ -1,6 +1,7 @@
 // Torus overview: the whole toroidal world seen from outside.
 // The view rotates over the surface; the cursor never moves here. Closing
 // rotates back to the cursor and lands on the ordinary 2D view.
+import { CHART, geography } from '../shared/geography.js';
 import { LAND_WIDTH, LAND_HEIGHT, LAND_BITS } from './overview-land.js';
 import { PROFILE_COLORS } from '/shared/profile-colors.js';
 
@@ -160,6 +161,32 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   const gl = glCanvas.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
   const g2 = overlay.getContext('2d'), sky = skyCanvas.getContext('2d');
   let skyLayers = null;
+  let chartEpoch = null, surfaceLand = land, sampling = 0;
+  // Resample coastlines once per topology. The activity grid is already in
+  // the new coordinates and must never be warped a second time. Bound each
+  // batch so neither a gesture nor text input waits for the full raster.
+  function setWorld(world) {
+    if (world.epoch === chartEpoch) return;
+    chartEpoch = world.epoch;
+    summary = null;
+    clearTimeout(sampling);
+    surfaceLand = land;
+    if (!world.geography?.length) { if (p > 0) schedule(); return; }
+    const map = geography(world), next = new Float32Array(land.length);
+    let k = 0;
+    const sample = () => {
+      const start = performance.now();
+      while (k < next.length) {
+        const q = map.inverse((k % LAND_WIDTH + .5) * world.width / LAND_WIDTH,
+          (Math.floor(k / LAND_WIDTH) + .5) * world.height / LAND_HEIGHT);
+        next[k++] = bilinear(land, LAND_WIDTH, LAND_HEIGHT, q.x / CHART.width, q.y / CHART.height);
+        if ((k & 127) === 0 && performance.now()-start >= 3) break;
+      }
+      if (k < next.length) sampling = setTimeout(sample, 12);
+      else { surfaceLand = next; if (p > 0) schedule(); }
+    };
+    sampling = setTimeout(sample, 120);
+  }
   let p = 0, target = 0, driven = false, du = 0, dv = 0, vu = 0, vv = 0, last = 0, frame = null, summary = null, refresh = null;
   let lastCursor = null, pointCount = 0, buffers = null, programs = null, gridKey = '', mesh = null, cssSize = { width: 1, height: 1 }, dpr = 1;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -208,12 +235,12 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     const { cols, rows } = grid, ink = summary?.inkGrid, fresh = summary?.freshGrid;
     for (let j = 0, k = 0; j < rows; j++) for (let i = 0; i < cols; i++, k++) {
       const u = (i + .5) / cols - .5 + ou, v = (j + .5) / rows - .5 + ov;
-      const l = bilinear(land, LAND_WIDTH, LAND_HEIGHT, u, v);
+      const l = bilinear(surfaceLand, LAND_WIDTH, LAND_HEIGHT, u, v);
       const d = ink ? bilinear(ink, summary.cols, summary.rows, u, v) : 0;
       const f = fresh && d > .01 ? bilinear(fresh, summary.cols, summary.rows, u, v) : 0;
       const inked = smooth(.02, .55, d);
-      grid.size[k] = spacing * ((.22 + .2 * l) + inked * .55);
-      const base = .87 - .3 * l;
+      grid.size[k] = spacing * ((.19 + .38 * l) + inked * .53);
+      const base = .89 - .43 * l;
       // Pointillism: each point takes one writing colour in proportion to its bin's ink.
       let paint = NEUTRAL;
       if (inked > 0 && summary) {
@@ -413,7 +440,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
   function schedule() { if (!frame) frame = requestAnimationFrame(tick); }
   function load() {
     fetchSummary().then(value => {
-      if (!value || value.version !== 1) return;
+      if (!value || value.version !== 1 || (value.epoch != null && value.epoch !== state().world?.epoch)) return;
       const decode = text => { const raw = atob(text), out = new Float32Array(raw.length); for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i) / 255; return out; };
       const colors = new Map();
       for (const [k, ...shares] of value.colors || []) colors.set(k, shares);
@@ -494,6 +521,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
     get active() { return target > 0 || p > 0 || driven; },
     get progress() { return p; },
     supported: !!gl,
+    setWorld,
     open() { if (!activate()) return; target = 1; driven = false; commit(true); schedule(); },
     close() { target = 0; driven = false; commit(false); schedule(); },
     toggle() { if (target > 0) api.close(); else api.open(); },
@@ -504,7 +532,7 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
       driven = true; p = progress; target = progress; follow(); schedule();
     },
     release() { if (driven) release(); },
-    inspect: () => ({ progress: p, cursor: lastCursor && { x: lastCursor.x, y: lastCursor.y }, sky: skyShift(1) }),
+    inspect: () => ({ progress: p, chartEpoch, mappedLand: surfaceLand !== land, cursor: lastCursor && { x: lastCursor.x, y: lastCursor.y }, sky: skyShift(1) }),
   };
   return api;
 }

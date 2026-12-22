@@ -43,7 +43,8 @@ const publicWorlds = new WeakMap();
 const publicWorld = world => {
   let value = publicWorlds.get(world);
   if (!value || value.epoch !== world.epoch || value.width !== world.width || value.height !== world.height) {
-    value = Object.freeze({ width: world.width, height: world.height, epoch: world.epoch, textLayout: 2 });
+    value = Object.freeze({ width: world.width, height: world.height, epoch: world.epoch, textLayout: 2,
+      ...(world.geography?.length ? { geography:world.geography } : {}) });
     publicWorlds.set(world, value);
   }
   return value;

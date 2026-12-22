@@ -30,7 +30,7 @@ try {
  const toast = await first.locator('#notice').boundingBox();
  assert.ok(Math.abs(toast.x + toast.width / 2 - before.width / 2) < 1 && before.height - toast.y - toast.height <= 32);
  await first.locator('#profile-open').tap();
- await first.screenshot({path:'/workspace/scratch/textworld-profile-panel.png'});
+ if (process.env.SHOTS) await first.screenshot({path:process.env.SHOTS + '/textworld-profile-panel.png'});
  const originalViewport = first.viewportSize();
  await first.setViewportSize({width:originalViewport.width,height:400});
  await first.waitForTimeout(350);

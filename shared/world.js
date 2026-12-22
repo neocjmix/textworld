@@ -1,3 +1,4 @@
+import { chartCell, CHART } from './geography.js';
 import { graphemeWidth } from './width.js';
 export { graphemeWidth } from './width.js';
 
@@ -21,12 +22,14 @@ export function cellSpan(getCell, x, y, world) {
 }
 
 /** Equal-area cylindrical projection; precise coordinates stay in the browser. */
-export function gpsToCell(latitude, longitude, { width, height }) {
+export function gpsToCell(latitude, longitude, world) {
+  const { width, height } = world;
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90) {
     throw new RangeError('유효하지 않은 지리 좌표입니다.');
   }
   const u = wrap(longitude + 180, 360) / 360;
   const v = (1 - Math.sin(latitude * Math.PI / 180)) / 2;
+  if (world.geography?.length) return chartCell(u * CHART.width, Math.min(CHART.height - 1e-7,v * CHART.height),world);
   return { x: Math.min(width - 1, Math.floor(u * width)), y: Math.min(height - 1, Math.floor(v * height)) };
 }
 

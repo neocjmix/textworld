@@ -9,7 +9,7 @@ import { closeSync, fsyncSync, mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { profileColor } from '../shared/profile-colors.js';
 /** Hard ceiling for any resize; the density policy chooses within it. */
-export const WORLD_EXTENT = Object.freeze({ maxWidth: Number(process.env.TEXTWORLD_MAX_WIDTH) || 8192, maxHeight: Number(process.env.TEXTWORLD_MAX_HEIGHT) || 4096 });
+export const WORLD_EXTENT = Object.freeze({ maxWidth: Number(process.env.TEXTWORLD_MAX_WIDTH) || 16384, maxHeight: Number(process.env.TEXTWORLD_MAX_HEIGHT) || 8192 });
 import { cellKey, cellSpan, occupiedCell, graphemes, wrap, writePlan } from '../shared/world.js';
 
 export class WorldError extends Error {
@@ -191,7 +191,8 @@ export class World {
     this.flushed = (this.flushed || 0) + steps.length;
     return steps.length;
   }
-  metadata() { return { width: this.width, height: this.height, epoch: this.epoch, seq: this.seq, textLayout: 2 }; }
+  metadata() { return { width: this.width, height: this.height, epoch: this.epoch, seq: this.seq, textLayout: 2,
+    ...(this.geography?.length ? { geography:this.geography } : {}) }; }
   snapshot() { return { world: this.metadata(), seq: this.seq, cells: [...this.cells.values()].filter(occupiedCell) }; }
   getCell(x, y) { return this.cells.get(cellKey(wrap(x, this.width), wrap(y, this.height))); }
   saveMeta() { this.db.prepare("INSERT OR REPLACE INTO meta (key,value) VALUES ('world',?)").run(JSON.stringify(this.metadata())); }
@@ -396,6 +397,10 @@ export class World {
     const from = { width: this.width, height: this.height };
     const plan = prepared ?? remesh(this.cells, from, { width, height }, seed, { seams });
     const next = { width, height, epoch: this.epoch + 1, seq: this.seq + 1 };
+    const areas = prepared?.geography ?? this.geography;
+    if (areas?.length && areas.reduce((n,b)=>n+b[2],0) < width && areas.reduce((n,b)=>n+b[3],0) < height) {
+      next.geography = areas;
+    }
     const relocated = peers.map(peer => plan.cursor(peer));
     this.db.exec('BEGIN IMMEDIATE');
     try {
@@ -414,6 +419,7 @@ export class World {
     this.ink = plan.ink ?? [...this.cells.values()].reduce((sum, cell) => sum + inkArea(cell), 0);
     this.densityController.resized(this.ink, width * height);
     Object.assign(this, next);
+    this.geography = next.geography;
     peers.forEach((peer, index) => Object.assign(peer, relocated[index]));
     this.lastResize = this.now();
     const result = { changed: true, reason: 'density', preservesAddresses: false, from, ...this.metadata(), ...plan.summary };

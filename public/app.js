@@ -1,5 +1,6 @@
 import { createBrowserMeasurements } from './measurements.js';
 import { wrap, cellKey, graphemes, graphemeWidth, gpsToCell } from '/shared/world.js';
+import { addressOf, readAddress } from '/shared/geography.js';
 import { CursorInput } from '/shared/cursor-input.js';
 import { freshnessStyle, STAGE_OPACITY } from '/shared/freshness.js';
 import { VIEW_LIMITS } from '/shared/participant-rules.js';
@@ -128,7 +129,7 @@ const clientUpdate = createClientUpdate({
     const url = new URL(location.href);
     if (target) url.searchParams.set('b', target);
     // The cursor comes back through the address hash.
-    if (world) url.hash = `x=${cursor.x}&y=${cursor.y}`;
+    if (world) url.hash = addressOf(cursor, world);
     location.replace(url.href);
   },
   onState: state => {
@@ -1109,7 +1110,7 @@ if (!overview.supported) $('overview-toggle').hidden = true;
 $('share').onclick = async event => {
   stopPan();
   if (!world) return;
-  const url = new URL(location.href); url.hash = new URLSearchParams(cursor).toString();
+  const url = new URL(location.href); url.hash = addressOf(cursor, world);
   try { await navigator.clipboard.writeText(url.href); notice('이 위치의 링크를 복사했습니다.'); }
   catch { history.replaceState(null, '', url); notice('주소창에 위치를 담았습니다. 주소를 복사해 주세요.'); }
   restorePointerTyping(event);
@@ -1125,9 +1126,9 @@ function connection(value) {
 }
 function goToHash() {
   const params = new URLSearchParams(location.hash.slice(1));
-  const x = Number(params.get('x')), y = Number(params.get('y'));
-  if (world && params.has('x') && params.has('y') && Number.isSafeInteger(x) && Number.isSafeInteger(y)) {
-    move(x, y, { cameraImmediate: true }); return true;
+  const point = world && readAddress(params, world);
+  if (point) {
+    move(point.x, point.y, { cameraImmediate: true }); return true;
   }
   return false;
 }
@@ -1263,6 +1264,7 @@ function connect() {
       if (resized) cameraMotion.cancel();
       if (!sameSession) { cancelMove(); actions.clear(); pending.clear(); id = 0; }
       world = message.world; selfId = message.selfId;
+      overview.setWorld(world);
       observedView = message.view || null; viewRevision = message.viewRevision || 0;
       installRegions(message);
       awaitingViewSnapshot = false;
