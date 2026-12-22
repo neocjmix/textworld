@@ -12,7 +12,7 @@ const address = await app.listen(0, '127.0.0.1');
 const origin = `http://127.0.0.1:${address.port}`;
 const manifest = JSON.parse(await readFile(new URL('../public/fonts/subsets.json', import.meta.url)));
 const reports = [];
-const samples = ['iWM', '한', '글', '한글', '한', '中文日本語', 'あアｶ', 'éΩ—Ａ', '각', '字\u{E0100}', '0\uFE00', '！\uFE00', '가\u302e', 'A\u0301', 'العربية', '⠁⠂↔⬛', '𠮷'];
+const samples = ['iWM', '한', '글', '한글', '한', '中文日本語', 'あアｶ', 'éΩ—Ａ', '각', '字\u{E0100}', '0\uFE00', '！\uFE00', '가\u302e', 'A\u0301', 'العربية', '⠁⠂↔⬛', '𠮷', 'العربية'];
 try {
   for (const engine of (process.env.BROWSERS || 'chromium,firefox,webkit').split(',')) {
     const launch = () => ({ chromium, firefox, webkit })[engine].launch({ headless: true,
@@ -28,12 +28,14 @@ try {
       assert.equal(fetched.length, 1, 'an empty first visit fetches only the core part');
       assert.match(fetched[0], /-core-/);
       const results = await page.evaluate(async samples => {
+        const stack=getComputedStyle(document.querySelector('#input')).fontFamily;
+        if (!/Textworld Sarasa.*monospace/.test(stack)) throw new Error('Expected the fixed fallback on the input');
         const original = new FontFace('Original Sarasa', 'url(/fonts/sarasa-fixed-k-regular-1.0.43.woff2)');
         document.fonts.add(await original.load());
         const canvas = document.createElement('canvas'); canvas.width = 400; canvas.height = 80;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         function draw(text, font) {
-          ctx.clearRect(0, 0, 400, 80); ctx.font = `18px "${font}"`; ctx.textBaseline = 'middle';
+          ctx.clearRect(0, 0, 400, 80); ctx.font = `18px ${stack.replace("Textworld Sarasa",font)}`; ctx.textBaseline = 'middle';
           ctx.fillText(text, 20, 40);
           return { width: ctx.measureText(text).width, pixels: ctx.getImageData(0, 0, 400, 80).data };
 
@@ -65,6 +67,10 @@ try {
         // Canonically equivalent Hangul must render identically within the face.
         if (result.text.endsWith('NFC/NFD')) assert.equal(result.inkDifference, 0, `${engine}: canonical Hangul ${JSON.stringify(result)}`);
       }
+      const fallback=results.filter(r=>r.text==='العربية');
+      assert.equal(fallback.length,2);
+      assert.equal(fallback[0].subsetWidth,fallback[1].subsetWidth,
+        engine+': unsupported script must keep the same advance before and after loading supplementary Han');
       assert.deepEqual(errors, []);
       reports.push({ engine, version: browser.version(), results, fontRequests: fetched.length });
       console.log(`${engine}: ${results.length} loaded font, advance and canonical Hangul checks passed (raster differences recorded)`);

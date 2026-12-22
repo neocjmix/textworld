@@ -75,7 +75,9 @@ const theme = getComputedStyle(app);
 const ink = theme.getPropertyValue('--ink').trim(), paper = theme.getPropertyValue('--paper').trim();
 const dots = theme.getPropertyValue('--dots').trim();
 const fetchHalo = createFetchHalo();
-const mapFont = '"Textworld Sarasa"';
+// Keep fallback selection stable when a late Han part becomes available.
+// The native input and the canvas must use the same secondary family.
+const mapFont = '"Textworld Sarasa", monospace';
 const glyphWidths = new Map();
 const glyphBounds = new Map(), labelWidths = new Map(), paintDamage = createPaintDamage();
 let fontRevision = 0, lastPaint = null, paintedFrames = 0, fullPaints = 0;

@@ -115,7 +115,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   -webkit-text-fill-color: transparent;
   white-space: pre;
   tab-size: 4;
-  font: max(16px, var(--map-font-size, 18px))/var(--cell-height) "Textworld Sarasa";
+  font: max(16px, var(--map-font-size, 18px))/var(--cell-height) "Textworld Sarasa", monospace;
   font-variant-ligatures: none;
   letter-spacing: 0;
 }
