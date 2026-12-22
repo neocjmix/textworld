@@ -1118,6 +1118,7 @@ $('share').onclick = async event => {
 function connection(value) {
   if (!value) { stopPan(); wayfinding.reset(); }
   connected = value;
+  if (!value) showPopulation();
   const editable = value ? 'true' : 'false';
   if (input.contentEditable !== editable) input.contentEditable = editable;
   input.setAttribute('aria-disabled', String(!value));
@@ -1136,13 +1137,18 @@ function displayPeer(peer) { return { ...peer, color: profileColor(peer.color)?.
 function displayColors(colors) { return Object.fromEntries(Object.entries(colors || {}).map(([version, id]) => [version, profileColor(id)?.ink || ink])); }
 function showPopulation() {
   // Region chunks extend past the view; count only people inside the observed view.
-  let count = peers.size;
-  if (regions && observedView && world) {
-    count = 0;
-    for (const peer of peers.values()) if (wrap(peer.x - observedView.x, world.width) < observedView.cols
-      && wrap(peer.y - observedView.y, world.height) < observedView.rows) count++;
+  const agents = wayfinding.agents(regions);
+  let count = 0;
+  if (connected && agents && regions && observedView && world) {
+    for (const peer of peers.values()) if (peer.id !== selfId && !agents.has(peer.id) &&
+       wrap(peer.x - observedView.x, world.width) < observedView.cols &&
+       wrap(peer.y - observedView.y, world.height) < observedView.rows) count++;
   }
-  $('population').textContent = `주변 ${count}명`;
+  const badge = $('population'), label = count ? `주변 ${count}명` : '';
+  if (badge.textContent !== label) {
+    badge.textContent = label;
+    badge.previousElementSibling.hidden = badge.hidden = !count;
+  }
 }
 function syncRegionPeers() {
   peers = new Map([...regions.peers.values()].map(peer => [peer.id, displayPeer(peer)]));
@@ -1235,7 +1241,7 @@ function connect() {
     } else value = JSON.parse(event.data);
     if (Array.isArray(value) && value[0] === 'tw3') return receiveRegionList(value);
     if (Array.isArray(value) && value[0] === 'horizon') {
-      if (value[1] === world?.epoch) wayfinding.receive(value);
+      if (value[1] === world?.epoch) { wayfinding.receive(value); showPopulation(); }
       return;
     }
     const message = value;

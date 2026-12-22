@@ -322,6 +322,15 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const createActor = (req, { name, view, position, palette: requestedPalette } = {}, source = 'agent_api', regions = false) => {
     const acceptedView = validateView(view);
     if (requestedPalette !== undefined && !profileColor(requestedPalette)) throw new PolicyError('BAD_COLOR', '팔레트에서 색상을 선택해 주세요.');
+    // A client sees a completed close handshake before the server's TCP
+    // 'close' event can run. At capacity, reclaim only seats from sockets
+    // that actually sent a close frame. A broken link keeps its resume grace.
+    if (actors.size >= maxParticipants) for (const [socket,leaving] of clients) {
+      if (socket.readyState !== WebSocket.CLOSING || socket._closeFrameReceived !== true ||
+          leaving.closed || leaving.socket !== socket || leaving.draining) continue;
+      removeActor(leaving);
+      break;
+    }
     if (actors.size >= maxParticipants) {
       measurements.record('admission.full');
       measurements.record('usage.' + source + '.join_full');
@@ -542,7 +551,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     socket.on('message', raw => {
       let message, newInput = false;
       // After `closing` the browser replays anything later on the next server.
-      if (actor.draining || socket.textworldReplaced) return;
+      if (actor.closed || actor.draining || socket.textworldReplaced) return;
       measurements.record('ws.rx_bytes',raw.length);
       try {
         try { message = JSON.parse(raw.toString()); }

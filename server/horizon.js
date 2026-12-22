@@ -53,7 +53,7 @@ export function horizonPackets(world, clients, actors, hub, send, traces) {
     const visible = hub.subs.get(socket)?.chunks;
     const lines = signs && visible ? signs(actor, visible) : null;
     const body = JSON.stringify(['horizon', world.epoch, bins, agents, ...(lines ? [lines] : [])]);
-    if (actor.lastHorizon !== body && (actor.lastHorizon || bins.length || agents.length || lines)) {
+    if (actor.lastHorizon !== body) {
       if (send(socket, body)) actor.lastHorizon = body;
     }
   }

@@ -65,7 +65,7 @@ export function offscreenPeople({ world, peers, selfId, regions, camera, cell, s
 }
 
 export function createWayfinding(host, repaint) {
-  let bins = [], handles = [], holes = [], dirty = true, last = [];
+  let bins = [], handles = null, holes = [], dirty = true, last = [];
   const controls = ['.identity', '.map-actions', '.action-dock'].map(s => document.querySelector(s));
   const observer = new ResizeObserver(() => { dirty = true; repaint(); });
   for (const el of [...controls, host]) observer.observe(el);
@@ -96,7 +96,8 @@ export function createWayfinding(host, repaint) {
     last = groups;
   }
   return {
-    reset() { bins = []; handles = []; paint([]); places?.clear(); traces.clear(); },
+    agents(regions) { return handles && new Set(handles.map(h => regions?.labels.get(h)?.id)); },
+    reset() { bins = []; handles = null; paint([]); places?.clear(); traces.clear(); },
     receive([, , far, local, lines]) { bins = far; handles = local; traces.receive(lines); repaint(); },
     draw(state) {
       if (!state.connected) { if (last.length) paint([]); return; }
@@ -106,8 +107,8 @@ export function createWayfinding(host, repaint) {
         holes = controls.map(el => { const b = el.getBoundingClientRect();
           return { left: b.left - origin.left, right: b.right - origin.left, top: b.top - origin.top, bottom: b.bottom - origin.top }; });
       }
-      const agents = new Set(handles.map(handle => state.regions?.labels.get(handle)?.id));
-      const people = offscreenPeople({ ...state, holes, bins, agents });
+      const agents = this.agents(state.regions);
+      const people = agents ? offscreenPeople({ ...state, holes, bins, agents }) : [];
       paint(people);
       const marks = traces.draw(state, people, holes);
       places?.draw(state, marks.length ? [...people, ...marks] : people, holes);

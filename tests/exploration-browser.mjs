@@ -37,6 +37,7 @@ const waitTotal = async (p, n) => p.waitForFunction(n => window.textworld.inspec
 try {
   assert.equal(app.world.width, 4096, 'use production geometry for this fixture');
   const reader = await at('모래', 6, 3492, 399);
+  assert.ok(await reader.locator('#population').isHidden());
   const [a,b,c] = await Promise.all([at('잔물결', 7, 3560, 399), at('여울', 5, 3566, 400), at('달', 10, 3492, 367)]);
   if (process.env.DEBUG_EXPLORATION) {
     await reader.waitForTimeout(1400);
@@ -96,6 +97,7 @@ try {
     }
   }
   for (const p of [a,b,reader]) await p.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t => t.paired), null, {timeout:4500});
+  await reader.waitForFunction(()=>document.querySelector('#population').textContent==='주변 2명');
   await take(reader, '02c-answer');
   assert.equal(app.world.getCell(3560,399).text,'지');
   assert.equal(app.world.getCell(3560,400).text,'바');
