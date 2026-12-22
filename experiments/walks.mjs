@@ -28,6 +28,13 @@ const sites=[
  ['수원',37.2635,127.0286,-42,36],
  ['강릉',37.752,128.876,74,-3],
 ];
+// A second fixed set near the old three-chunk cut. Include positions
+// deliberately too far away. These should stay past the local horizon.
+if(process.env.FRINGE==='1'){
+  const distances=[[96,3],[4,-52],[21,54],[32,-57],[4,45],[-94,-23],[107,15],
+    [-89,-35],[-4,59],[105,28],[160,68],[6,87]];
+  for(const [i,[dx,dy]] of distances.entries()) sites[i].splice(3,2,dx,dy);
+}
 const sizes=[[390,844],[360,720],[412,869],[375,667]];
 const phrase='하늘은 무슨 색이야?';
 const shots=process.env.SHOTS;

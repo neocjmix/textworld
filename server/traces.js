@@ -1,7 +1,8 @@
 import { cellKey, wrap } from '../shared/world.js';
 import { shortLine } from './short-line.js';
 import { wordChainReader } from './word-chain.js';
-import { chunkOf, REGION } from '../shared/regions.js';
+import { chunkOf } from '../shared/regions.js';
+import { inkRange } from './ink-range.js';
 
 // The WebSocket authority assigns these operation ids. Keep the distinction
 // across restarts without sending an author token or storing another history.
@@ -289,8 +290,7 @@ export class TraceIndex {
         if (shared.length>=8) break;
       }
       const { x, y, id } = actor.peer;
-      const cols = Math.ceil(world.width / REGION.cols), rowsCount = Math.ceil(world.height / REGION.rows);
-      const cx = Math.floor(x / REGION.cols), cy = Math.floor(y / REGION.rows);
+      const nearby=inkRange(world,x,y,alone);
       // Outside the observation: a coarse direction of ink. No phrase, name,
       // exact coordinate or version. Never signal your own question to you.
       // A sentence can extend over a chunk seam. Its end may already be
@@ -303,11 +303,8 @@ export class TraceIndex {
         const k=chunkOf(mid,t.end.y,world.width);
         return chunks.has(k)?t.index:k;
       }
-      // About three ordinary phone drags. The adjacent bin is needed for
-      // a line whose punctuation is on the far side of its starting chunk.
-      for (let radius = 0; radius <= 3; radius++) for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
-        if (Math.max(Math.abs(dx),Math.abs(dy)) !== radius || distant.length >= 3) continue;
-        const k = wrap(cy + dy,rowsCount) * cols + wrap(cx + dx,cols);
+      for (const {index:k} of nearby) {
+        if (distant.length >= 3) break;
         if (actor.horizon && !distant.length && !exchanges.length && this.starts.has(k)) {
           const line=together(k).find(row=>!row.every(visible) && !row.some(c=>c.author===id) && invitation(row));
           if (line) {
@@ -358,16 +355,10 @@ export class TraceIndex {
       if (!alone || !active || !actor.horizon) return fallback();
       // Last resort only. A real neighbour, a question or an existing
       // exchange always wins. Never reveal an unsubscribed endpoint.
-      for(let r=0;r<=3;r++) {
-        let choice;
-        for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++) {
-          if (Math.max(Math.abs(dx),Math.abs(dy))!==r) continue;
-          const key=wrap(cy+dy,rowsCount)*cols+wrap(cx+dx,cols);
-          if (!this.starts.has(key)) continue;
-          const line=quietLine(key);
-          if (line && line.anchor.author!==id && (!choice || line.anchor.version>choice.anchor.version)) choice=line;
-        }
-        if (!choice) continue;
+      for(const {index} of nearby) {
+        if (!this.starts.has(index)) continue;
+        const choice=quietLine(index);
+        if (!choice || choice.anchor.author===id) continue;
         yieldToReaders?.();
         const k=coarse(choice);
         const {anchor,end}=choice;
