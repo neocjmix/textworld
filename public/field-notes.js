@@ -156,3 +156,42 @@ function shot(i) {
 }
 for(const [i,btn] of buttons.entries()) btn.onclick=()=>shot(i);
 shot(2);
+
+const visitFrames={
+  after:[
+    [38,43,'첫 방문자는 처음 놓인 칸에서 ‘한옥 처마에’를 쓰고 떠났다.'],
+    [37,41,'한 칸 동쪽에 들어온 두 번째 방문자가 ‘걸린 달은’을 남겼다. 왼쪽에 두 사람의 색을 딴 잎이 보인다.'],
+    [39,39,'세 번째 방문자는 한 칸 서쪽에서 ‘떼어다가’를 썼다. 세 색이 이어지고 꽃잎이 폈다.'],
+    [35,37,'‘너를 줄게’가 한 줄 아래로 이어졌다. 먼저 적힌 세 줄은 그대로였다.'],
+    [56,35,'다섯 번째 방문자는 아무것도 쓰지 않았다. 네 줄과 그 옆에 피어난 꽃이 한 화면에 들어왔다.'],
+  ],
+  before:[
+    [38,43,'처음 놓인 자리는 같았다. 첫 방문자가 ‘한옥 처마에’를 썼다.'],
+    [37,41,'다음 빈 줄에 ‘걸린 달은’이 놓였다. 아직 두 사람만의 표시는 없었다.'],
+    [40,46,'세 번째 방문자가 ‘떼어다가’를 썼다. 가장 가까운 빈 줄이 맨 위여서 문장 순서가 뒤집혔다.'],
+    [35,37,'마지막 ‘너를 줄게’는 맨 아래에 붙었다. 먼저 적은 글은 그대로다.'],
+    [56,51,'이번에도 네 줄 모두 남았다. 위에서부터 읽으면 ‘떼어다가 / 한옥 처마에 / 걸린 달은 / 너를 줄게’가 된다.'],
+  ],
+};
+const visitToggles=[...document.querySelectorAll('[data-version]')];
+const stops=[...document.querySelectorAll('.stops button')];
+const print=$('street-photo'), modal=$('original');
+let edition='after',visit=4;
+function showVisit() {
+  const [x,y,caption]=visitFrames[edition][visit];
+  for (const btn of visitToggles) btn.setAttribute('aria-pressed',String(edition===btn.dataset.version));
+  stops.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===visit)));
+  print.src='/images/field/'+edition+'-'+visit+'.png';
+  print.alt=(edition==='after'?'지금':'바꾸기 전')+' · '+caption;
+  print.style.transform='translate(-'+x+'%,-'+y+'%)';
+  $('street-caption').textContent=caption;
+}
+visitToggles.forEach(btn=>btn.onclick=()=>{edition=btn.dataset.version;showVisit();});
+stops.forEach((btn,i)=>btn.onclick=()=>{visit=i;showVisit();});
+$('enlarge').onclick=()=>{
+  $('uncut').src=print.src;
+  $('uncut').alt=print.alt;
+  modal.showModal();
+};
+modal.onclick=e=>{if(e.target===modal)modal.close();};
+showVisit();

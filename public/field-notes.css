@@ -94,3 +94,48 @@ footer { border-top:1px solid var(--ink) }
   img { max-width:275px }
 }
 @media (max-width:365px) { .edition { display:none } .measure span { font-size:10px; letter-spacing:-.08em } }
+
+nav { margin-left:auto; display:flex; align-items:center; gap:22px; font-weight:610 }
+#title { font-size:clamp(32px,4.42vw,54px); letter-spacing:-.07em; line-height:1.16 }
+nav+.enter { margin-left:14px; color:var(--teal) }
+.street { display:grid; grid-template-columns: .94fr 1.1fr; gap:5.4%; align-items:center; padding:54px 0 10px }
+.prose h1 { font-size:clamp(48px,5.8vw,72px); line-height:1.12; margin-bottom:29px }
+.prose h1 span { color:var(--teal); letter-spacing:-.08em }
+.prose p { max-width:375px; line-height:1.77; color:var(--mute); margin-bottom:13px }
+.compare { display:flex; margin-top:26px; width:fit-content; border:1px solid #bed0cb; border-radius:30px; padding:3px }
+.compare button { min-height:38px; min-width:94px; font-size:14px; font-weight:650; padding:7px 18px; border-radius:23px }
+.compare [aria-pressed=true] { background:var(--teal); color:white }
+.proof { background:white; border:1px solid #bdceca; border-radius:5px; overflow:hidden }
+.contact { min-width:0 }
+#enlarge { display:block; width:100%; height:clamp(300px,32vw,380px); position:relative; overflow:hidden; cursor:zoom-in }
+#enlarge:focus-visible { outline-offset:-4px }
+#enlarge img { width:158%; max-width:none; position:absolute; top:50%; left:50%; transform:translate(-56%,-35%); border:0; box-shadow:none; border-radius:0; }
+#enlarge span { position:absolute; right:14px; bottom:10px; color:var(--mute); font-size:12px; background:#fffd; padding:3px 6px }
+.stops { display:grid; grid-template-columns:repeat(4,1fr) 1.6fr; border-top:1px solid var(--line) }
+.stops button { height:54px; font-size:14px; padding:0 4px; font-weight:600; color:var(--mute); text-align:center }
+.stops button+button { border-left:1px solid var(--line) }
+.stops [aria-pressed=true] { color:var(--teal); background:#eaf4ef; box-shadow:inset 0 -3px var(--teal) }
+#street-caption { color:var(--mute); min-height:3.2em; font-size:14px; margin-top:15px }
+.street-legend { margin-top:10px }
+.atlas { margin-top:36px; border-top:1px solid var(--ink); padding-top:1px }
+#original { border:0; background:none; padding:0; max-width:96vw; max-height:94dvh; overflow:visible }
+#original::backdrop { background:rgb(12 27 24 / 77%) }
+#original img { height:auto; width:auto; max-width:94vw; max-height:91dvh; border:0; border-radius:12px }
+#original button { position:absolute; background:var(--ink); color:white; top:-9px; right:-6px; border-radius:50%; width:42px; height:42px; font:28px/1 Arial,sans-serif; box-shadow:0 2px 8px #14252230 }
+@media(max-width:760px) {
+  .edition { display:none }
+  header { gap:12px }
+  nav { gap:14px; font-size:12px }
+  nav+.enter { margin-left:auto; font-size:12px }
+  .street { display:block; padding-top:25px; }
+  .prose h1 { font-size:clamp(39px,10.8vw,54px); margin-bottom:14px }
+  .prose .kicker { font-size:12px }
+  .prose p { font-size:14px; margin-bottom:7px; max-width:500px; line-height:1.57 }
+  .compare { margin:19px 0 12px }
+  .compare button { font-size:13px; min-height:34px; min-width:83px }
+  #enlarge { height:clamp(206px,63vw,306px) }
+  .stops button { height:46px; font-size:13px; padding:0 2px }
+  #street-caption { font-size:13px; margin-top:12px }
+  .street-legend { margin-top:0 }
+}
+@media(max-width:380px) { header { gap:7px } nav { gap:10px } nav a:first-child {display:none} .stops button {font-size:12px} }

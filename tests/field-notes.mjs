@@ -26,6 +26,25 @@ try {
     if ([1150,390,320].includes(width)) await snap(width);
     assert.ok(await p.locator('canvas').evaluateAll(nodes=>nodes.every(n=>n.width>120 && n.getContext('2d').getImageData(0,0,n.width,n.height).data.some(v=>v>150))));
   }
+  for (const era of ['before','after']) {
+    await p.click('[data-version="'+era+'"]');
+    for (let i=0;i<5;i++) {
+      await p.locator('.stops button').nth(i).click();
+      const picture=p.locator('#street-photo');
+      await picture.evaluate(img=>img.decode());
+      assert.ok((await picture.getAttribute('src')).endsWith(era+'-'+i+'.png'));
+      assert.equal(await p.locator('.stops [aria-pressed=true]').count(),1);
+      await p.click('#enlarge');
+      await p.locator('#uncut').evaluate(img=>img.decode());
+      assert.equal(await p.locator('#original').isVisible(),true);
+      assert.ok(await p.locator('#uncut').evaluate(img=>img.naturalHeight>660 && img.height<=innerHeight));
+      if (i%2) await p.keyboard.press('Escape'); else await p.click('#original button');
+      await p.locator('#original').waitFor({state:'hidden'});
+    }
+    if (shots) await snap('street-'+era);
+  }
+  await p.locator('#atlas').evaluate(el=>el.scrollIntoView());
+  await snap('atlas');
   await p.locator('#frame').focus();
   await p.keyboard.press('Home');
   for (const [i,s] of run.snapshots.entries()) {
@@ -48,5 +67,5 @@ try {
     if(i===2) await snap('voice');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS 5 widths, all 10 measured stages, controls, 5 photographs, no socket or API request',url);
+  console.log('PASS 5 widths, 10 visits with originals, all 10 measured stages, controls, 5 encounter photographs, no socket or API request',url);
 } finally {await browser.close();await app?.close();}

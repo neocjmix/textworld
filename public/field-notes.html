@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#f8f8f3">
-  <title>글이 쌓인 동네의 45일 · Literally.</title>
+  <title>네 줄의 시와 두 동네의 45일 · Literally.</title>
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/field-notes.css">
   <script type="module" src="/field-notes.js"></script>
@@ -13,15 +13,54 @@
 <body>
 <header>
   <a href="/" class="brand" aria-label="Literally 지도 열기">Litera<i>l</i><b>l</b>y<span>.</span></a>
-  <span class="edition">관찰 기록 &nbsp; 01</span>
+  <span class="edition">관찰 기록 &nbsp; 02</span>
+  <nav aria-label="기록 목차"><a href="#street">시 한 편</a><a href="#atlas">45일</a><a href="#voices">두 사람</a></nav>
   <a class="enter" href="/">지도 열기 ↗</a>
 </header>
 <main>
-  <section class="atlas" aria-labelledby="title">
+  <section class="street" id="street" aria-labelledby="poem">
+    <div class="prose">
+      <div class="kicker"><i></i> 전주에서 &nbsp;·&nbsp; 다섯 번의 방문</div>
+      <h1 id="poem">한옥 처마에<br>걸린 달은<span>…</span></h1>
+      <p>한 줄을 쓰고 지도를 닫았다. 다음 사람도, 그다음 사람도 처음 도착한 칸에서 한 줄씩 쓰고 떠났다. 아무도 동시에 접속하지 않았다.</p>
+      <p>네 줄을 미리 정하고 새 브라우저로 한 번씩 들어갔다. 지도를 밀거나 줄을 맞춰 주지 않았다. 모두 떠난 뒤 다섯 번째 화면에는 무엇이 남았을까?</p>
+      <div class="compare" role="group" aria-label="첫 자리 규칙 비교">
+        <button type="button" aria-pressed="false" data-version="before">바꾸기 전</button>
+        <button type="button" aria-pressed="true" data-version="after">지금</button>
+      </div>
+    </div>
+    <div class="contact">
+      <div class="proof">
+        <button type="button" id="enlarge" aria-label="해당 장면의 전체 화면 보기" aria-haspopup="dialog">
+          <img id="street-photo" src="/images/field/after-4.png" alt="다섯 번째 방문자의 화면에 남은 네 줄과 꽃" fetchpriority="high">
+          <span>원본 보기 ↗</span>
+        </button>
+        <div class="stops" role="group" aria-label="전주 방문 순서">
+          <button type="button" aria-pressed="false">한 줄</button>
+          <button type="button" aria-pressed="false">두 줄</button>
+          <button type="button" aria-pressed="false">세 줄</button>
+          <button type="button" aria-pressed="false">네 줄</button>
+          <button type="button" aria-pressed="true">모두 떠난 뒤</button>
+        </div>
+      </div>
+      <p id="street-caption" aria-live="polite"></p>
+    </div>
+    <dialog id="original" aria-label="전주 실험의 휴대폰 화면">
+      <form method="dialog"><button aria-label="닫기" autofocus>×</button></form>
+      <img alt="" id="uncut">
+    </dialog>
+  </section>
+  <details class="street-legend">
+    <summary>여섯 동네에서 같은 방식으로 해봤다</summary>
+    <p>서울·부산은 같은 위치, 원주·전주는 동서로 조금씩 다른 위치에서 시작했다. 인천은 넷이 모두 들어온 뒤 썼고 청주는 남북으로 위치를 달리했다. 미리 정한 네 줄의 내용과 접속 순서를 유지한 채 처음 놓이는 자리를 비교했다. 표시 색은 새로 접속할 때마다 달라질 수 있다.</p>
+    <p>변경 전에는 셋째 문장이 첫 문장 위에 놓였다. 변경 뒤에는 여섯 곳 중 다섯 곳에서 위에서 아래로 읽는 순서가 쓰는 순서와 같았다. 청주는 세 번째 위치가 한 줄 위의 빈칸이어서 그 자리에 남았다. 양쪽 실험 모두 24줄의 내용과 작성자가 그대로였다.</p>
+    <p>네 줄은 실험용으로 지은 문장이다. 이것으로 실제 방문자의 대화 의향이나 재미를 판단할 수 없다. 모든 화면은 실제 서비스와 같은 코드를 실행한 임시 지도에서 찍었다. 이 기록을 열어도 공개 지도에는 접속하지 않는다.</p>
+  </details>
+  <section class="atlas" id="atlas" aria-labelledby="title">
     <div class="intro">
       <div>
         <div class="kicker"><i></i> 45일 가속 실험</div>
-        <h1 id="title">글이 쌓이면<br>땅이 얼마나 커질까?</h1>
+        <h2 id="title">글이 쌓이면<br>땅이 얼마나 커질까?</h2>
       </div>
       <p>글을 쓸 자리가 모자라면 그 동네에 칸이 늘어난다. 한동안 조용하면 천천히 돌아온다. 두 곳을 번갈아 채우고 비운 45일을 한 장씩 넘겨 보자.</p>
     </div>
