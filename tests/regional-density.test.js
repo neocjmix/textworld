@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REGIONAL, sampleDistrict, districtArea, allocate, district, RegionalDensity, RegionalInk } from '../server/regional-density.js';
 import { DensityController } from '../server/density.js';
+import { reshapeRegion } from '../server/regional-resize.js';
 import { World } from '../server/world.js';
 
 const key = district({x:3492,y:399}), other = district({x:2080,y:288});
@@ -77,4 +78,44 @@ test('live density counts browser glyph area exactly and keeps clocks across a r
   const next=second.observe(REGIONAL.warmupMs);
   assert.equal(next.key,key);
   assert.equal(next.delta,8);
+});
+
+test('an unplaceable neighbourhood yields its turn but keeps the clock that earned it',t=>{
+  const w=new World(base);
+  t.after(()=>w.close());
+  const density=new RegionalDensity(w,{maxWidth:8192,maxHeight:4096});
+  for (const k of [122,123]) density.ink.bins.set(k,{total:320,by:new Map([['a',160],['b',160]])});
+  const wait=REGIONAL.warmupMs, step=REGIONAL.sampleMs;
+  assert.equal(density.observe(0),null);
+  const first=density.observe(wait);
+  assert.equal(first.key,122);
+  density.defer(first,wait);
+  assert.equal(density.observe(wait+step).key,123);
+  assert.equal(density.observe(wait+3*step).key,123);
+  density.ink.bins.delete(123);
+  const again=density.observe(wait+4*step);
+  assert.equal(again.key,122);
+  assert.equal(density.clocks.get(122).high,0);
+  density.defer(again,wait+4*step);
+  assert.equal(density.observe(wait+5*step),null);
+  density.ink.bins.delete(122);
+  assert.equal(density.observe(wait+6*step),null);
+  assert.equal(density.retries.size,0);
+});
+
+test('district footprints are shared within one chart and replaced on a change of scale',async t=>{
+  const w=new World(base);
+  t.after(()=>w.close());
+  const density=new RegionalDensity(w);
+  const result=w.applyWrite({author:'p',id:'p:input:1',epoch:1,x:3492,y:399,text:'같이'});
+  density.ink.changed(result.cells);
+  assert.equal(density.ink.areas[key],4096);
+  const old=density.ink.areas;
+  const changed=await reshapeRegion(w,()=>[],density,{key,delta:8});
+  assert.ok(changed.changed);
+  density.observe(0);
+  const current=density.ink.area(key);
+  assert.notEqual(density.ink.areas,old);
+  assert.ok(current>4096);
+  assert.equal(current,districtArea(w,key));
 });

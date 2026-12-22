@@ -739,6 +739,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
               measurements.record(resized.step > 0 ? 'topology.growth' : 'topology.shrink');
               return;
             }
+            regional.defer(due);
             measurements.record('regional.deferred');
           }
         }

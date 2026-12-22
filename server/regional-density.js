@@ -43,8 +43,13 @@ export class RegionalInk {
   reset() {
     this.epoch = this.world.epoch;
     this.heads = new Map(); this.bins = new Map(); this.total=0;
+    this.areas = new Float64Array(CHART.width*CHART.height/(side*side));
     this.changed(this.world.cells.values());
   }
+  // The footprint is immutable for the lifetime of this index. Populate
+  // it with the first glyph (or the staged index of the next chart), so a
+  // 15-second sample never has to integrate every district on the map.
+  area(key) { return this.areas[key] ||= districtArea(this.world,key); }
   changed(cells) {
     const {world,bins,heads} = this;
     for (const c of cells) {
@@ -61,6 +66,7 @@ export class RegionalInk {
       const width = inkArea(c);
       if (!width || !browserInk(c)) continue;
       const key = district(cellChart(c.x,c.y,world));
+      if (!this.areas[key]) this.area(key);
       const bin = bins.get(key) || {total:0,by:new Map()};
       bin.by.set(c.author,(bin.by.get(c.author) || 0)+width);
       bin.total += width; this.total+=width;
@@ -110,6 +116,7 @@ export class RegionalDensity {
     this.clocks = saved?.epoch === world.epoch ? new Map(saved.list) : new Map();
     this.background = saved?.epoch === world.epoch ? saved.background || {} : {};
     this.lastPublish = saved?.published ?? -Infinity;
+    this.retries = new Map();
   }
   // Build replacement indexes from the unpublished layout. Visibility and
   // density must keep consulting the live cells throughout staging.
@@ -141,7 +148,7 @@ export class RegionalDensity {
   }
   sample(key,extra,now) {
     const bin=this.ink.bins.get(key);
-    const result=sampleDistrict({ now, area:districtArea(this.world,key), extra,
+    const result=sampleDistrict({ now, area:this.ink.area(key), extra,
       ink:bin?.total || 0, authors:bin?.by.size || 0, before:this.clocks.get(key) },this.policy);
     if (!extra && result.state.high == null) this.clocks.delete(key);
     else this.clocks.set(key,result.state);
@@ -176,6 +183,14 @@ export class RegionalDensity {
     if (!valid) this.save();
     return valid;
   }
+  // An unsafe layout is not a publication. Give the next waiting area
+  // its turn and back off this one independently of the pressure clocks.
+  defer(decision,now=this.world.now()) {
+    const {key,delta}=decision, last=this.retries.get(key);
+    const sign=Math.sign(delta);
+    const tries=Math.min(5,last?.sign===sign?last.tries+1:1);
+    this.retries.set(key,{sign,tries,at:now,until:now+Math.min(300000,this.policy.sampleMs*2**tries)});
+  }
   observe(now = this.world.now()) {
     const {world,policy} = this;
     if (world.epoch !== this.ink.epoch) this.ink.reset();
@@ -195,8 +210,16 @@ export class RegionalDensity {
       }
     }
     this.save();
+    if (this.retries.size) {
+      const waiting=new Map(due.map(d=>[d.key,Math.sign(d.delta)]));
+      for (const [key,attempt] of this.retries) {
+        if (waiting.get(key)!==attempt.sign) this.retries.delete(key);
+      }
+    }
     if (now-this.lastPublish < policy.publishEveryMs) return null;
-    return due.sort((a,b) => a.since-b.since || b.density-a.density ||
+    const since=d=>Math.max(d.since,this.retries.get(d.key)?.at??-Infinity);
+    return due.filter(d=>(this.retries.get(d.key)?.until??-Infinity)<=now)
+      .sort((a,b) => since(a)-since(b) || b.density-a.density ||
       (a.key===BACKGROUND ? -1 : b.key===BACKGROUND ? 1 : a.key-b.key))[0] || null;
   }
   encode(epoch, clocks=this.clocks, published=this.lastPublish, background=this.background) {
@@ -213,7 +236,7 @@ export class RegionalDensity {
     const saved = this.encode(this.world.epoch+1,clocks,now,background);
     return {
       install: () => this.world.statement(saveSQL).run(saved),
-      published: () => { this.clocks = clocks; this.background=background; this.lastPublish = now; this.saved = saved; if (this.ink.epoch !== this.world.epoch) this.ink.reset(); },
+      published: () => { this.retries.delete(key); this.clocks = clocks; this.background=background; this.lastPublish = now; this.saved = saved; if (this.ink.epoch !== this.world.epoch) this.ink.reset(); },
     };
   }
 }
