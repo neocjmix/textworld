@@ -86,6 +86,11 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
       alpha: alpha(word.cells[0]), ink: ink(word.cells[0]) || '' });
     if (nodes.length >= MAX_WORDS) break;
   }
+  // The scene depends only on these words (and the world and lattice): when they
+  // are the same as last time, the last scene is still right. Panning and other
+  // people's cursors bring frames but rarely new words.
+  const signature = grid + '|' + W + '|' + H + '|' + nodes.map(n => n.kind + ':' + n.col + ':' + n.row + ':' + n.span + ':' + n.alpha + ':' + n.ink + ':' + (n.type ?? '') + ':' + (n.pine ? 1 : 0)).join(';');
+  if (last && last.signature === signature) return last.items;
   const delta = (a, b) => [shortest(b.x - a.x, W), shortest(b.y - a.y, H)];
   const near = (a, b, r) => { const [dx, dy] = delta(a, b); return Math.hypot(dx, dy) < r; };
   const items = [];
@@ -96,17 +101,21 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
     return [...count].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? '';
   };
   const toGround = (px, py) => groundOf(px / UNIT, py / UNIT);
+  // Lattice cells keyed by number, not "i,j" strings: these sets are hot.
+  const K = (i, j) => (i + 262144) * 524288 + (j + 262144);
   const toScreen = (gx, gz) => { const [sx, sy] = project(gx, 0, gz); return [sx * UNIT, sy * UNIT]; };
   // The half-lot lattice cells a word's text covers: every cell it overlaps by
   // 40% or more, and at least the one it covers most. A two-column word covers three.
   const claimed = (n, anchor, base) => {
     const [dx, dy] = delta(anchor, n), w = n.span * CELL.width, x0 = dx - w / 2, y0 = dy - CELL.height / 2, count = new Map();
     for (let x = x0 + .75; x < x0 + w; x += 1.5) for (let y = y0 + .75; y < y0 + CELL.height; y += 1.5) {
-      const g = toGround(x, y), i = Math.round((base[0] + g[0]) / HALF), j = Math.round((base[1] + g[1]) / HALF), k = i + ',' + j;
-      count.set(k, (count.get(k) || 0) + 1);
+      const g = toGround(x, y), i = Math.round((base[0] + g[0]) / HALF), j = Math.round((base[1] + g[1]) / HALF), k = K(i, j);
+      const hit = count.get(k); if (hit) hit[2]++; else count.set(k, [i, j, 1]);
     }
-    const most = Math.max(...count.values()), enough = 27 * 13 / 2 / 2.25 * .4;
-    return [...count].filter(([, c]) => c >= enough || c === most).map(([k]) => k.split(',').map(Number));
+    let most = 0; for (const hit of count.values()) most = Math.max(most, hit[2]);
+    const enough = 27 * 13 / 2 / 2.25 * .4, out = [];
+    for (const [i, j, c] of count.values()) if (c >= enough || c === most) out.push([i, j]);
+    return out;
   };
   const near4 = (i, j) => [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]];
   // Joins the pieces of a cell set with as few cells as it takes: the nearest
@@ -116,16 +125,18 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
       const part = new Map(); let parts = 0;
       for (const [k, [i, j]] of set) {
         if (part.has(k)) continue;
-        const stack = [[i, j]]; part.set(k, parts);
-        while (stack.length) { const [a, b] = stack.pop(); for (const [c, d] of near4(a, b)) { const q = c + ',' + d; if (set.has(q) && !part.has(q)) { part.set(q, parts); stack.push([c, d]); } } }
+        const stack = [i, j]; part.set(k, parts);
+        while (stack.length) { const b = stack.pop(), a = stack.pop(); for (const [c, d] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]]) { const q = K(c, d); if (set.has(q) && !part.has(q)) { part.set(q, parts); stack.push(c, d); } } }
         parts++;
       }
       if (parts < 2) return;
-      let best = null;
-      for (const [k, [i, j]] of set) if (part.get(k) === 0) for (const [q, [a, b]] of set) {
-        if (part.get(q) === 0) continue;
+      // The nearest pair between the first piece and the rest, in set order.
+      const first = [], other = [];
+      for (const [k, c] of set) (part.get(k) === 0 ? first : other).push(c);
+      let best = null, bd = Infinity;
+      for (const [i, j] of first) for (const [a, b] of other) {
         const d = Math.abs(i - a) + Math.abs(j - b);
-        if (!best || d < best[0]) best = [d, i, j, a, b];
+        if (d < bd) { bd = d; best = [d, i, j, a, b]; }
       }
       if (!best || best[0] - 1 > gap) {
         // Too far from the first piece: try joining the others among themselves.
@@ -137,14 +148,14 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
       const ni = Math.abs(a - i), nj = Math.abs(b - j), si = Math.sign(a - i), sj = Math.sign(b - j);
       for (let ki = 0, kj = 0; ki < ni || kj < nj;) {
         if (kj >= nj || (ki < ni && (ki + .5) / ni <= (kj + .5) / nj)) { i += si; ki++; } else { j += sj; kj++; }
-        set.set(i + ',' + j, [i, j]);
+        set.set(K(i, j), [i, j]);
       }
     }
   };
   // Fills cells walled in on `min` or more sides.
   const fillCells = (set, min, passes = 1) => {
     for (let pass = 0; pass < passes; pass++) for (const [i, j] of [...set.values()]) for (const [a, b] of near4(i, j)) {
-      if (!set.has(a + ',' + b) && near4(a, b).filter(([c, d]) => set.has(c + ',' + d)).length >= min) set.set(a + ',' + b, [a, b]);
+      if (!set.has(K(a, b)) && near4(a, b).filter(([c, d]) => set.has(K(c, d))).length >= min) set.set(K(a, b), [a, b]);
     }
   };
   const groundCells = (set, base) => [...set.values()].map(([i, j]) => [Math.round((i * HALF - base[0]) * 100) / 100, Math.round((j * HALF - base[1]) * 100) / 100]);
@@ -156,8 +167,8 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
     }
     // Relative neighbourhood graph: drop a link when a shorter two-step route
     // through a third word exists, so a crossing does not sprout diagonals.
-    const linked = new Map(edges.map(e => [e.i + ':' + e.j, e.d]));
-    const dist = (i, j) => linked.get(Math.min(i, j) + ':' + Math.max(i, j));
+    const n = list.length, linked = new Map(edges.map(e => [e.i * n + e.j, e.d]));
+    const dist = (i, j) => linked.get(i < j ? i * n + j : j * n + i);
     const kept = edges.filter(e => !list.some((_, k) => k !== e.i && k !== e.j && dist(e.i, k) < e.d && dist(k, e.j) < e.d));
     for (const e of kept) { deg[e.i]++; deg[e.j]++; }
     return { edges: kept, deg };
@@ -236,8 +247,8 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
   const lattice = (anchor, edges) => {
     const base = toGround(anchor.x, anchor.y);
     const cellOf = n => { const [dx, dy] = delta(anchor, n), g = toGround(dx, dy); return [Math.round((base[0] + g[0]) / STEP), Math.round((base[1] + g[1]) / STEP)]; };
-    const unit = new Map(), key = (i, j, d) => i + ',' + j + ',' + d, visited = new Map();
-    const visit = (i, j) => visited.set(i + ',' + j, [i * STEP - base[0], j * STEP - base[1]]);
+    const unit = new Map(), key = (i, j, d) => K(i, j) * 2 + d, visited = new Map();
+    const visit = (i, j) => visited.set(K(i, j), [i * STEP - base[0], j * STEP - base[1]]);
     for (const e of edges) {
       let [i, j] = cellOf(e.a); visit(i, j);
       const [bi, bj] = cellOf(e.b), ni = Math.abs(bi - i), nj = Math.abs(bj - j), si = Math.sign(bi - i), sj = Math.sign(bj - j);
@@ -246,7 +257,7 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
         else { const b = sj > 0 ? j : j - 1; unit.set(key(i, b, 1), [i, b, 1]); j += sj; kj++; visit(i, j); }
       }
     }
-    const deg = new Map(), pk = (i, j) => i + ',' + j, bump = k => deg.set(k, (deg.get(k) || 0) + 1);
+    const deg = new Map(), pk = K, bump = k => deg.set(k, (deg.get(k) || 0) + 1);
     for (const [i, j, d] of unit.values()) { bump(pk(i, j)); bump(d ? pk(i, j + 1) : pk(i + 1, j)); }
     const next = ([i, j], d, k) => (d ? [i, j + k] : [i + k, j]), runs = [], used = new Set();
     for (const [k0, [i, j, d]] of unit) {
@@ -284,17 +295,40 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
   water.forEach((n, i) => { if (!Wg.deg[i] && !inLake.has(n)) items.push({ kind: 'pond', x: n.x, y: n.y + 1, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha, ink: n.ink }); });
   path.forEach((n, i) => { if (!Pg.deg[i]) items.push({ kind: 'stones', x: n.x, y: n.y, seed: Math.round(n.x * 5 + n.y * 11), alpha: n.alpha, ink: n.ink }); });
   const crossed = [];
-  for (const p of roadEdges) for (const q of waterEdges) {
+  // Lattice roads and streams have hundreds of short runs: compare only pairs
+  // whose boxes meet, without allocating per pair.
+  const BUCKET = 128, bucketKey = (bx, by) => bx * 65536 + by, buckets = new Map();
+  const nbx = Math.ceil(W / BUCKET), nby = Math.ceil(H / BUCKET);
+  // Each water edge goes in every bucket its box (padded, wrapped) touches.
+  const spread = (x0, y0, x1, y1, pad, add) => {
+    const ax = Math.floor((Math.min(x0, x1) - pad) / BUCKET), bx = Math.floor((Math.max(x0, x1) + pad) / BUCKET);
+    const ay = Math.floor((Math.min(y0, y1) - pad) / BUCKET), by = Math.floor((Math.max(y0, y1) + pad) / BUCKET);
+    for (let x = ax; x <= Math.min(bx, ax + nbx - 1); x++) for (let y = ay; y <= Math.min(by, ay + nby - 1); y++) add(bucketKey(wrap(x, nbx), wrap(y, nby)));
+  };
+  waterEdges.forEach((q, n) => {
+    const pad = 2 + .02 * (Math.abs(q.x1 - q.x0) + Math.abs(q.y1 - q.y0)), x0 = wrap(q.x0, W), y0 = wrap(q.y0, H);
+    spread(x0, y0, x0 + q.x1 - q.x0, y0 + q.y1 - q.y0, pad, k => { const list = buckets.get(k); if (list) { if (list.at(-1) !== n) list.push(n); } else buckets.set(k, [n]); });
+  });
+  for (const p of roadEdges) {
+    const r0 = p.x1 - p.x0, r1 = p.y1 - p.y0, pad = 1 + .02 * (Math.abs(r0) + Math.abs(r1));
+    const pminX = Math.min(0, r0) - pad, pmaxX = Math.max(0, r0) + pad, pminY = Math.min(0, r1) - pad, pmaxY = Math.max(0, r1) + pad;
+    const near = new Set(), px0 = wrap(p.x0, W), py0 = wrap(p.y0, H);
+    spread(px0, py0, px0 + r0, py0 + r1, pad, k => { for (const n of buckets.get(k) || []) near.add(n); });
+    for (const n of [...near].sort((a, b) => a - b)) {
+    const q = waterEdges[n];
     // Put the water edge in the path edge's frame of reference first.
-    const [ox, oy] = [shortest(q.x0 - p.x0, W), shortest(q.y0 - p.y0, H)];
-    const r = [p.x1 - p.x0, p.y1 - p.y0], s = [q.x1 - q.x0, q.y1 - q.y0], den = r[0] * s[1] - r[1] * s[0];
+    const ox = shortest(q.x0 - p.x0, W), oy = shortest(q.y0 - p.y0, H), s0 = q.x1 - q.x0, s1 = q.y1 - q.y0;
+    const qpad = .02 * (Math.abs(s0) + Math.abs(s1));
+    if (Math.max(ox, ox + s0) + qpad < pminX || Math.min(ox, ox + s0) - qpad > pmaxX || Math.max(oy, oy + s1) + qpad < pminY || Math.min(oy, oy + s1) - qpad > pmaxY) continue;
+    const den = r0 * s1 - r1 * s0;
     if (Math.abs(den) < 1e-6) continue;
-    const t = (ox * s[1] - oy * s[0]) / den, u = (ox * r[1] - oy * r[0]) / den;
+    const t = (ox * s1 - oy * s0) / den, u = (ox * r1 - oy * r0) / den;
     if (t < -.01 || t > 1.01 || u < -.01 || u > 1.01) continue;
-    const X = wrap(p.x0 + r[0] * t, W), Y = wrap(p.y0 + r[1] * t, H);
+    const X = wrap(p.x0 + r0 * t, W), Y = wrap(p.y0 + r1 * t, H);
     if (crossed.some(c => Math.hypot(shortest(c[0] - X, W), shortest(c[1] - Y, H)) < (STEP ? 40 : 14))) continue;
     crossed.push([X, Y]);
-    items.push({ kind: 'bridge', x: X, y: Y, ang: Math.atan2(r[1], r[0]), seed: Math.round(X * 5 + Y * 11), alpha: Math.min(p.a.alpha, q.a.alpha), ink: p.a.ink });
+    items.push({ kind: 'bridge', x: X, y: Y, ang: Math.atan2(r1, r0), seed: Math.round(X * 5 + Y * 11), alpha: Math.min(p.a.alpha, q.a.alpha), ink: p.a.ink });
+    }
   }
   // Standing things sit just above their word so the word stays readable.
   const trees = nodes.filter(n => n.kind === 'tree'), standing = [];
@@ -331,7 +365,7 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
     // gaps and with walled-in holes filled: the block keeps to where the text is.
     // Each word raises one building on its own cells.
     const anchor = v.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a)), base = toGround(anchor.x, anchor.y), set = new Map();
-    for (const h of v) for (const [i, j] of claimed(h, anchor, base)) set.set(i + ',' + j, [i, j]);
+    for (const h of v) for (const [i, j] of claimed(h, anchor, base)) set.set(K(i, j), [i, j]);
     joinCells(set, 3); fillCells(set, 4);
     items.push({ kind: 'village', x: anchor.x, y: anchor.y, count: v.length, members: v.map(h => [...delta(anchor, h), h.type ?? null, h.span, h.ink]),
       cells: groundCells(set, base), step: HALF, seed: Math.round(anchor.x * 7 + anchor.y * 13), alpha: Math.max(...v.map(h => h.alpha)), ink: inkOf(v) });
@@ -402,13 +436,15 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
     const grow = lake.grow; delete lake.grow;
     if (!TILES) continue;
     const anchor = { x: lake.x, y: lake.y }, base = toGround(lake.x, lake.y), set = new Map();
-    for (const n of words) for (const [i, j] of claimed(n, anchor, base)) set.set(i + ',' + j, [i, j]);
-    if (grow) for (const [i, j] of [...set.values()]) for (const [a, b] of near4(i, j)) set.set(a + ',' + b, [a, b]);
+    for (const n of words) for (const [i, j] of claimed(n, anchor, base)) set.set(K(i, j), [i, j]);
+    if (grow) for (const [i, j] of [...set.values()]) for (const [a, b] of near4(i, j)) set.set(K(a, b), [a, b]);
     joinCells(set); fillCells(set, 3, 2);
     lake.cells = groundCells(set, base); lake.step = HALF;
   }
   // Lakes, streams and roads lie flat under everything; the rest overlap back to front.
   // The renderer re-sorts every placement for its own camera (orderedPlacements).
   items.sort((a, b) => (a.z || 0) - (b.z || 0) || a.y - b.y || a.x - b.x);
+  last = { signature, items };
   return items;
 }
+let last = null;

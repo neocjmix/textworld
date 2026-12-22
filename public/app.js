@@ -39,14 +39,25 @@ let things = { pending: false, setItems() {}, clear() {}, draw() {} };
 const thingStyle = loadThingStyle();
 // Rendered sprites are kept between visits, per deploy and style (things-store.js).
 const thingAssets = document.querySelector('meta[name="textworld-assets"]')?.content;
-Promise.all([import('./things-layer.js'), thingStyle.mode === '2d' ? import('./things-render-2d.js') : import('./things-render-3d.js'),
+// The renderer (three.js, ~200 KB) is fetched only once a word in view makes a
+// thing, so a first visit to plain text spends its bandwidth on the font.
+let thingRenderer = null;
+function loadThingRenderer() {
+  if (thingRenderer) return;
+  thingRenderer = 'loading';
+  (thingStyle.mode === '2d' ? import('./things-render-2d.js') : import('./things-render-3d.js')).then(({ createRenderer }) => {
+    thingRenderer = createRenderer(thingStyle, ink);
+    things.setRenderer?.(thingRenderer); schedule();
+  }).catch(error => { thingRenderer = null; console.warn('things unavailable', error); });
+}
+Promise.all([import('./things-layer.js'),
   import('./things-store.js').then(({ openSpriteStore }) => openSpriteStore(thingAssets && thingAssets + ':' + JSON.stringify(thingStyle))).catch(() => null)])
-  .then(([{ createThingLayer }, { createRenderer }, store]) => {
-  things = createThingLayer($('things'), { renderer: createRenderer(thingStyle, ink), onPending: () => schedule(), store });
+  .then(([{ createThingLayer }, store]) => {
+  things = createThingLayer($('things'), { patch: $('things-near'), renderer: typeof thingRenderer === 'object' ? thingRenderer : null, onPending: () => schedule(), store });
   things.showGuide = latticeGuide;
-  thingsDirty = true; schedule();
+  thingItems = null; thingsDirty = true; schedule();
 }).catch(error => console.warn('things unavailable', error));
-let thingsDirty = true, thingsBuilt = -Infinity, thingsTimer = null, thingCount = 0;
+let thingsDirty = true, thingsBuilt = -Infinity, thingsTimer = null, thingCount = 0, thingItems = null;
 const input = $('input');
 const nativeSurface = createNativeSurface(input);
 const baseCell = { width: 9, height: 26 };
@@ -509,7 +520,9 @@ function drawThings(d, dpr) {
   if (thingsDirty && now - thingsBuilt >= 120) {
     thingsDirty = false; thingsBuilt = now;
     const items = buildScene(localCells, world, inkOpacity, { grid: thingGrid, ink: inkColor });
-    thingCount = items.length; things.setItems(items);
+    // The same words give back the same scene: nothing to place again.
+    if (items !== thingItems) { thingItems = items; thingCount = items.length; things.setItems(items); }
+    if (thingCount) loadThingRenderer();
   } else if (thingsDirty && !thingsTimer) thingsTimer = setTimeout(() => { thingsTimer = null; schedule(); }, 130);
   const dx = shortest(cursor.x - camera.x, world.width), dy = shortest(cursor.y - camera.y, world.height);
   things.draw({ world, camera, zoom, width: size.width, height: canvas.height / dpr, pixelWidth: canvas.width, pixelHeight: canvas.height, dpr,

@@ -84,7 +84,12 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 #field:active { cursor: grabbing; }
 /* Keyword things: 3D stickers multiplied over the field, so they keep their colours on the paper and the text still shows through. No z-index, so the blend reaches the field. */
 .things { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: left top; pointer-events: none; }
-#things { mix-blend-mode: multiply; }
+/* The things canvas runs past the view and slides while panning; the wrapper
+   keeps it in the view and holds the hole round your cursor, which the small
+   #things-near canvas fills, drawn every frame (things-layer.js). */
+.things-hole { position: absolute; inset: 0; overflow: hidden; pointer-events: none; mix-blend-mode: multiply; }
+#things { will-change: transform; }
+.things-near { position: absolute; display: none; pointer-events: none; mix-blend-mode: multiply; }
 #input {
   position: absolute;
   z-index: 1;
