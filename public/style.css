@@ -396,3 +396,22 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   .bearing { animation: bearing-in .16s ease-out; }
   @keyframes bearing-in { from { opacity: 0; } }
 }
+
+/* An empty diamond is a fixed geographic point. Ink and hands stay on top. */
+.place { position: absolute; left: 0; top: 0; color: #506368; mix-blend-mode: multiply; }
+.place i { position: absolute; }
+.place:not(.rim) i::after, .place.rim i::after { content: ""; position: absolute; display: block; transform: rotate(45deg); }
+.place:not(.rim) i::after { width: 7px; height: 7px; top: -4px; left: -4px; border: 1px solid; opacity: .45; background: none; }
+.place span { position: absolute; text-align: center; }
+.place svg { display: block; width: 54px; height: 50px; margin: 0 auto; stroke-width: .72; opacity: .68; }
+.place small { display: block; max-width: 110px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font: 500 11px/14px system-ui, sans-serif; letter-spacing: .06em; opacity: .82; }
+.place.rim i::after { width: 4px; height: 4px; left: 0; top: -2.5px; border: 1px solid; border-left: 0; border-bottom: 0; }
+.place.rim svg, .place.small svg { display: none; }
+.place.rim { opacity: .76; }
+.place.rim small { font-size: 10px; max-width: 98px; }
+#viewport:has(#input:focus) .place { opacity: .65; }
+#viewport:has(#input:focus) .place.rim { opacity: .45; }
+@media (prefers-reduced-motion: no-preference) {
+  .place { animation: bearing-in .26s ease-out; transition: opacity .18s; }
+}

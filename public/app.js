@@ -544,7 +544,7 @@ function draw(cameraFrame = false) {
   const d = dimensions(), v = visible();
   peerCursors.draw(peers, selfId, world, camera, v, d);
   drawThings(d, dpr);
-  wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size });
+  wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor });
   const startX = Math.floor(camera.x), startY = Math.floor(camera.y);
   const fonts = { normal: `${18 * zoom}px ${mapFont}`, compact: `${9 * zoom}px ${mapFont}`, current: null };
   const glyphs = [], cursors = [];

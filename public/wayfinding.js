@@ -98,6 +98,10 @@ export function createWayfinding(host, repaint) {
   const observer = new ResizeObserver(() => { dirty = true; repaint(); });
   for (const el of [...controls, host]) observer.observe(el);
   const pool = [];
+  let places;
+  import('./places.js').then(({ createPlaces }) => {
+    places = createPlaces(host); repaint();
+  }).catch(error => console.warn('places unavailable', error));
   function paint(groups) {
     for (let i = 0; i < groups.length; i++) {
       const p = groups[i];
@@ -120,7 +124,7 @@ export function createWayfinding(host, repaint) {
     last = groups;
   }
   return {
-    reset() { bins = []; handles = []; paint([]); },
+    reset() { bins = []; handles = []; paint([]); places?.clear(); },
     receive([, , far, local]) { bins = far; handles = local; repaint(); },
     draw(state) {
       if (!state.connected) { if (last.length) paint([]); return; }
@@ -131,8 +135,10 @@ export function createWayfinding(host, repaint) {
           return { left: b.left - origin.left, right: b.right - origin.left, top: b.top - origin.top, bottom: b.bottom - origin.top }; });
       }
       const agents = new Set(handles.map(handle => state.regions?.labels.get(handle)?.id));
-      paint(offscreenPeople({ ...state, holes, bins, agents }));
+      const people = offscreenPeople({ ...state, holes, bins, agents });
+      paint(people);
+      places?.draw(state, people, holes);
     },
-    inspect: () => ({ people: last.map(({ x, y, count, approximate, angle }) => ({ x, y, count, approximate, angle })) }),
+    inspect: () => ({ places: places?.inspect() || [], people: last.map(({ x, y, count, approximate, angle }) => ({ x, y, count, approximate, angle })) }),
   };
 }

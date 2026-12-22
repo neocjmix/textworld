@@ -1,0 +1,161 @@
+import { CITIES } from './place-points.js';
+import { placeDrawing } from './place-art.js';
+import { gpsToCell, wrap, cellKey } from '../shared/world.js';
+import { edgePosition, project } from './wayfinding.js';
+
+const CONTINENTS = [
+  ['아시아', 39, 97, 0], ['유럽', 50, 15, 0], ['아프리카', 6, 20, 0],
+  ['북아메리카', 43, -102, 0], ['남아메리카', -14, -59, 0], ['오세아니아', -24, 137, 0], ['남극', -80, 10, 0],
+];
+// Landmark points from Wikidata (CC0). The artist's city symbol represents
+// the whole city until there is room to show the individual buildings.
+const DETAILS = [
+  ['경복궁', 37.57988, 126.9768, 4, 'roof'],      // Q482485
+  ['남산서울타워', 37.55122, 126.98828, 4, 'namsan'], // Q69134
+  ['롯데월드타워', 37.5125, 127.1025, 4, 'spire'], // Q494895
+  ['한라산', 33.3667, 126.5333, 4, 'island'],    // Q5642786
+  ['에펠탑', 48.8583, 2.29448, 4, 'lattice'],    // Q243
+  ['만리장성', 40.4314, 116.5644, 4, 'roof'],    // Q12501
+  ['자유의 여신상', 40.6892, -74.0444, 4, 'skyline'], // Q9202
+];
+const symbols = {
+  서울: 'namsan', 부산: 'bridge', 대전: 'bridge', 인천: 'port', 광주: 'ridge', 경주: 'pagoda', 강릉: 'port',
+  평양: 'roof', 전주: 'roof', 수원: 'roof', 대구: 'ridge', 제주: 'island', 포항: 'port', 원산: 'port',
+  파리: 'lattice', 런던: 'clock', 도쿄: 'lattice', 오사카: 'roof', 시드니: 'sails', 카이로: 'pyramids',
+  뉴욕: 'skyline', 홍콩: 'skyline', 싱가포르: 'skyline', 베이징: 'roof', 상하이: 'spire',
+  샌프란시스코: 'bridge', 두바이: 'spire', 방콕: 'pagoda', 타이베이: 'spire',
+};
+const latitudeScale = (latitude, longitude, world) => {
+  const a = gpsToCell(latitude, longitude - .5, world);
+  const b = gpsToCell(latitude, longitude + .5, world);
+  const c = gpsToCell(Math.min(90, latitude + .5), longitude, world);
+  const d = gpsToCell(Math.max(-90, latitude - .5), longitude, world);
+  return Math.sqrt(wrap(b.x - a.x, world.width) * Math.abs(d.y - c.y));
+};
+const gap = (a, b, span) => Math.min(Math.abs(a - b), span - Math.abs(a - b));
+
+// Tier selection uses local tiles per degree, not a global zoom level. A small
+// cluster of cities cannot squeeze out a whole country's capital on a pan.
+export function atlas(world) {
+  const list = [], points = world.width < 720 ? CONTINENTS : [...CITIES, ...DETAILS];
+  for (const [label, lat, lon, tier, art] of points) {
+    const scale = latitudeScale(lat, lon, world);
+    if (scale < [0, 0, 7, 16, 24][tier]) continue;
+    const at = gpsToCell(lat, lon, world);
+    const radius = tier === 4 ? 76 : 148;
+    if (list.some(p => (gap(p.x, at.x, world.width) * 9) ** 2 + (gap(p.y, at.y, world.height) * 26) ** 2 < radius ** 2)) continue;
+    list.push({ ...at, label, tier, art: art || symbols[label] || (tier === 1 ? 'skyline' : tier === 0 ? 'ridge' : 'river') });
+  }
+  return list;
+}
+
+const blocked = (p, boxes, rx, ry) => boxes.some(box => p.x + rx > box.left && p.x - rx < box.right && p.y + ry > box.top && p.y - ry < box.bottom);
+const footprint = ({ x, y }, rx, ry) => ({ left: x - rx, right: x + rx, top: y - ry, bottom: y + ry });
+const fits = (p, size, rx, ry) => p.x >= rx && p.x <= size.width - rx && p.y >= ry && p.y <= size.height - ry;
+
+// The pin stays on its GPS cell. Move the caption and the little drawing to an
+// open side, suppressing them before they can cover someone's line.
+function roomFor(p, { cell, world, cells, size, cursor }, boxes) {
+  const rw = Math.min(58, Math.max(29, p.label.length * 5.5 + 6));
+  const clear = (point, rh) => {
+    if (!fits(point, size, rw, rh) || blocked(point, boxes, rw, rh)) return false;
+    const sx = p.col + (point.x - p.x) / cell.width, sy = p.row + (point.y - p.y) / cell.height;
+    const mx = rw / cell.width + .49, my = rh / cell.height + .46;
+    for (let j = Math.ceil(sy - my); j <= sy + my; j++) for (let i = Math.ceil(sx - mx); i <= sx + mx; i++) {
+      const x = wrap(i, world.width), y = wrap(j, world.height);
+      if (x === cursor.x && y === cursor.y) return false;
+      const c = cells.get(cellKey(x, y));
+      if (c && (c.width === 0 || c.text?.trim())) return false;
+    }
+    return true;
+  };
+  for (const small of [false, true]) {
+    const rh = small ? 9 : 33, dist = rh + Math.max(13, cell.height * .6);
+    for (const [dx, dy] of [[0, -dist], [-rw - 9, -dist + 8], [rw + 9, -dist + 8], [0, dist], [rw + 9, dist - 8], [-rw - 9, dist - 8]]) {
+      const point = { x: p.x + dx, y: p.y + dy };
+      if (clear(point, rh)) return { dx, dy, small, box: footprint(point, rw, rh) };
+    }
+  }
+  return null;
+}
+
+export function placeLayout(atlas, state, people, holes) {
+  const { world, camera, size, cell, peers, selfId } = state;
+  if (size.width < 190 || size.height < 155) return [];
+  const near = [], out = [];
+  const boxes = [...holes, ...people.map(p => footprint(p, 28, 21))];
+  for (const peer of peers.values()) {
+    if (peer.id === selfId) continue;
+    const q = project(peer, world, camera, cell, size);
+    if (q.inside) boxes.push({ left:q.x - 8, right:q.x + (peer.name?.length || 3) * 11 + 12, top:q.y - 33, bottom:q.y + 16 });
+  }
+  const limit = Math.min(760, size.height * .9);
+  for (const point of atlas) {
+    const q = project(point, world, camera, cell, size);
+    const beyond = Math.hypot(Math.max(0, Math.abs(q.dx) - size.width / 2), Math.max(0, Math.abs(q.dy) - size.height / 2));
+    if (beyond > limit) continue;
+    const p = { ...point, col: point.x, row: point.y, ...q, beyond, dist: Math.hypot(q.dx, q.dy) };
+    (q.inside ? near : out).push(p);
+  }
+  const result = [], order = (a, b) => a.dist - b.dist || a.tier - b.tier;
+  const maxNear = size.height < 470 ? 2 : 3;
+  for (const p of near.sort(order)) {
+    if (blocked(p, boxes, 6, 6)) continue;
+    const room = roomFor(p, state, boxes);
+    if (room) boxes.push(room.box);
+    boxes.push(footprint(p, 9, 9));
+    result.push({ ...p, room });
+    if (result.length === maxNear) break;
+  }
+  const edge = [], maxEdges = size.height < 470 || people.length >= 3 ? 1 : 2;
+  for (const p of out.sort((a,b) => a.beyond - b.beyond || order(a,b))) {
+    const rx = Math.min(62, Math.max(23, p.label.length * 5.4 + 12));
+    const rim = edgePosition(p, size, holes, rx + 6, 18);
+    if (!rim || blocked(rim, boxes, rx, 16) || edge.some(e => Math.cos(e.angle - rim.angle) > .78)) continue;
+    edge.push({ ...p, ...rim });
+    boxes.push(footprint(rim, rx + 12, 24));
+    if (edge.length === maxEdges) break;
+  }
+  return [...result, ...edge];
+}
+
+export function createPlaces(host) {
+  let world, list, shown = [];
+  const active = new Map();
+  return {
+    draw(state, people, holes) {
+      if (world !== state.world) { world = state.world; list = atlas(world); }
+      shown = placeLayout(list, state, people, holes);
+      const used = new Set();
+      for (const p of shown) {
+        const key = p.label + ':' + p.col + ',' + p.row;
+        used.add(key);
+        let node = active.get(key);
+        if (!node) {
+          node = document.createElement('div'); node.className = 'place';
+          const label = document.createElement('span'), name = document.createElement('small');
+          name.textContent = p.label;
+          label.append(placeDrawing(p.art), name);
+          node.append(document.createElement('i'), label);
+          active.set(key, node); host.prepend(node);
+        }
+        node.style.transform = 'translate3d(' + p.x.toFixed(2) + 'px,' + p.y.toFixed(2) + 'px,0)';
+        node.classList.toggle('rim', !p.inside);
+        node.classList.toggle('small', !!p.room?.small);
+        node.lastChild.hidden = p.inside && !p.room;
+        if (p.inside && p.room) {
+          node.lastChild.style.transform = 'translate(' + p.room.dx + 'px,' + p.room.dy + 'px) translate(-50%,-50%)';
+        } else if (!p.inside) {
+          const radius = Math.min(Math.min(54, p.label.length * 5.4 + 3) / Math.abs(Math.cos(p.angle)), 8 / Math.abs(Math.sin(p.angle)));
+          node.firstChild.style.transform = 'rotate(' + p.angle + 'rad) translateX(' + (radius + 2).toFixed(1) + 'px)';
+          node.lastChild.style.transform = 'translate(-50%,-50%)';
+        }
+        if (p.inside) node.firstChild.style.transform = '';
+      }
+      for (const [key, node] of active) if (!used.has(key)) { node.remove(); active.delete(key); }
+    },
+    clear() { for (const node of active.values()) node.remove(); active.clear(); shown = []; },
+    inspect: () => shown.map(({label, col, row, x, y, inside, room}) =>
+      ({ label, col, row, x, y, inside, mode: !inside ? 'rim' : !room ? 'pin' : room.small ? 'label' : 'drawing' })),
+  };
+}
