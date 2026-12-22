@@ -1,15 +1,12 @@
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { cellKey, wrap, occupiedCell } from '../shared/world.js';
+import { cellKey, wrap } from '../shared/world.js';
 import { geography } from '../shared/geography.js';
 import { ResizeStaging, releaseRetired } from './resize-staging.js';
 import { allocate } from './regional-density.js';
 import { residual, idleAnchor } from './geographic-carry.js';
 import { inkArea } from './density.js';
 
-const keyOf = (x,y,size) => wrap(y,size.height)*size.width + wrap(x,size.width);
-const around = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1],[-2,0],[2,0],[0,-2],[0,2]];
-const nudge = [[0,0],[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1],[-2,0],[2,0],[0,-2],[0,2]];
-const occupied = (c) => c && occupiedCell(c);
+import { around, keyOf, nudge, occupied, reconcileEdits } from './regional-edits.js';
 
 // A resize is sparse. Walk connected islands of ink (including explicit spaces,
 // CJK tails and one-cell gaps). Lift neighbours as we walk so lines across both
@@ -91,7 +88,7 @@ export function* layoutSteps(source, from, to) {
       if (!(++count%128)) yield;
     }
   }
-  const tracking = new Map();
+  const tracking = new Map(), blanksAt=new Map();
   function point(x,y,peer) {
     const it = positions.get(keyOf(x,y,from));
     if (it) return {...it.at};
@@ -123,7 +120,7 @@ export function* layoutSteps(source, from, to) {
   // no occupancy and can never replace a character or its continuation.
   for (const old of blanks) {
     const p = point(old.x,old.y), id = cellKey(p.x,p.y);
-    if (!cells.has(id)) cells.set(id,{...old,...p});
+    if (!cells.has(id)) { cells.set(id,{...old,...p}); blanksAt.set(keyOf(old.x,old.y,from),p); }
     if (!(++count%192)) yield;
   }
   for (const it of positions.values()) {
@@ -142,6 +139,9 @@ export function* layoutSteps(source, from, to) {
   }
   return {
     geography:to.geography, cells, ink, point, cursor:peer => point(peer.x,peer.y,peer),
+    revise(dirty) {
+      return reconcileEdits(dirty,{from,to,positions,blanksAt,taken,cells,point,xy},this);
+    },
     settle() {
       for (const [peer,at] of tracking) idleAnchor.set(peer,at);
       tracking.clear();
@@ -159,15 +159,25 @@ export function layout(source, from, to) {
   for (;;) { const next = steps.next(); if (next.done) return next.value; }
 }
 
-// Only the finished scratch table can go live. Any input, expiry, stale epoch,
-// cancellation or unsafe fit while planning invalidates the whole attempt.
-// A rejected attempt consumes no allocation; the next sample tries again.
+// Only the finished scratch table can go live. The snapshot shares immutable
+// cell objects; their replacements are captured until the last possible turn.
+// A stale epoch, too many edits or an unsafe join invalidates the attempt.
 export function reshapeRegion(world, getPeers, controller, decision, { pause=nextTurn, sliceMs=3 } = {}) {
   if (world.resizeJob) return world.resizeJob.done;
-  const from = world.metadata(), epoch = world.epoch, seq = world.seq;
-  const job = { cancelled:false, capture() {} };
+  const from = world.metadata(), epoch = world.epoch, initialInk=world.ink;
+  const initial=[...world.cells.values()], dirty=new Map();
+  let observed=world.seq;
+  const job = { cancelled:false, capture(changes) {
+    if (world.epoch!==epoch || job.cancelled) return;
+    if (world.seq!==observed+1 || world.seq-from.seq>256) {job.cancelled=true;return;}
+    observed=world.seq;
+    for(const c of changes) {
+      dirty.set(keyOf(c.x,c.y,from),c);
+      if(dirty.size>512){job.cancelled=true;break;}
+    }
+  } };
   world.resizeJob = job;
-  const stale = () => job.cancelled || world.epoch !== epoch || world.seq !== seq;
+  const stale = () => job.cancelled || world.epoch !== epoch || world.seq !== observed;
   const deferred = { changed:false,reason:'superseded' };
   job.done = (async () => {
     let staging;
@@ -178,7 +188,7 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
       // A thinner valid change beats a larger unsafe one.
       while (step) {
         to = allocate(from,{...decision,delta:step});
-        const steps = layoutSteps(world.cells.values(),from,to);
+        const steps = layoutSteps(initial,from,to);
         let started = performance.now();
         for (;;) {
           const next = steps.next();
@@ -192,7 +202,7 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
         if (plan) break;
         step = Math.trunc(step/2);
       }
-      if (!plan || plan.ink !== world.ink) return {changed:false,reason:'protected'};
+      if (!plan || plan.ink !== initialInk) return {changed:false,reason:'protected'};
       staging = new ResizeStaging(world.db);
       const pending = plan.cells.values();
       while (true) {
@@ -212,13 +222,23 @@ export function reshapeRegion(world, getPeers, controller, decision, { pause=nex
         if (stale()) return deferred;
       }
       if (stale()) return deferred;
+      // No yield between replay, proof of the final occupancy and SQL swap.
+      const patch=dirty.size ? plan.revise(dirty) : null;
+      if ((dirty.size && !patch) || plan.ink!==world.ink) return deferred;
       const clocks = controller.transaction(decision.key,world.now(),to);
-      plan.install = () => { staging.install(); clocks.install(); };
+      plan.install = () => {
+        if (patch) {
+          for(const c of patch.removals.values()) staging.remove.run(c.x,c.y);
+          for(const c of patch.put.values()) staging.put(c);
+        }
+        staging.install();
+        clocks.install();
+      };
       const result = world.resize(to.width,to.height,getPeers(),{ prepared:plan,seed:0 });
       plan.settle();
       clocks.published();
       await releaseRetired(world.db,job,pause);
-      return Object.assign(result,{ step, preservation:'text' });
+      return Object.assign(result,{ step, preservation:'text', concurrentCells:dirty.size });
     } finally {
       try { await staging?.discard(job,pause); }
       finally { world.resizeJob = null; }

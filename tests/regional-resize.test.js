@@ -79,21 +79,23 @@ test('sparse growth and retreat preserve phrases, colour history, seam-spanning 
   assert.equal(w.db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name LIKE 'resize_%_cells'").get().n,0);
 });
 
-test('an arriving write invalidates staging without losing the new or the old line', async t=>{
+test('an arriving answer keeps both lines together even during a SQL copy', async t=>{
   const w=new World(box);t.after(()=>w.close());
   const controller=new RegionalDensity(w);
   write(w,3488,401,'아직 쓰는 중');
-  let wrote=false;
+  let before;
   const r=await reshapeRegion(w,()=>[],controller,{key,delta:8},{sliceMs:0,pause:async()=>{
-    if (!wrote) {wrote=true;write(w,3491,402,'추가');}
+    if (!before) {write(w,3491,402,'추가');before=w.cells;}
   }});
-  assert.ok(wrote && !r.changed);
-  assert.equal(w.getCell(3488,401).text,'아');
-  assert.equal(w.getCell(3491,402).text,'추');
-  assert.equal(w.width,4096);
+  assert.ok(before && r.changed);
+  assert.equal(r.concurrentCells,4);
+  check(w,before,r);
+  const a=r.mapping(3488,401), b=r.mapping(3491,402);
+  assert.equal(w.getCell(a.x,a.y).text,'아');
+  assert.equal(w.getCell(b.x,b.y).text,'추');
+  assert.deepEqual([b.x-a.x,b.y-a.y],[3,1]);
+  assert.equal(w.width,4104);
   assert.equal(w.resizeJob,null);
-  const before=w.cells;
-  check(w,before,await reshapeRegion(w,()=>[],controller,{key,delta:8}));
 });
 
 test('a fully occupied wrapping line is held instead of cutting a character', t=>{
@@ -131,4 +133,54 @@ test('216 steps including one-tile retreats do not accumulate rounding drift for
     }
   }
   assert.deepEqual(reader,start);
+});
+
+test('two moving fragments joined during the copy abort the swap if their translations differ', async t=>{
+  const w=new World(box);t.after(()=>w.close());
+  const controller=new RegionalDensity(w);
+  write(w,3470,410,'A');
+  write(w,3500,410,'B');
+  let before;
+  const r=await reshapeRegion(w,()=>[],controller,{key,delta:8},{sliceMs:0,pause:async()=>{
+    if (!before) {write(w,3471,410,'가'.repeat(14)+'!','b');before=w.cells;}
+  }});
+  assert.ok(!r.changed && before);
+  assert.equal(w.width,box.width);
+  assert.equal(w.getCell(3471,410).text,'가');
+  assert.equal(w.getCell(3500,410).text,'B');
+  assert.equal(w.resizeJob,null);
+  check(w,before,await reshapeRegion(w,()=>[],controller,{key,delta:8}));
+});
+
+test('new seam tails, edits to existing glyphs and tombstones survive a contraction and reopen', async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'regional-shrink-'));
+  const storagePath=join(dir,'test.db');
+  let w=new World({...box,storagePath});
+  t.after(()=>{w.close();rmSync(dir,{recursive:true,force:true});});
+  const controller=new RegionalDensity(w);
+  await reshapeRegion(w,()=>[],controller,{key,delta:8});
+  write(w,3492,410,'월요일');
+  write(w,w.width-1,w.height-1,'방금');
+  let before;
+  const r=await reshapeRegion(w,()=>[],controller,{key,delta:-8},{sliceMs:0,pause:async()=>{
+    if (before) return;
+    write(w,3493,410,'빛','b');
+    write(w,3493,410,'다','b');
+    write(w,w.width-1,0,'내일','c');
+    write(w,w.width-1,w.height-1,'바람','d');
+    before=new Map(w.cells);
+  }});
+  assert.ok(r.changed && before);
+  assert.equal(w.width,box.width);
+  for(const c of before.values()) if(c.text || !c.width){
+    const p=r.mapping(c.x,c.y);
+    const next=w.getCell(p.x,p.y);
+    assert.equal(next.text,c.text);
+    assert.equal(next.author,c.author);
+    assert.equal(next.version,c.version);
+    if (c.width===2) assert.equal(w.spanAt(p.x,p.y).length,2);
+  }
+  const saved=w.cells;
+  w.close();w=new World({...box,storagePath});
+  assert.deepEqual(w.cells,saved);
 });

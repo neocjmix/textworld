@@ -29,6 +29,9 @@ export function pruneRecords(world, limit = MAINTENANCE_ROWS) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAINTENANCE_ROWS) {
     throw new RangeError('Cleanup page size must be between 1 and ' + MAINTENANCE_ROWS);
   }
+  // Retiring unreferenced tombstones, colours and time buckets can wait
+  // until the scratch copy is gone. Live weathering still uses normal edits.
+  if (world.resizeJob) return false;
   const db = world.db;
   const before = firstFreshVersion(world, world.now() - RETENTION_MS);
   const tombstones = db.prepare(`SELECT x,y FROM cells
