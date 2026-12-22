@@ -57,7 +57,7 @@ async function type(page, text) {
 }
 async function paste(page, text) {
   await page.evaluate(text => navigator.clipboard.writeText(text), text);
-  await page.keyboard.press('Control+v');
+  await page.keyboard.press('ControlOrMeta+v');
   await settle(page);
 }
 async function beforeInput(page, inputType) {

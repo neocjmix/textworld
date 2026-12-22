@@ -9,6 +9,7 @@ import { World, WorldError } from './world.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
 import { Budget, LIMITS, NetworkBudgets, ParticipantPolicy, PolicyError } from './participant-policy.js';
 import { Observer, contains, viewRectangle, validateView } from './visibility.js';
+import { arrival } from './arrival.js';
 import { SpatialSubscriptions } from './spatial-subscriptions.js';
 import { RegionHub } from './regions.js';
 import { WIRE_VERSION } from '../shared/wire.js';
@@ -606,6 +607,15 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           catch { throw new PolicyError('BAD_INPUT', '네이티브 입력 범위를 확인할 수 없습니다.'); }
           measurements.record('input.plan_ms', performance.now() - plannedAt);
           const landing = actor.source === 'public_ws' && actor.hello && message.sequence === 1 && message.action.kind === 'goto';
+          let placement;
+          if (landing && message.action.nearby===true) {
+            const at=plan.next.cursor;
+            const clear=arrival(world,at,spatial.nearArrival(at,actor));
+            if (clear!==at) {
+              plan=actor.input.plan({kind:'goto',...clear},world,world.cells);
+              placement=plan.next.snapshot();
+            }
+          }
           const channel = actor.source === 'public_ws' ? 'input' : 'play';
           const result = policy.acceptCursorPlan(plan, `${peer.id}:${channel}:${message.sequence}`, { landing });
           actor.input.restore(plan.next.snapshot());
@@ -617,7 +627,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           measurements.record('input.context_entries', actor.input.native.entries.length);
           if (message.epoch !== world.epoch) measurements.record('input.after_resize');
           dispatch(actor, result.cells || [], () => send(socket, { type: 'ack', id: message.id, inputSequence: message.sequence, seq: result.seq,
-            viewRevision: hub.nextTick(), epoch: world.epoch, cursor: { x: peer.x, y: peer.y } }), true);
+            viewRevision: hub.nextTick(), epoch: world.epoch, ...(placement ? {placement} : {}), cursor: { x: peer.x, y: peer.y } }), true);
         } else if (message.type === 'jump') { jump(actor); }
         else if (message.type === 'heart') {
           // Spreads from this participant's own cursor; nothing is aimed.

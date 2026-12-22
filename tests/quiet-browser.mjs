@@ -29,7 +29,7 @@ const visit=async (lat,lon,name,palette) => {
   },{name,palette});
   await p.goto('http://127.0.0.1:'+port);
   await p.waitForFunction(q=>{
-    const s=window.textworld?.inspect();return s?.connected && !s.pending && s.cursor.x===q.x && s.cursor.y===q.y;
+    const s=window.textworld?.inspect();return s?.connected && !s.pending && s.cursor.x===q.x && Math.abs(s.cursor.y-q.y)<=4;
   },gpsToCell(lat,lon,app.world));
   return p;
 };

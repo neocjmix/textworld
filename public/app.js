@@ -426,7 +426,7 @@ function cancelComposition() {
   preedit = ''; preeditRange = null;
   schedule();
 }
-function move(x, y, { manual = true, resetPan = true, newOrigin = true, preserveMotion = false, cameraImmediate = false, panView = false, relative = false, home = false } = {}) {
+function move(x, y, { nearby = false, manual = true, resetPan = true, newOrigin = true, preserveMotion = false, cameraImmediate = false, panView = false, relative = false, home = false } = {}) {
   if (!world) return;
   if (!preserveMotion) motion.cancel();
   const next = { x: wrap(x, world.width), y: wrap(y, world.height) };
@@ -435,7 +435,7 @@ function move(x, y, { manual = true, resetPan = true, newOrigin = true, preserve
   cancelComposition();
   const action = home ? { kind: 'home', newOrigin: false } : relative
     ? { kind: 'move', dx: x - cursor.x, dy: y - cursor.y, newOrigin }
-    : { kind: 'goto', ...next };
+    : { kind: 'goto', ...next, ...(nearby ? {nearby:true} : {}) };
   if (!perform(action, { defer: true })) return;
   if (manual) navigationRevision++;
   if (resetPan) panRemainder = { x: 0, y: 0 };
@@ -1031,14 +1031,22 @@ async function locate(initial = false) {
   stopPan();
   if (!world) return;
   const request = ++gpsRequest, revision = navigationRevision;
-  if (!navigator.geolocation) { if (!initial) notice('GPS를 사용할 수 없어 함께 만나는 자리에서 시작합니다.'); return; }
+  const stayNearby = () => {
+    if (!initial || request!==gpsRequest || revision!==navigationRevision || id!==0 || !world) return;
+    const head = cells.get(cellKey(cursor.x,cursor.y));
+    if (head?.text || head?.width===0 || [...peers.values()].some(p=>p.id!==selfId && p.x===cursor.x && p.y===cursor.y)) {
+      move(cursor.x,cursor.y,{manual:false,cameraImmediate:true,nearby:true});
+    }
+  };
+  if (!navigator.geolocation) { if (!initial) notice('GPS를 사용할 수 없어 함께 만나는 자리에서 시작합니다.'); else stayNearby(); return; }
   if (!initial) notice('현재 GPS 위치를 찾고 있습니다.');
   navigator.geolocation.getCurrentPosition(result => {
     if (request !== gpsRequest || (initial && revision !== navigationRevision)) return;
     const point = gpsToCell(result.coords.latitude, result.coords.longitude, world);
-    move(point.x, point.y, { manual: false, cameraImmediate: true });
+    move(point.x, point.y, { manual: false, cameraImmediate: true, nearby: initial });
   }, () => {
     if (request === gpsRequest && !initial) notice('GPS 위치를 얻지 못했습니다. 지도에서 이동해 주세요.');
+    else stayNearby();
   }, { enableHighAccuracy: false, timeout: 8000, maximumAge: initial ? 60000 : 0 });
 }
 function syncSelfAppearance() {
@@ -1338,7 +1346,17 @@ function connect() {
       browserMeasurements.ack(message.id);
       const predicted = actions.get(message.inputSequence)?.prediction;
       if (message.epoch === world.epoch && predicted && message.cursor
-        && (predicted.x !== message.cursor.x || predicted.y !== message.cursor.y)) send({ type: 'sync' });
+        && (predicted.x !== message.cursor.x || predicted.y !== message.cursor.y)) {
+        if (message.placement && actions.get(message.inputSequence)?.action.nearby) {
+          // A keystroke can beat the landing receipt. Rebase its local
+          // prediction on the accepted seat without sending the key twice.
+          try {
+            reconcileInput({state:message.placement,sequence:message.inputSequence});
+            refreshLocalCells();
+            center({timeConstant:60});
+          } catch { send({type:'sync'}); }
+        } else send({ type: 'sync' });
+      }
       if (message.inputSequence) actions.delete(message.inputSequence);
       const operation = pending.get(message.id);
       if (operation && message.epoch === world.epoch && message.viewRevision > viewRevision) {

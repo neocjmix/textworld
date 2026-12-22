@@ -111,6 +111,14 @@ export class SpatialSubscriptions {
     return Math.min(this.registrations.size, count + (this.subscribers.get(before)?.size ?? 0));
   }
 
+  *nearArrival(point,except) {
+    const {world} = this;
+    const bounds = {x:(point.x-10+world.width)%world.width,y:(point.y-4+world.height)%world.height,cols:21,rows:9};
+    for (const key of tilesIn(bounds,world)) for (const other of this.positions.get(key) || []) {
+      if (other!==except && !other.closed && contains(bounds,other.peer.x,other.peer.y,world)) yield other.peer;
+    }
+  }
+
   peersFor(actor) {
     const registration = this.registrations.get(actor);
     const result = [];

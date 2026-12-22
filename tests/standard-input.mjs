@@ -152,7 +152,7 @@ try {
   });
   await scenario('Native clipboard paste inserts plain text through its supplied range', async ({ page, cdp }) => {
     await commit(cdp, 'A'); await page.evaluate(() => navigator.clipboard.writeText('中文\n한글'));
-    await page.keyboard.press('Control+v'); await page.waitForFunction(() => document.getElementById('input').textContent === 'A中文\n한글');
+    await page.keyboard.press('ControlOrMeta+v'); await page.waitForFunction(() => document.getElementById('input').textContent === 'A中文\n한글');
     const s = await state(page); assert.deepEqual(span(s.edits.at(-1)), { before: 'A', start: 1, end: 1, text: '中文\n한글', after: 'A中文\n한글' });
     assert.equal(await page.locator('#input').locator('*').count(), 0);
   });
