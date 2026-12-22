@@ -410,19 +410,21 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .place i { position: absolute; }
 .place:not(.rim) i::after, .place.rim i::after { content: ""; position: absolute; display: block; transform: rotate(45deg); }
 .place:not(.rim) i::after { width: 7px; height: 7px; top: -4px; left: -4px; border: 1px solid; opacity: .45; background: none; }
-.place span { position: absolute; text-align: center; }
+.place span { position: absolute; width: max-content; text-align: center; }
+.place.muted span { opacity: .24; }
 .place svg { display: block; width: 54px; height: 50px; margin: 0 auto; stroke-width: .72; opacity: .68; }
 .place.detail svg { width: 82px; height: 76px; stroke-width: .63; opacity: .84; }
 .place small { display: block; max-width: 110px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font: 500 11px/14px system-ui, sans-serif; letter-spacing: .06em; opacity: .82; }
 .place.rim i::after { width: 4px; height: 4px; left: 0; top: -2.5px; border: 1px solid; border-left: 0; border-bottom: 0; }
-.place.rim svg, .place.small svg { display: none; }
+.place.rim svg { display: none; }
 .place.rim { opacity: .76; }
 .place.rim small { font-size: 10px; max-width: 98px; }
 #viewport:has(#input:focus) .place { opacity: .65; }
 #viewport:has(#input:focus) .place.rim { opacity: .45; }
 @media (prefers-reduced-motion: no-preference) {
   .place { animation: bearing-in .26s ease-out; transition: opacity .18s; }
+  .place span { transition: opacity .22s ease-out; }
 }
 
 /* Keep the paper continuous across the scenery cache and its small cut-out. */

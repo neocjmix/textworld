@@ -100,131 +100,139 @@ export function orientation(world) {
   }};
 }
 
-// A local exception to the spacing rule, within a line of the cursor.
-// Coincident town cells retain the original atlas order.
-function localTown(list,cursor,world) {
+// A thinned town may identify itself at the hand. Keep the current name
+// beyond the entry radius. The overview can still ask for a fresh reading.
+function localTown(list,cursor,world,held,enter=30) {
   if (!cursor) return;
-  let closest=30*30, choice;
+  let best=enter, choice;
   for (const p of townsByAtlas.get(list) || []) {
     const dx=gap(p.x,cursor.x,world.width);
-    if (dx>3) continue;
-    const d=(dx*9)**2+(gap(p.y,cursor.y,world.height)*26)**2;
-    if (d<closest) { choice=p; closest=d; }
+    if (dx>6) continue;
+    const distance=Math.hypot(dx*9,gap(p.y,cursor.y,world.height)*26);
+    const rank=distance-(held===p?54-enter:0);
+    if (!distance) return p;
+    if (rank<best) { choice=p; best=rank; }
   }
   return choice;
 }
 
 const blocked = (p, boxes, rx, ry) => boxes.some(box => p.x + rx > box.left && p.x - rx < box.right && p.y + ry > box.top && p.y - ry < box.bottom);
 const footprint = ({ x, y }, rx, ry) => ({ left: x - rx, right: x + rx, top: y - ry, bottom: y + ry });
-const fits = (p, size, rx, ry) => p.x >= rx && p.x <= size.width - rx && p.y >= ry && p.y <= size.height - ry;
 
-// The pin stays on its GPS cell. Move the caption and the little drawing to an
-// open side, suppressing them before they can cover someone's line.
-function roomFor(p, state, boxes) {
-  const {cell,size}=state;
-  const textWidth = Math.min(58, Math.max(29, (p.title || p.label).length * 5.9 + 6));
-  const clear = (point, rw, rh) => {
-    if (!fits(point, size, rw, rh) || blocked(point, boxes, rw, rh)) return false;
-    return clearPaper(point,rw,rh,state);
-  };
-  const close=p.title && size.height>=470;
-  for (const drawing of close ? [82,54,0] : [54,0]) {
-    const small=!drawing, large=drawing>54;
-    const rw=Math.max(textWidth,large?43:29);
-    const rh = small ? 9 : large ? 47 : 33, dist = rh + Math.max(13, cell.height * .6);
-    for (const [dx, dy] of [[0, -dist], [-rw - 9, -dist + 8], [rw + 9, -dist + 8], [0, dist], [rw + 9, dist - 8], [-rw - 9, dist - 8]]) {
-      const point = { x: p.x + dx, y: p.y + dy };
-      if (clear(point, rw, rh)) return { dx, dy, small, large, box: footprint(point, rw, rh) };
-    }
-  }
-  return null;
+// Each drawing and its caption share one anchor. The map clips at the
+// viewport just like text. Passing hands never enter this calculation.
+function fixedRoom(p, large) {
+  const rx=Math.min(58,Math.max(large?43:29,(p.title || p.label).length*5.9+6));
+  const ry=large?47:33, dy=-ry-16;
+  const center={x:p.x,y:p.y+dy};
+  return {dx:0,dy,large,center,rx,ry,box:footprint(center,rx,ry)};
 }
 
-// One nearby building can replace its city when the player looks closely.
-// Selection is local and reversible, never a link or a teleport destination.
-function closeDetail(atlas,{cursor,world,zoom,cell}) {
-  if (!cursor || zoom<1.4) return;
-  let best, distance=108;
-  for (const p of detailsByAtlas.get(atlas) || []) {
-    if (p.scale*zoom<17.5) continue;
+function closeDetail(list,{cursor,world,zoom,cell},held) {
+  if (!cursor || zoom<1.28) return;
+  let best, rank=108;
+  for (const p of detailsByAtlas.get(list) || []) {
+    const keeping=p===held;
+    if (zoom<(keeping?1.28:1.4) || p.scale*zoom<(keeping?16:17.5)) continue;
     const d=Math.hypot(gap(p.x,cursor.x,world.width)*cell.width,gap(p.y,cursor.y,world.height)*cell.height);
-    if (d<distance) { distance=d;best=p; }
+    if (!d) return p;
+    const cost=d-(keeping?32:0);
+    if (cost<rank) { rank=cost;best=p; }
   }
   return best;
 }
 
-export function placeLayout(atlas, state, people, holes) {
-  const { world, camera, size, cell, peers, selfId, scenery, zoom } = state;
+// Hysteresis is local to this view. Preserve just the previous choices,
+// never screen coordinates, so dragging and torus wraps need no animation.
+export function placeLayout(atlas, state, people, holes, previous=[]) {
+  const { world, camera, size, cell, scenery, zoom } = state;
   if (size.width < 190 || size.height < 155) return [];
-  const near = [], out = [];
-  const town=zoom>=.9 && localTown(atlas,state.cursor,world);
-  let detail=closeDetail(atlas,state);
+  const prior=new Map(previous.map(p=>[p.point,p]));
+  const focus=previous.find(p=>p.focus);
+  const town=zoom>=(focus?.town ? .82 : .9) && localTown(atlas,state.cursor,world,focus?.town,21);
+  let detail=closeDetail(atlas,state,focus?.title && focus.point);
   if (detail && town && detail.district!==town.label &&
       (detail.x!==state.cursor.x || detail.y!==state.cursor.y)) detail=undefined;
-  const boxes = [...holes, ...(state.labels||[]), ...people.map(p => p.box || footprint(p, 28, 21))];
-  for (const peer of peers.values()) {
-    if (peer.id === selfId) continue;
-    const q = project(peer, world, camera, cell, size);
-    if (q.inside) boxes.push(footprint(q,cell.width/2+3,cell.height/2+2));
+  const featured=detail || town;
+  const near=[], out=[];
+  const limit=Math.min(760,size.height*.9);
+  const cx=wrap(camera.x+size.width/(2*cell.width),world.width);
+  const keep=48;
+  function add(point) {
+    if (gap(point.x,cx,world.width)*cell.width>size.width/2+limit+keep+cell.width) return;
+    const last=prior.get(point);
+    const q=project(point,world,camera,cell,size);
+    const beyond=Math.hypot(Math.max(0,Math.abs(q.dx)-size.width/2),Math.max(0,Math.abs(q.dy)-size.height/2));
+    if (beyond>limit+(last?keep:0)) return;
+    const p={...point,point,col:point.x,row:point.y,...q,beyond,dist:Math.hypot(q.dx,q.dy)};
+    if (point===featured) {
+      p.focus=true;
+      p.town=town;
+      if (detail) p.title=detail.district+' · '+detail.label;
+    }
+    // Let the last sliver of the actual illustration scroll away. Another
+    // 18px of travel separates leaving the sheet from entering it again.
+    const room=fixedRoom(p,!!p.title && size.height>=(last?.room?.large?440:470));
+    const pad=last?.inside?18:0;
+    p.inside=q.inside || (room.box.right>=-pad && room.box.left<=size.width+pad &&
+      p.y>=-pad && room.box.top<=size.height+pad);
+    if (p.inside) {
+      p.room=room;
+      near.push(p);
+    } else out.push(p);
   }
-  const limit = Math.min(760, size.height * .9);
-  const shownDetail=detail && project(detail,world,camera,cell,size);
-  if (shownDetail?.inside) near.push({...detail,...shownDetail,col:detail.x,row:detail.y,
-    title:detail.district+' · '+detail.label,dist:-1,beyond:0});
-  const local=town && !shownDetail?.inside && !atlas.includes(town) && project(town,world,camera,cell,size);
-  if (local?.inside) near.push({...town,...local,col:town.x,row:town.y,dist:-1,beyond:0});
+  if (featured && !atlas.includes(featured)) add(featured);
   for (const point of atlas) {
-    if (local?.inside && Math.hypot(gap(point.x,town.x,world.width)*cell.width,
-        gap(point.y,town.y,world.height)*cell.height)<91) continue;
-    if (shownDetail?.inside && (point.label===detail.label || point.label===detail.district ||
-        Math.hypot(gap(point.x,detail.x,world.width)*cell.width,gap(point.y,detail.y,world.height)*cell.height)<91)) continue;
-    if (gap(point.x, wrap(camera.x + size.width / (2 * cell.width), world.width), world.width) * cell.width > size.width / 2 + limit + cell.width) continue;
-    const q = project(point, world, camera, cell, size);
-    const beyond = Math.hypot(Math.max(0, Math.abs(q.dx) - size.width / 2), Math.max(0, Math.abs(q.dy) - size.height / 2));
-    if (beyond > limit) continue;
-    const p = { ...point, col: point.x, row: point.y, ...q, beyond, dist: Math.hypot(q.dx, q.dy) };
-    (q.inside ? near : out).push(p);
+    if (detail && (point.label===detail.label || point.label===detail.district)) continue;
+    add(point);
   }
-  // Most keyword objects rise above their word. Do not lay a landmark over
-  // the roof of a house just because the cells above it are technically blank.
-  const sceneryBoxes = [];
-  if (near.length && scenery) for (const item of scenery) {
+  const sceneryBoxes=[];
+  if (scenery) for (const item of scenery) {
     if (item.ground || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
-    const q = project({ x: item.x / 9 - .5, y: item.y / 26 - .5 }, world, camera, cell, size);
-    const reach = item.members ? 42 : 22;
-    sceneryBoxes.push(footprint({ x: q.x, y: q.y - 17 * zoom }, reach * zoom, 25 * zoom));
+    const q=project({x:item.x/9-.5,y:item.y/26-.5},world,camera,cell,size);
+    const reach=item.members?42:22;
+    sceneryBoxes.push(footprint({x:q.x,y:q.y-17*zoom},reach*zoom,25*zoom));
   }
-  const result = [], order = (a, b) => a.dist - b.dist || a.tier - b.tier;
-  const maxNear = size.height < 470 ? 2 : 3;
-  for (const p of near.sort(order)) {
-    if (blocked(p, boxes, 6, 6)) continue;
-    const room = roomFor(p, state, [...boxes, ...sceneryBoxes]);
-    const pin=clearPaper(p,6,6,state) && !blocked(p,sceneryBoxes,5,5);
-    if (!room && !pin) continue;
-    if (room) boxes.push(room.box);
-    boxes.push(footprint(p, 9, 9));
-    result.push({ ...p, room, pin });
-    if (result.length === maxNear) break;
+  const result=[], boxes=[];
+  const paper={...state,cursor:null};
+  const cost=p=>(p.inside?p.dist:p.beyond)-(prior.get(p.point)?.inside===p.inside?keep:0);
+  const order=(a,b)=>cost(a)-cost(b) || a.dist-b.dist || a.tier-b.tier;
+  const short=size.height<(previous.filter(p=>p.inside).length>=3?440:470);
+  for (const p of near.sort((a,b)=>Number(!!b.focus)-Number(!!a.focus) || order(a,b))) {
+    const {center,rx,ry}=p.room;
+    const margin=prior.get(p.point)?.inside?0:8;
+    if (blocked(p,boxes,6+margin,6+margin) || blocked(center,boxes,rx+margin,ry+margin)) continue;
+    // Ink and roofs can mute an illustration, but cannot move or resize it.
+    p.room.dim=!clearPaper(center,rx,ry,paper) || blocked(center,sceneryBoxes,rx,ry);
+    p.pin=clearPaper(p,6,6,paper) && !blocked(p,sceneryBoxes,5,5);
+    boxes.push(p.room.box,footprint(p,9,9));
+    result.push(p);
+    if (result.length===(short?2:3)) break;
   }
-  const edge = [], maxEdges = size.height < 470 || people.length >= 3 ? 1 : 2;
-  for (const p of out.sort((a,b) => a.beyond - b.beyond || order(a,b))) {
-    const rx = Math.min(62, Math.max(23, p.label.length * 5.4 + 12));
-    const rim = edgePosition(p, size, holes, rx + 6, 18);
-    if (!rim || !clearPaper(rim,rx,10,state) || blocked(rim, sceneryBoxes,rx,12) || blocked(rim, boxes, rx, 16) || edge.some(e => Math.cos(e.angle - rim.angle) > .78)) continue;
-    edge.push({ ...p, ...rim });
-    boxes.push(footprint(rim, rx + 12, 24));
-    if (edge.length === maxEdges) break;
+  boxes.push(...holes,...(state.labels||[]),...people.map(p=>p.box || footprint(p,28,21)));
+  const edge=[], maxEdges=short || people.length>=3?1:2;
+  for (const p of out.sort(order)) {
+    const held=prior.get(p.point)?.inside===false;
+    const rx=Math.min(62,Math.max(23,p.label.length*5.4+12));
+    const rim=edgePosition(p,size,holes,rx+6,18);
+    const pad=held?0:5;
+    if (!rim || !clearPaper(rim,rx+pad,10+pad,state) || blocked(rim,sceneryBoxes,rx+pad,12+pad) ||
+        blocked(rim,boxes,rx+pad,16+pad) || edge.some(e=>Math.cos(e.angle-rim.angle)>(held ? .84 : .78))) continue;
+    edge.push({...p,...rim});
+    boxes.push(footprint(rim,rx+12,24));
+    if (edge.length===maxEdges) break;
   }
-  return [...result, ...edge];
+  return [...result,...edge];
 }
 
 export function createPlaces(host) {
-  let world, list, shown = [];
+  let list, shown = [];
   const active = new Map();
   return {
     draw(state, people, holes) {
-      if (world !== state.world) { world = state.world; list = atlas(world); }
-      shown = placeLayout(list, state, people, holes);
+      const next=atlas(state.world);
+      if (list!==next) { list=next; shown=[]; }
+      shown = placeLayout(list,state,people,holes,shown);
       const used = new Set();
       for (const p of shown) {
         const key = (p.title || p.label) + ':' + p.col + ',' + p.row;
@@ -240,23 +248,22 @@ export function createPlaces(host) {
         }
         node.style.transform = 'translate3d(' + p.x.toFixed(2) + 'px,' + p.y.toFixed(2) + 'px,0)';
         node.classList.toggle('rim', !p.inside);
-        node.classList.toggle('small', !!p.room?.small);
+        node.classList.toggle('muted', !!p.room?.dim);
         node.classList.toggle('detail', !!p.room?.large);
         node.firstChild.hidden = p.inside && !p.pin;
-        node.lastChild.hidden = p.inside && !p.room;
-        if (p.inside && p.room) {
-          node.lastChild.style.transform = 'translate(' + p.room.dx + 'px,' + p.room.dy + 'px) translate(-50%,-50%)';
-        } else if (!p.inside) {
+        if (p.inside) {
+          node.firstChild.style.transform = '';
+          node.lastChild.style.transform = 'translate(-50%,-50%) translateY(' + p.room.dy + 'px)';
+        } else {
           const radius = Math.min(Math.min(54, p.label.length * 5.4 + 3) / Math.abs(Math.cos(p.angle)), 8 / Math.abs(Math.sin(p.angle)));
           node.firstChild.style.transform = 'rotate(' + p.angle + 'rad) translateX(' + (radius + 2).toFixed(1) + 'px)';
           node.lastChild.style.transform = 'translate(-50%,-50%)';
         }
-        if (p.inside) node.firstChild.style.transform = '';
       }
       for (const [key, node] of active) if (!used.has(key)) { node.remove(); active.delete(key); }
     },
     clear() { for (const node of active.values()) node.remove(); active.clear(); shown = []; },
-    inspect: () => shown.map(({label, col, row, x, y, inside, room}) =>
-      ({ label, col, row, x, y, inside, mode: !inside ? 'rim' : !room ? 'pin' : room.small ? 'label' : 'drawing' })),
+    inspect: () => shown.map(({label, col, row, x, y, inside}) =>
+      ({ label, col, row, x, y, inside, mode: inside ? 'drawing' : 'rim' })),
   };
 }

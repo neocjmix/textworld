@@ -25,23 +25,31 @@ test('atlas spacing goes from continents to capitals to cities and landmark deta
   assert.ok(places(65536).some(p => p.label === '경복궁'));
 });
 
-test('place pens leave ink, the cursor, peers and their bearings alone', () => {
+test('hands cross a stationary city, while words and roofs soften it and bearings take priority', () => {
   const points = atlas(base);
   const markers = placeLayout(points, state, [], []);
   const own = markers.find(p => p.label === '서울');
-  assert.ok(own.room && !own.room.small);
-  assert.equal(own.pin,false,'no diamond on the local caret');
+  assert.ok(own.pin && !own.room.dim);
+  assert.equal(own.room.dx,0);
   assert.ok(markers.filter(p => !p.inside).length <= 2);
   const other = {x:seoul.x,y:seoul.y,id:'other',name:'옆사람'};
-  assert.ok(!placeLayout(points, {...state,peers:new Map([['other',other]])},[],[]).some(p=>p.label==='서울'));
+  const here=extra=>placeLayout(points,{...state,...extra},[],[],markers).find(p=>p.label==='서울');
+  assert.deepEqual(here({peers:new Map([['other',other]])}).room,own.room);
+  for (let dy=-3;dy<=0;dy++) {
+    const cursor={x:seoul.x,y:seoul.y+dy};
+    const labels=[{left:139,right:255,top:300,bottom:390}];
+    const q=here({cursor,labels});
+    assert.deepEqual(q.room,own.room);
+    assert.ok(q.pin);
+  }
   const edge = markers.find(p => !p.inside);
   assert.ok(!placeLayout(points,state,[edge],[]).some(p => p.label === edge.label));
   const cells = new Map();
   for (let i = -11; i <= 11; i++) for (let j = -6; j <= 6; j++) cells.set(cellKey(seoul.x+i, seoul.y+j),{text:'가'});
-  assert.ok(!placeLayout(points,{...state,cells},[],[]).some(p=>p.label==='서울'), 'yield a completely full street to its ink');
+  assert.equal(here({cells}).pin,false);
+  assert.deepEqual(here({cells}).room,{...own.room,dim:true});
   const roof = {x:(seoul.x+.5)*9,y:seoul.y*26,kind:'house'};
-  const moved = placeLayout(points,{...state,scenery:[roof]},[],[]).find(p=>p.label==='서울');
-  assert.ok(!moved.room || moved.room.dy > 0 || moved.room.small);
+  assert.deepEqual(here({scenery:[roof]}).room,{...own.room,dim:true});
 });
 
 test('the other writer’s name moves below the cursor when it would cover a question', async () => {
@@ -100,10 +108,10 @@ test('a town underfoot keeps its own name on the paper and the torus even when i
       assert.equal(names.nearby(cursor),name);
       const shown=placeLayout(list,local,[],[]);
       assert.equal(shown[0].label,name);
-      assert.equal(shown[0].pin,false);
+      assert.equal(shown[0].pin,true);
       assert.ok(shown.filter(p=>p.inside).length<=3);
       const people=new Map([['walker',{...cursor,id:'walker'}]]);
-      assert.ok(!placeLayout(list,{...local,peers:people},[],[]).some(p=>p.label===name));
+      assert.deepEqual(placeLayout(list,{...local,peers:people},[],[],shown)[0].room,shown[0].room);
     }
   }
 });
@@ -120,5 +128,54 @@ test('a large landmark yields to paper and gives a short viewport its normal siz
   assert.equal(view(380).room.large,false);
   const cells=new Map();
   for(let dx=-8;dx<=8;dx++) for(let dy=-3;dy<=3;dy++) cells.set(cellKey(at.x+dx,at.y+dy),{text:'글'});
-  assert.equal(view(844,cells),undefined);
+  assert.deepEqual(view(844,cells).room,{...view(844).room,dim:true});
+});
+
+test('zoom, panning, town selection and competing cities have separate entry and exit thresholds',()=>{
+  const world={width:4143,height:2095,projection:1,geography:[[3488,416,17,17],[3552,416,30,30]]};
+  const {x,y}=gpsToCell(37.5665,126.978,world);
+  const list=atlas(world);
+  let last=[];
+  function draw(dx,dy,zoom=1) {
+    const cell={width:9*zoom,height:26*zoom};
+    const cursor={x:Math.round(x+dx),y:Math.round(y+dy)};
+    const camera={x:x+dx+.5-195/cell.width,y:y+dy+.5-366/cell.height};
+    last=placeLayout(list,{...state,world,camera,cell,zoom,cursor},[],[],last);
+    return last.filter(p=>p.inside).map(p=>p.label);
+  }
+  assert.equal(draw(0,0,1.39)[0],'서울');
+  for (let i=0;i<10;i++) {
+    assert.equal(draw(0,0,1.41)[0],'경복궁');
+    assert.equal(draw(0,0,1.39)[0],'경복궁');
+  }
+  assert.equal(draw(0,0,1.26)[0],'서울');
+  for (const side of [-1,1]) {
+    const at=side*195/9;
+    draw(at,0);
+    for (let i=0;i<12;i++) {
+      assert.ok(draw(at+side*(i%2?4.2:2.7),0).includes('서울'));
+    }
+    assert.ok(!draw(at+side*8,0).includes('서울'));
+    assert.ok(last.some(p=>!p.inside));
+  }
+  draw(0,4);
+  assert.equal(draw(0,3)[0],'성남');
+  for (let i=0;i<12;i++) assert.equal(draw(0,i%2?4:3)[0],'성남');
+  assert.equal(draw(0,0)[0],'서울');
+});
+
+test('a city leaving the viewport waits for the drawing to clear before becoming an edge caption',()=>{
+  const list=[{...seoul,label:'서울',tier:1}];
+  let last=[];
+  const at=x=>{
+    const view={...state,camera:{...camera,x:seoul.x+.5-x/9}};
+    last=placeLayout(list,view,[],[],last);
+    return last[0]?.inside;
+  };
+  assert.ok(at(40));
+  assert.ok(at(-28));
+  assert.ok(at(-44));
+  assert.equal(at(-52),false);
+  assert.equal(at(-33),false);
+  assert.equal(at(-26),true);
 });
