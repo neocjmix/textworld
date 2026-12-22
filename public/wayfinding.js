@@ -1,7 +1,7 @@
 import { createTraceLayer } from './trace-marks.js';
 import { REGION, chunkColumns } from '../shared/regions.js';
 import { profileColor } from '../shared/profile-colors.js';
-import { edgePosition, project } from './paper-projection.js';
+import { edgePosition, project, clearBearing } from './paper-projection.js';
 export { edgePosition, project } from './paper-projection.js';
 
 const turn = Math.PI * 2, sectors = 24;
@@ -86,6 +86,7 @@ export function createWayfinding(host, repaint) {
       }
       node.hidden = false;
       node.classList.toggle('distant', p.approximate);
+      node.classList.toggle('over-ink', !!p.crowded);
       node.style.transform = 'translate3d(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px,0)';
       node.style.color = p.color;
       const text = p.count > 1 ? (p.count > 99 ? '99+' : String(p.count)) : '';
@@ -111,6 +112,8 @@ export function createWayfinding(host, repaint) {
       }
       const agents = this.agents(state.regions);
       const people = agents ? offscreenPeople({ ...state, holes, bins, agents }) : [];
+      for (let i=0;i<people.length;i++)
+        people[i]=clearBearing(people[i],state,holes,21,18,people.slice(0,i));
       paint(people);
       const marks = traces.draw(state, people, holes);
       places?.draw(state, marks.length ? [...people, ...marks] : people, holes);

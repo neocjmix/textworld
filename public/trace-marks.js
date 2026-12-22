@@ -3,7 +3,7 @@ import { createReplyMemory } from './reply-memory.js';
 import { cellKey, wrap } from '../shared/world.js';
 import { REGION, chunkColumns } from '../shared/regions.js';
 import { profileColor } from '../shared/profile-colors.js';
-import { project, edgePosition } from './paper-projection.js';
+import { project, edgePosition, clearBearing } from './paper-projection.js';
 
 const ns = 'http://www.w3.org/2000/svg';
 const hue = index => profileColor(index)?.ink || '#535e65';
@@ -104,8 +104,10 @@ export function traceMarks(state, data, people, holes, memory) {
   const weight=p=>p.unseen ? -1 : p.second ? 1 : 0;
   if (people.length < 3) for (const p of bearings.sort((a,b) => weight(a)-weight(b) || Math.hypot(a.dx,a.dy)-Math.hypot(b.dx,b.dy))) {
     if (marks.length && !p.unseen) break;
-    const pos = edgePosition(p, size, holes, 22, 18);
-    if (pos && !people.some(q => closeTo(pos,q)) && !marks.some(q=>closeTo(pos,q))) {
+    const rim = edgePosition(p,size,holes,22,18);
+    if (!rim) continue;
+    const pos = clearBearing(rim,state,holes,22,18,[...people,...marks]);
+    if (!pos.crowded && !people.some(q => closeTo(pos,q)) && !marks.some(q=>closeTo(pos,q))) {
       marks.push({ ...pos, key:'rim', first:p.color, edge:true, second:p.second, unseen:!!p.unseen, paired:!!p.second });
       break;
     }

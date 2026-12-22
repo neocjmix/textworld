@@ -30,6 +30,7 @@ test('place pens leave ink, the cursor, peers and their bearings alone', () => {
   const markers = placeLayout(points, state, [], []);
   const own = markers.find(p => p.label === '서울');
   assert.ok(own.room && !own.room.small);
+  assert.equal(own.pin,false,'no diamond on the local caret');
   assert.ok(markers.filter(p => !p.inside).length <= 2);
   const other = {x:seoul.x,y:seoul.y,id:'other',name:'옆사람'};
   assert.ok(!placeLayout(points, {...state,peers:new Map([['other',other]])},[],[]).some(p=>p.label==='서울'));
@@ -37,7 +38,7 @@ test('place pens leave ink, the cursor, peers and their bearings alone', () => {
   assert.ok(!placeLayout(points,state,[edge],[]).some(p => p.label === edge.label));
   const cells = new Map();
   for (let i = -11; i <= 11; i++) for (let j = -6; j <= 6; j++) cells.set(cellKey(seoul.x+i, seoul.y+j),{text:'가'});
-  assert.ok(!placeLayout(points,{...state,cells},[],[]).find(p=>p.label==='서울').room);
+  assert.ok(!placeLayout(points,{...state,cells},[],[]).some(p=>p.label==='서울'), 'yield a completely full street to its ink');
   const roof = {x:(seoul.x+.5)*9,y:seoul.y*26,kind:'house'};
   const moved = placeLayout(points,{...state,scenery:[roof]},[],[]).find(p=>p.label==='서울');
   assert.ok(!moved.room || moved.room.dy > 0 || moved.room.small);

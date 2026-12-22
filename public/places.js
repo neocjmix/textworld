@@ -1,8 +1,8 @@
 import { CHART,cellChart } from '../shared/geography.js';
 import { CITIES } from './place-points.js';
 import { placeDrawing } from './place-art.js';
-import { gpsToCell, wrap, cellKey } from '../shared/world.js';
-import { edgePosition, project } from './paper-projection.js';
+import { gpsToCell, wrap } from '../shared/world.js';
+import { edgePosition, project, clearPaper } from './paper-projection.js';
 
 export const CONTINENTS = [
   ['아시아', 39, 97, 0], ['유럽', 50, 15, 0], ['아프리카', 6, 20, 0],
@@ -76,19 +76,12 @@ const fits = (p, size, rx, ry) => p.x >= rx && p.x <= size.width - rx && p.y >= 
 
 // The pin stays on its GPS cell. Move the caption and the little drawing to an
 // open side, suppressing them before they can cover someone's line.
-function roomFor(p, { cell, world, cells, size, cursor }, boxes) {
+function roomFor(p, state, boxes) {
+  const {cell,size}=state;
   const rw = Math.min(58, Math.max(29, p.label.length * 5.5 + 6));
   const clear = (point, rh) => {
     if (!fits(point, size, rw, rh) || blocked(point, boxes, rw, rh)) return false;
-    const sx = p.col + (point.x - p.x) / cell.width, sy = p.row + (point.y - p.y) / cell.height;
-    const mx = rw / cell.width + .49, my = rh / cell.height + .46;
-    for (let j = Math.ceil(sy - my); j <= sy + my; j++) for (let i = Math.ceil(sx - mx); i <= sx + mx; i++) {
-      const x = wrap(i, world.width), y = wrap(j, world.height);
-      if (x === cursor.x && y === cursor.y) return false;
-      const c = cells.get(cellKey(x, y));
-      if (c && (c.width === 0 || c.text?.trim())) return false;
-    }
-    return true;
+    return clearPaper(point,rw,rh,state);
   };
   for (const small of [false, true]) {
     const rh = small ? 9 : 33, dist = rh + Math.max(13, cell.height * .6);
@@ -133,16 +126,18 @@ export function placeLayout(atlas, state, people, holes) {
   for (const p of near.sort(order)) {
     if (blocked(p, boxes, 6, 6)) continue;
     const room = roomFor(p, state, [...boxes, ...sceneryBoxes]);
+    const pin=clearPaper(p,6,6,state) && !blocked(p,sceneryBoxes,5,5);
+    if (!room && !pin) continue;
     if (room) boxes.push(room.box);
     boxes.push(footprint(p, 9, 9));
-    result.push({ ...p, room });
+    result.push({ ...p, room, pin });
     if (result.length === maxNear) break;
   }
   const edge = [], maxEdges = size.height < 470 || people.length >= 3 ? 1 : 2;
   for (const p of out.sort((a,b) => a.beyond - b.beyond || order(a,b))) {
     const rx = Math.min(62, Math.max(23, p.label.length * 5.4 + 12));
     const rim = edgePosition(p, size, holes, rx + 6, 18);
-    if (!rim || blocked(rim, boxes, rx, 16) || edge.some(e => Math.cos(e.angle - rim.angle) > .78)) continue;
+    if (!rim || !clearPaper(rim,rx,10,state) || blocked(rim, sceneryBoxes,rx,12) || blocked(rim, boxes, rx, 16) || edge.some(e => Math.cos(e.angle - rim.angle) > .78)) continue;
     edge.push({ ...p, ...rim });
     boxes.push(footprint(rim, rx + 12, 24));
     if (edge.length === maxEdges) break;
@@ -173,6 +168,7 @@ export function createPlaces(host) {
         node.style.transform = 'translate3d(' + p.x.toFixed(2) + 'px,' + p.y.toFixed(2) + 'px,0)';
         node.classList.toggle('rim', !p.inside);
         node.classList.toggle('small', !!p.room?.small);
+        node.firstChild.hidden = p.inside && !p.pin;
         node.lastChild.hidden = p.inside && !p.room;
         if (p.inside && p.room) {
           node.lastChild.style.transform = 'translate(' + p.room.dx + 'px,' + p.room.dy + 'px) translate(-50%,-50%)';

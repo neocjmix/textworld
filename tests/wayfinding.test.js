@@ -70,3 +70,19 @@ test('horizon is opt-in, anonymous outside, bounded, quiet when unchanged and cl
   tick(); tick();
   assert.deepEqual(entries.slice(1), [[1, ['horizon', 42, [], []]]]);
 });
+
+test('the same ray can rest beside a word without changing direction or losing its count',async()=>{
+  const {clearBearing,clearPaper}=await import('../public/paper-projection.js');
+  const p={...edgePosition({dx:300,dy:0},size,[],21,18),count:3};
+  const cells=new Map([['19,0',{width:0,text:''}]]);
+  const state={world,size,cell,camera,cells};
+  assert.equal(clearPaper(p,18,13,state),false);
+  const shifted=clearBearing(p,state,[],21,18);
+  assert.ok(!shifted.crowded && clearPaper(shifted,18,13,state));
+  assert.equal(shifted.count,3);
+  assert.equal(shifted.angle,p.angle);
+  assert.ok(Math.abs(shifted.y-p.y)<=36);
+  for(let j=-3;j<=3;j++) cells.set('19,'+((j+2048)%2048),{width:1,text:'!'});
+  assert.ok(clearBearing(p,state,[],21,18).crowded);
+  assert.equal(clearPaper({x:186,y:396},3,3,{...state,cells:new Map([['4095,2047',{width:2,text:'덮'}]])}),false);
+});

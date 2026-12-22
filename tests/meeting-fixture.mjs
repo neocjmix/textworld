@@ -8,9 +8,30 @@ const browser=process.env.ENGINE==='webkit' ? await webkit.launch() : await chro
 const shots=process.env.SHOTS;
 const errors=[];
 async function snap(p,name){
-  if (!shots)return;
-  await mkdir(shots,{recursive:true});
-  await p.screenshot({path:shots+'/'+name+'.png',scale:'css'});
+  if (shots) await mkdir(shots,{recursive:true});
+  const pixels=await p.screenshot({...(shots?{path:shots+'/'+name+'.png'}:{}),scale:'css'});
+  // An overflowing SVG can have a perfectly normal DOM while WebKit clips
+  // everything outside its 1px filter box. Read the actual composited image.
+  const colors=await p.evaluate(async data=>{
+    const layer=document.querySelector('.trace-mark');
+    if (!layer) return -1;
+    const image=new Image();
+    image.src='data:image/png;base64,'+data;
+    await image.decode();
+    const {left,top}=layer.getBoundingClientRect();
+    const ctx=document.createElement('canvas').getContext('2d');
+    const wide=layer.classList.contains('edge') || layer.classList.contains('sprig');
+    const x=Math.round(left)-(wide?13:6), y=Math.round(top)-(wide?16:6);
+    ctx.drawImage(image,-x,-y);
+    const {data:rgba}=ctx.getImageData(0,0,wide?26:10,wide?32:27);
+    let count=0;
+    for(let i=0;i<rgba.length;i+=4) {
+      const r=rgba[i], g=rgba[i+1], b=rgba[i+2];
+      if(Math.max(r,g,b)-Math.min(r,g,b)>30) count++;
+    }
+    return count;
+  },pixels.toString('base64'));
+  if (colors<5) throw new Error(name+' did not actually paint a trace ('+colors+' coloured pixels)');
 }
 async function context(name,palette) {
   const ctx=await browser.newContext({...devices[process.env.ENGINE==='webkit'?'iPhone 13':'Pixel 7'],viewport:{width:390,height:844},screen:{width:390,height:844},deviceScaleFactor:2,

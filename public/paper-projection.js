@@ -1,4 +1,4 @@
-import { wrap } from '../shared/world.js';
+import { wrap, cellKey } from '../shared/world.js';
 
 // The ray follows the nearest copy in each axis of the torus. Its angle is
 // measured on the paper, whose rows are much taller than its columns.
@@ -28,4 +28,36 @@ export function edgePosition({ dx, dy }, { width, height }, holes = [], rx = 17,
     if (entry >= 0 && entry < t && entry < Math.min(exitX, exitY)) t = entry;
   }
   return { x: cx + dx * t, y: cy + dy * t, angle: Math.atan2(dy, dx) };
+}
+
+// A rectangle on the glass may cover a glyph head OR its wide continuation,
+// including the neighbouring copy of a seam. Probe only the affected columns.
+export function clearPaper({x,y}, rx, ry, {cells,cursor,cell,world,camera}) {
+  if (!cells || !cell || !camera) return true;
+  const x0=Math.floor(camera.x+(x-rx)/cell.width), x1=Math.floor(camera.x+(x+rx-.01)/cell.width);
+  const y0=Math.floor(camera.y+(y-ry)/cell.height), y1=Math.floor(camera.y+(y+ry-.01)/cell.height);
+  for (let row=y0;row<=y1;row++) for(let col=x0;col<=x1;col++) {
+    const cx=wrap(col,world.width), cy=wrap(row,world.height);
+    const c=cells.get(cellKey(cx,cy));
+    if (cx===cursor?.x && cy===cursor?.y || c && (c.width===0 || c.text?.trim())) return false;
+  }
+  return true;
+}
+
+// A person's arrow keeps its heading. Slide its foot by at most 10.5 degrees
+// within the same edge to miss a word. A fully inked edge gets a tiny tip.
+export function clearBearing(p,state,holes,rx,ry,avoid=[]) {
+  const {size}=state;
+  const clear=q=>q && !avoid.some(other=>Math.abs(q.x-other.x)<36 && Math.abs(q.y-other.y)<27)
+    && clearPaper(q,rx-3,ry-5,state);
+  if (clear(p)) return p;
+  const radius=Math.hypot(p.x-size.width/2,p.y-size.height/2);
+  for (const amount of [14,-14,26,-26,31,-31]) {
+    const k=amount/radius;
+    if (Math.abs(k)>.18) continue;
+    const angle=p.angle+k;
+    const q=edgePosition({dx:Math.cos(angle),dy:Math.sin(angle)},size,holes,rx,ry);
+    if (q && Math.hypot(q.x-p.x,q.y-p.y)<44 && clear(q)) return {...p,x:q.x,y:q.y};
+  }
+  return {...p,crowded:true};
 }
