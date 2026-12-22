@@ -20,6 +20,7 @@ import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
 import { RegionStore, decodeBinary } from '/shared/regions.js';
+import { createWayfinding } from './wayfinding.js';
 import { createOverview, progressForZoom } from './overview.js';
 import { haptic } from './haptic.js';
 import { buildScene } from './things-scene.js';
@@ -167,10 +168,12 @@ function showOverviewMark(shown) {
   if (own) overviewWordmark.style.setProperty('--me', own);
   overviewMark.classList.toggle('shown', shown);
 }
+const wayfinding = createWayfinding($('wayfinding'), schedule);
 const overview = createOverview({ host: $('viewport'), onTransition: side => { haptic(); showOverviewMark(side); },
   state: () => ({ world, cursor, selfColor: peers.get(selfId)?.color, cursorScreen: cursorScreen() }),
   onActive(active) {
     $('overview-toggle').setAttribute('aria-pressed', String(active));
+    $('wayfinding').hidden = active;
     if (active) { stopPan(); cancelComposition(); }
   } });
 let lastJump = -Infinity;
@@ -541,6 +544,7 @@ function draw(cameraFrame = false) {
   const d = dimensions(), v = visible();
   peerCursors.draw(peers, selfId, world, camera, v, d);
   drawThings(d, dpr);
+  wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size });
   const startX = Math.floor(camera.x), startY = Math.floor(camera.y);
   const fonts = { normal: `${18 * zoom}px ${mapFont}`, compact: `${9 * zoom}px ${mapFont}`, current: null };
   const glyphs = [], cursors = [];
@@ -1105,7 +1109,7 @@ $('share').onclick = async event => {
   restorePointerTyping(event);
 };
 function connection(value) {
-  if (!value) stopPan();
+  if (!value) { stopPan(); wayfinding.reset(); }
   connected = value;
   const editable = value ? 'true' : 'false';
   if (input.contentEditable !== editable) input.contentEditable = editable;
@@ -1145,6 +1149,7 @@ function syncRegionAges() {
   thingsDirty = true;
 }
 function installRegions(message) {
+  wayfinding.reset();
   regions = new RegionStore({ geometry: { cols: message.regions.cols, rows: message.regions.rows } });
   regions.reset(message.world);
   regions.subscribe(message.regions.list);
@@ -1222,6 +1227,10 @@ function connect() {
       value = decoded.snapshot;
     } else value = JSON.parse(event.data);
     if (Array.isArray(value) && value[0] === 'tw3') return receiveRegionList(value);
+    if (Array.isArray(value) && value[0] === 'horizon') {
+      if (value[1] === world?.epoch) wayfinding.receive(value);
+      return;
+    }
     const message = value;
     inputTrace?.received(message);
     if (message.type === 'snapshot') {
@@ -1269,7 +1278,7 @@ function connect() {
       if (!wasConnected) browserMeasurements.connected();
       if (!sameSession) {
         const view = requestedView();
-        send({ type: 'hello', wireVersion: WIRE_VERSION, view, ...(profilePreference ? { name: profilePreference.name, ...(profilePreference.palette == null ? {} : { palette: profilePreference.palette }) } : {}) });
+        send({ type: 'hello', horizon: true, wireVersion: WIRE_VERSION, view, ...(profilePreference ? { name: profilePreference.name, ...(profilePreference.palette == null ? {} : { palette: profilePreference.palette }) } : {}) });
         sentView = JSON.stringify(view);
       } else reportView({ immediate: true });
       if (firstSnapshot) {
@@ -1408,7 +1417,7 @@ setInterval(() => { if (!document.hidden) clientUpdate.attempt(); }, 15_000);
 setInterval(() => { if (!document.hidden) checkForUpdate(); }, UPDATE_CHECK_MS);
 $('update-button').addEventListener('click', () => clientUpdate.attempt({ force: true }));
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ selfId, update: clientUpdate.state, regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, thingSprites: (things.rendered ?? 0) + (things.restored ?? 0), thingsRestored: things.restored ?? 0, cursorVerticalFraction: cursorVerticalFraction(), fontReady, overview: overview.inspect() }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ selfId, update: clientUpdate.state, regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, thingSprites: (things.rendered ?? 0) + (things.restored ?? 0), thingsRestored: things.restored ?? 0, cursorVerticalFraction: cursorVerticalFraction(), fontReady, discovery: wayfinding.inspect(), overview: overview.inspect() }) };
 if (new URLSearchParams(location.search).get('input-trace') === '1') {
   import('./input-trace.js').then(({ enableInputTrace }) => {
     inputTrace = enableInputTrace({ input, notice, state: () => ({ cursor, composing, pending: pending.size, nativeContext, lead: nativeInput.lead }) });

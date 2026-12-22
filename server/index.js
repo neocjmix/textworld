@@ -26,6 +26,7 @@ import { expire, EXPIRY_BATCH } from './expiration.js';
 import { attachWeathering, weatheringConfig } from './weathering/runtime.js';
 import { pruneRecords } from './retention.js';
 import { DENSITY } from './density.js';
+import { horizonPackets } from './horizon.js';
 import { createOverview, createPresence } from './overview.js';
 import { adaptOnline, stopResize } from './resize-online.js';
 import { localContinuity } from './local-continuity.js';
@@ -226,6 +227,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       regions: { cols: REGION.cols, rows: REGION.rows, list: result.list, now: world.now() } };
     writeFrames(socket, encodeSnapshot(head, result.list.map(index => hub.snapshot(index))));
     actor.lastSnapshotEpoch = world.epoch;
+    actor.lastHorizon = null;
   };
   const send = (socket, message) => {
     if (message.type === 'error') measurements.record(message.status === 429 ? 'ws.error_429' : 'ws.error_other');
@@ -551,6 +553,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         if (message.type === 'hello') {
           if (actor.hello) return;
           actor.hello = true;
+          actor.horizon = message.horizon === true && actor.source === 'public_ws';
           if (message.wireVersion !== undefined && message.wireVersion !== WIRE_VERSION) throw new PolicyError('CLIENT_UPDATE_REQUIRED', '새로고침해 주세요.', {status:409});
           const view = message.view && validateView(message.view);
           if (message.x !== undefined || message.y !== undefined) policy.acceptMove({ x: message.x, y: message.y, epoch: world.epoch });
@@ -644,6 +647,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   };
   const measurementTimer=metricsEnabled?setInterval(()=>{sampleMeasurements();measurements.flush();},60000):null;
   measurementTimer?.unref();
+  const horizon = setInterval(() => horizonPackets(world, clients, actors, hub, writeEncoded), 900);
+  horizon.unref?.();
   const heartbeat = setInterval(() => {
     networks.prune();
     for (const [socket, actor] of clients) {
@@ -709,7 +714,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       }
       closing = true;
       await Promise.all(restarts);
-      hub.close(); clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
+      hub.close(); clearInterval(horizon); clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
       await live?.close();
       await gmMCP?.close();
       await gm?.close();
