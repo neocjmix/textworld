@@ -32,3 +32,22 @@ test('GM renews its bounded action session at its current location', async () =>
     assert.deepEqual(bot.state().cursor, { x: 19, y: 7 });
   } finally { await bot.close(); world.close(); }
 });
+
+test('the resident rests a poll after the initial trip to its territory',async()=>{
+  const {KOREA}=await import('../server/gm-bot.js');
+  const world=new World({width:4096,height:2048});
+  let start,elapsed;
+  const bot=createGMBot({token:'local',world,territory:KOREA,random:()=>.1,
+    publish(){},presence(){},peers:()=>[],
+    createActor(name,position) {
+      start=performance.now();
+      return {peer:{id:'gm',name,...position},closed:false};
+    },
+    runner:{async run() {elapsed??=performance.now()-start;return {status:'completed'};},cancel(){}},
+    removeActor(actor){actor.closed=true;},
+  });
+  try {
+    for(let i=0;i<50 && elapsed===undefined;i++)await wait(100);
+    assert.ok(elapsed>=240,'first action after '+elapsed+' ms');
+  } finally {await bot.close();world.close();}
+});

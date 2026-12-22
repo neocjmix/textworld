@@ -250,8 +250,13 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
     try {
       if (!actor || actor.closed) {
         const r = area();
-        actor = createActor(current.config.identity.name, resumePosition ?? (r ? r.point(random) : undefined));
+        const arrival=resumePosition ?? (r ? r.point(random) : undefined);
+        actor = createActor(current.config.identity.name, arrival);
         resumePosition = undefined;
+        // The initial trip from the centre can spend a whole movement
+        // burst. Start walking on the next ordinary poll, never in this
+        // same turn. Manual control remains available on arrival.
+        if (arrival) return schedule(delay);
       }
       if (mode === 'auto' && !active && !applying && !observing && !(await returnHome())) {
         const config = current.config, now = Date.now();
