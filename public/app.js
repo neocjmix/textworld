@@ -22,6 +22,7 @@ import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
 import { RegionStore, decodeBinary } from '/shared/regions.js';
+import { answerShift, readingRoom } from './trace-marks.js';
 import { createWayfinding } from './wayfinding.js';
 import { createOverview, progressForZoom } from './overview.js';
 import { haptic } from './haptic.js';
@@ -91,6 +92,7 @@ let awaitingViewSnapshot = false;
 // Shared region frames, composed locally. Null while the server sends per-observer views.
 let regions = null;
 let cursor = { x: 0, y: 0 }, camera = { x: 0, y: 0 };
+let replyOrigin;
 let cameraAnchor = null, cameraEpoch = null;
 let dotOrigin = { x: 0, y: 0 };
 let viewportOrigin = { x: 0, y: 0 };
@@ -257,7 +259,7 @@ function requestedView() {
   const v = visible();
   // A small margin keeps a smoothly moving camera covered. The server applies
   // the same maximum rectangle to every participant, regardless of transport.
-  let cols = Math.min(VIEW_LIMITS.maxCols, Math.ceil(v.cols) + 8);
+  let cols = Math.min(VIEW_LIMITS.maxCols, Math.ceil(v.cols) + 8 + (replyOrigin ? Math.ceil(2*readingRoom(v.cols)) : 0));
   let rows = Math.min(VIEW_LIMITS.maxRows, Math.ceil(v.rows * (keyboardVisible ? 2 : 1.14)) + 4);
   if (cols * rows > VIEW_LIMITS.maxArea) {
     const scale = Math.sqrt(VIEW_LIMITS.maxArea / (cols * rows));
@@ -312,7 +314,12 @@ function perform(action, { defer = false } = {}) {
     if (defer) queuedMove = message;
     else send(message);
   }
+  const before = replyOrigin;
+  if (action.kind==='move' || action.kind==='goto' || action.kind==='home') replyOrigin=undefined;
+  else if (!replyOrigin && plan.operation?.type==='write') replyOrigin=wayfinding.openingAt({world,cursor,cells:localCells});
   cursorInput.restore(plan.next.snapshot()); cursor = { ...cursorInput.cursor };
+  if (replyOrigin && replyOrigin.y!==cursor.y) replyOrigin=undefined;
+  if (before !== replyOrigin) reportView({immediate:true});
   Object.defineProperty(message, 'prediction', { value: { ...cursor }, configurable: true });
   if (replay !== null) Object.defineProperty(message, 'replay', { value: replay, configurable: true });
   if (plan.operation) {
@@ -356,6 +363,7 @@ function center({ immediate = false, residual = false, direct = false, timeConst
   }
   const target = { x: cameraAnchor.x + .5 - v.cols / 2 + (residual ? panRemainder.x : 0),
     y: cameraAnchor.y + .5 - v.rows * cursorVerticalFraction() + (residual ? panRemainder.y : 0) };
+  if (!direct || !dragCameraOffset) target.x -= answerShift(replyOrigin,cursor,world.width,v.cols);
   if (direct && dragCameraOffset) { target.x += dragCameraOffset.x; target.y += dragCameraOffset.y; }
   // Large teleports must not leave the actual writing position off-screen.
   const px = (cameraAnchor.x + .5 - camera.x) * d.width;
@@ -1268,6 +1276,7 @@ function connect() {
       // Drag/wheel deltas are pixels, independent of topology. Keep their
       // remaining motion and apply it relative to the corrected cursor.
       if (resized) cameraMotion.cancel();
+      if (!sameSession || resized) replyOrigin=undefined;
       if (!sameSession) { cancelMove(); actions.clear(); pending.clear(); id = 0; }
       world = message.world; selfId = message.selfId;
       overview.setWorld(world);

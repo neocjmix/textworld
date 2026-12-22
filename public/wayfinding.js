@@ -96,6 +96,7 @@ export function createWayfinding(host, repaint) {
     last = groups;
   }
   return {
+    openingAt: state => traces.openingAt(state),
     agents(regions) { return handles && new Set(handles.map(h => regions?.labels.get(h)?.id)); },
     reset() { bins = []; handles = null; paint([]); places?.clear(); traces.clear(); },
     receive([, , far, local, lines]) { bins = far; handles = local; traces.receive(lines); repaint(); },

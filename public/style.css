@@ -418,7 +418,8 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 
 /* Keep the paper continuous across the scenery cache and its small cut-out. */
 #viewport[data-writing] :is(.things-hole, .things-near) { opacity: .36; }
-#viewport[data-writing] .place { opacity: .36; }
+#viewport[data-writing] .place,
+#viewport[data-writing]:has(#input:focus) .place { opacity: .36; }
 @media (prefers-reduced-motion: no-preference) {
   .things-hole, .things-near { transition: opacity .7s ease-out; }
   #viewport[data-writing] :is(.things-hole, .things-near) { transition-duration: .14s; }

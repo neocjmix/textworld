@@ -16,6 +16,30 @@ const occupied = (state,x,y) => {
   return c && (c.width === 0 || c.text?.trim());
 };
 
+// A reply may hold a little more of its margin on screen. The hint is
+// local to this input run. It never changes a writing or movement address.
+export function openingAt(state, data) {
+  const {world,cursor} = state;
+  if (!data) return;
+  const dx = point => wrap(cursor.x-point.x+world.width/2,world.width)-world.width/2;
+  for (const [start,end,reply] of data[0]) {
+    if (reply) continue;
+    const a=find(state,start), e=find(state,end);
+    if (!a || !e) continue;
+    const down=wrap(cursor.y-a.y,world.height);
+    if ((down===1 || down===2) && dx(a)>=-3 && dx(a)<=10 ||
+        !down && dx(e)>=e.width && dx(e)<=e.width+5) {
+      return {x:dx(a)<0 ? cursor.x : a.x,y:cursor.y};
+    }
+  }
+}
+export const readingRoom = cols => Math.min(12, .24*cols);
+export function answerShift(opening,cursor,width,cols) {
+  if (!opening || opening.y!==cursor.y) return 0;
+  const n=wrap(cursor.x-opening.x+width/2,width)-width/2;
+  return Math.max(0,Math.min(readingRoom(cols),n+2.7-cols/2));
+}
+
 export function traceMarks(state, data, people, holes) {
   const { world, camera, size, cell, regions, cursor } = state;
   const [visible, distant] = data;
@@ -77,6 +101,7 @@ export function createTraceLayer(host) {
   function clear() { data = null; last = []; for (const node of active.values()) node.remove(); active.clear(); }
   return {
     clear,
+    openingAt: state => openingAt(state,data),
     receive(value) { if (!value) clear(); else data = value; },
     draw(state, people, holes) {
       if (!data) return last;

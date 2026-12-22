@@ -28,6 +28,7 @@
     "test:viewport": "node tests/viewport-motion.mjs && node tests/keyboard-transition.mjs && node tests/keyboard-interruptions.mjs",
     "test:freshness": "node tests/freshness-browser.mjs",
     "test:exploration": "node tests/exploration-browser.mjs",
+    "test:quiet": "node tests/quiet-browser.mjs",
     "test:regional": "node tests/regional-browser.mjs",
     "test:overview": "node tests/overview-browser.mjs && node tests/pointer-recovery.mjs",
     "bench:scale": "node scripts/scale-bench.mjs",

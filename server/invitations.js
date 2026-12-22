@@ -87,6 +87,12 @@ export class Invitations {
     if (best.closed || best.detached || !near(best.peer,spot,10,2)) return false;
     if (writePlan(text,x,y,world).cells.some(c=>occupiedCell(world.getCell(c.x,c.y)))) return false;
     actor.policy.acceptMove({x,y,epoch:world.epoch});
+    // Give the bot a contrasting ink when both picked the same colour.
+    // The existing history keeps the previous lines' colours unchanged.
+    if (actor.peer.color != null && actor.peer.color===best.peer.color) {
+      actor.palette=actor.peer.color===11 || actor.peer.color===0 ? 6 : 11;
+      actor.peer.color=world.setAuthorPalette(actor.peer.id,actor.palette);
+    }
     actor.writing.reset(actor.peer);
     let result;
     try {
