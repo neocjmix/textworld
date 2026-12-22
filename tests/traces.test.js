@@ -77,3 +77,39 @@ test('a reply invitation still has a bearing when only one end of the line is su
   assert.equal(sample({peer:{...actor.peer,id:'a'},horizon:true},new Set()),null);
   assert.equal(sample({peer:{...actor.peer,x:320},horizon:true},new Set()),null);
 });
+
+test('the last line of a long exchange stays reachable across subscriptions and the world seam', t=>{
+  const {w,index,write}=fixture(t);
+  const x=77, y=w.height-23, everyone=new Set();
+  for(let i=0;i<60;i++) {
+    const row=(y+i)%w.height;
+    write(i%2?'two':'one',x,row,'들리니');
+    everyone.add(chunkOf(x,row,w.width));
+    if(!i)continue;
+    const actor={peer:{x:x+6,y:row,id:'three'},horizon:true};
+    const pulse=index.sample();
+    for(const chunks of [everyone,new Set([...everyone].reverse())]) {
+      const paths=pulse(actor,chunks)[2];
+      const last=paths.find(([run])=>run.at(-1)[1]===row);
+      assert.ok(last,'lost row '+row+' after '+(i+1)+' lines');
+      assert.equal(last[0].length,Math.min(i+1,6));
+      assert.ok(paths.length<=3);
+      const heads=paths.flatMap(([run])=>run.map(c=>c[2]));
+      assert.equal(new Set(heads).size,heads.length);
+    }
+  }
+});
+
+test('an older long run cannot hide a new pair in another chunk', t=>{
+  const {w,index,write}=fixture(t);
+  const chunks=new Set();
+  for(let y=1;y<53;y++) {
+    write(y%2?'two':'one',32,y,'훨씬 전에');
+    chunks.add(chunkOf(32,y,w.width));
+  }
+  for(const [who,y] of [['three',50],['four',51]])write(who,80,y,'지금');
+  chunks.add(chunkOf(80,50,w.width));
+  const paths=index.sample()({peer:{x:80,y:52,id:'five'},horizon:true},chunks)[2];
+  assert.equal(paths[0][0].length,2);
+  assert.equal(paths[0][0][0][0],80);
+});

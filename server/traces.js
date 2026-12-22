@@ -205,6 +205,8 @@ export class TraceIndex {
       if (!candidates.some(head=>gathering(world,head))) return null;
     }
     const rows = new Map(), groups = new Map(), chain=wordChainReader(world,browserInk);
+    const freshest=new Map();
+    const compare=(a,b)=>freshest.get(b)-freshest.get(a) || b.length-a.length;
     const together = index=>{
       if (groups.has(index)) return groups.get(index);
       const heads=this.starts.get(index);
@@ -213,7 +215,10 @@ export class TraceIndex {
       for (const c of [...heads.values()].reverse()) {
         if (world.getCell(c.x,c.y)?.version!==c.version || !beginning(world,c)) continue;
         const line=gathering(world,c);
-        if (line) found.push(line);
+        if (line) {
+          freshest.set(line,Math.max(...line.map(c=>c.version)));
+          found.push(line);
+        }
         if (found.length>=6) break;
       }
       groups.set(index,found);
@@ -323,12 +328,15 @@ export class TraceIndex {
         }
         if (close.length >= 10) break;
       }
+      // A long run has several valid six-row windows. Give its latest
+      // ending room even if the top of the paper arrived first. Each
+      // chunk contributes at most six candidates, shared by its readers.
       if (this.headCount>=2) for (const index of chunks) {
         for (const line of together(index)) {
           if (!line.every(visible)) continue;
           shared.push(line);
         }
-        if (shared.length>=8) break;
+        if (shared.length>12) { shared.sort(compare); shared.length=12; }
       }
       const { x, y, id } = actor.peer;
       let live;
@@ -388,7 +396,7 @@ export class TraceIndex {
       if (distant.length || shared.length || human || live) yieldToReaders?.();
       if (shared.length || live) {
         const used=new Set(), paths=[];
-        for (const line of shared.sort((a,b)=>b.length-a.length)) {
+        for (const line of shared.sort(compare)) {
           if (line.some(c=>used.has(c))) continue;
           line.forEach(c=>used.add(c));
           for (let i=1;i<line.length;i++) link(chain.adjacent(line[i-1],line[i]));
