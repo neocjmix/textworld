@@ -7,13 +7,13 @@ const port=(await app.listen(0,'127.0.0.1')).port;
 const browser=process.env.ENGINE==='webkit' ? await webkit.launch() : await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'});
 const shots=process.env.SHOTS;
 const errors=[];
-async function snap(p,name){
+async function snap(p,name,selector='.trace-mark'){
   if (shots) await mkdir(shots,{recursive:true});
   const pixels=await p.screenshot({...(shots?{path:shots+'/'+name+'.png'}:{}),scale:'css'});
   // An overflowing SVG can have a perfectly normal DOM while WebKit clips
   // everything outside its 1px filter box. Read the actual composited image.
-  const colors=await p.evaluate(async data=>{
-    const layer=document.querySelector('.trace-mark');
+  const colors=await p.evaluate(async ({data,selector})=>{
+    const layer=document.querySelector(selector);
     if (!layer) return -1;
     const image=new Image();
     image.src='data:image/png;base64,'+data;
@@ -30,7 +30,7 @@ async function snap(p,name){
       if(Math.max(r,g,b)-Math.min(r,g,b)>30) count++;
     }
     return count;
-  },pixels.toString('base64'));
+  },{data:pixels.toString('base64'),selector});
   if (shots && process.env.ORIGINALS) {
     await p.waitForTimeout(400);
     await p.screenshot({path:shots+'/'+name+'.png'});
