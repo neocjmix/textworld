@@ -148,7 +148,7 @@ export function createWayfinding(host, repaint) {
       for (let i=0;i<people.length;i++)
         people[i]=clearBearing(people[i],state,holes,21,18,people.slice(0,i));
       paint(people,state.size);
-      const marks = traces.draw(state, people, holes);
+      const marks = traces.draw({...state,agents}, people, holes);
       places?.draw(state, marks.length ? [...people, ...marks] : people, holes);
     },
     inspect: () => ({ traces:traces.inspect(), places: places?.inspect() || [], people: last.map(({ x, y, count, approximate, angle }) => ({ x, y, count, approximate, angle })) }),

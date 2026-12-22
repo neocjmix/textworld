@@ -57,6 +57,47 @@ function aroundDock(state,holes,hand,to,start,y,rx,ry) {
   }
 }
 
+// Readers approaching the same word from the same side naturally choose
+// the very same initial. Deal out the *suggestions* while there is room.
+// Use only the hands already on this sheet. A hand at a line is already
+// writing there. No reservations, extra packets or changes after a tap.
+export function separateInitial({world,peers,selfId,cursor,agents},poem) {
+  if (!agents || !selfId || peers.size<2 || poem.rows.filter(Boolean).length>1) return;
+  const head=poem.heads[0];
+  const rows=poem.heads.map((_,i)=>i).filter(i=>!poem.rows[i]);
+  const hands=[];
+  function consider({x,y},id) {
+    const dx=near(x,head.x+2,world.width), dy=near(y,head.y,world.height);
+    if (Math.abs(dx)>14 || Math.abs(dy-1)>10) return;
+    if (dy>=0 && dy<=2 && dx>=-3 && dx<12) {
+      const i=rows.indexOf(dy);
+      if (i!==-1) rows.splice(i,1);
+      return;
+    }
+    hands.push({id,dx,dy});
+  }
+  consider(cursor,selfId);
+  for (const p of peers.values()) if (p.id!==selfId && !agents.has(p.id)) consider(p,p.id);
+  if (hands.length<2 || hands.length>rows.length) return;
+  // At most three hands and three rows. Nearer visitors choose first.
+  // Two cursors can coincide exactly after following the same link.
+  while (hands.length) {
+    let best=Infinity, hi, ri;
+    for (let i=0;i<hands.length;i++) {
+      const h=hands[i];
+      for (let j=0;j<rows.length;j++) {
+        const cost=h.dx**2+6*(h.dy-rows[j])**2;
+        if (cost<best || cost===best && h.id<hands[hi].id) {
+          best=cost; hi=i; ri=j;
+        }
+      }
+    }
+    if (hands[hi].id===selfId) return poem.heads[rows[ri]];
+    hands.splice(hi,1);
+    rows.splice(ri,1);
+  }
+}
+
 export function nextDot(state,data,memory,holes,find,color,previous) {
   const {world,cell,size,camera,cursor}=state;
   if(!data || !state.readyForReply || cell.height<20) return;
@@ -90,6 +131,7 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
       // the start of that row clear, without enlarging the tap target.
       box:{left:Math.min(x-rx,p.x-cell.width/2),right:Math.max(x+rx,p.x+11.5*cell.width),
         top:y-ry,bottom:y+ry}};
+    return true;
   }
   for(const [rows] of groups) {
     const run=rows.map(c=>find(state,c));
@@ -120,7 +162,10 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
      poem.heads.every(h=>page(h).inside) && poem.heads.filter(readable).length>=2 &&
      (poem.rows.some(Boolean) || !memory.writtenHere(poem.heads[0].version))) {
     const priority=poem.rows.some(Boolean)?1.5:poem.label?-size.height/cell.height:0;
-    for (const [i,h] of poem.heads.entries()) if (!poem.rows[i]) offer(h,h,priority,true);
+    const hint=separateInitial(state,poem);
+    if (!hint || !offer(hint,hint,priority,true)) {
+      for (const [i,h] of poem.heads.entries()) if (!poem.rows[i]) offer(h,h,priority,true);
+    }
   }
   if(best) best.holes=holes;
   return best;
