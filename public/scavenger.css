@@ -76,6 +76,7 @@ p{margin:0;font-size:14px;letter-spacing:-.35px;color:#77746d;text-align:center;
 #cast{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px}
 #cast a{display:flex;align-items:center;gap:7px;padding:7px 16px 7px 12px;border:1px solid transparent;border-radius:32px;color:#706e69;font-weight:600;white-space:nowrap;font-size:15px;letter-spacing:-.35px;text-decoration:none;touch-action:manipulation}
 #cast a:hover{background:#edece65c}
+#cast a[data-study]:not([aria-current=true]){display:none}
 #cast a[aria-current=true]{color:#1b1a17;background:white;border-color:#dfdcd5;box-shadow:0 2px 6px #3322170b}
 #cast svg{width:27px;height:27px;stroke:none}
 @media(max-width:1030px){

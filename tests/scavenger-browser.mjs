@@ -31,6 +31,9 @@ try {
   const phase=name=>page.waitForSelector('#frame[data-phase="'+name+'"]',{timeout:20000});
   await page.goto(url);
   await phase('watch');
+  const finalists=['먹실','와작','아른'];
+  const visibleCast=()=>page.locator('#cast a:visible').allTextContents();
+  assert.deepEqual(await visibleCast(),finalists);
   await page.tap('#pause');
   await page.tap('#map');
   assert.ok(await page.isVisible('#paper'));
@@ -55,10 +58,13 @@ try {
   await page.tap('#heart');await page.tap('#heart');
   await phase('escape');await phase('under');
   await phase('rise');await phase('watch');
-  for(const kind of ['fold','bloom','lens','som','eclipse']){
+  for(const kind of ['bloom','lens','fold','som','eclipse']){
     await page.tap('#pause');
-    await page.tap('#cast a[href="#'+kind+'"]');
+    const study=['fold','som','eclipse'].includes(kind);
+    if(study)await page.evaluate(id=>{location.hash=id;},kind);
+    else await page.tap('#cast a[href="#'+kind+'"]');
     await page.waitForSelector('#cast a[href="#'+kind+'"][aria-current="true"]');
+    assert.equal((await visibleCast()).length,study?4:3);
     const flat=kind==='eclipse'||kind==='bloom';
     assert.equal(await page.isVisible('#illustration'),flat);
     assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('lens')),kind==='lens');
@@ -77,7 +83,8 @@ try {
     await phase('escape');await phase('under');await phase('watch');
   }
   await page.tap('#cast a[href="#silk"]');await phase('rise');
+  assert.deepEqual(await visibleCast(),finalists);
   assert.ok(await page.isVisible('#model'));
   assert.deepEqual(errors,[]);
-  console.log('PASS all six isolated previews, size, pause, two jumps, custom text, cleared paper, heart recoil, retreat, return');
+  console.log('PASS three finalists, three archived links, size, pause, two jumps, custom text, cleared paper, heart recoil, retreat, return');
 } finally { await browser?.close();await app?.close(); }
