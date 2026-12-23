@@ -54,7 +54,7 @@ const gap = (a, b, span) => Math.min(Math.abs(a - b), span - Math.abs(a - b));
 
 // Tier selection uses local tiles per degree, not a global zoom level. A small
 // cluster of cities cannot squeeze out a whole country's capital on a pan.
-const cachedAtlas = new WeakMap(), detailsByAtlas=new WeakMap(), townsByAtlas=new WeakMap();
+const cachedAtlas = new WeakMap(), closeByAtlas=new WeakMap(), townsByAtlas=new WeakMap();
 export function atlas(world) {
   const cached=cachedAtlas.get(world);
   if (cached && cached.width===world.width && cached.height===world.height && cached.areas===world.geography && cached.projection===world.projection) return cached.list;
@@ -68,16 +68,28 @@ export function atlas(world) {
     if (tier===3 && scale<16) continue;
     const radius = tier === 4 ? 76 : 148;
     if (list.some(p => (gap(p.x, at.x, world.width) * 9) ** 2 + (gap(p.y, at.y, world.height) * 26) ** 2 < radius ** 2)) continue;
-    list.push(point);
+    if (fitsLayer(list,point,world,.6)) list.push(point);
   }
   // Thinning a distant caption must not change the name of the town
   // under a traveller's hand. Never mistake a building for a town.
   townsByAtlas.set(list,towns);
-  // Some buildings still share a single city cell. Keep their true address
-  // even while the atlas lacks the space to label them individually.
-  detailsByAtlas.set(list,world.width<720?[]:DETAILS.map(([label,lat,lon,tier,art,district])=>({
-    ...gpsToCell(lat,lon,world),label,tier,art,district,scale:latitudeScale(lat,lon,world)
-  })));
+  // Each layer owns its selection for the lifetime of the geography.
+  // Reserve space on the torus, including across its coordinate seams.
+  if (world.width>=720) {
+    const close=[], districts=new Set();
+    for (const [label,lat,lon,tier,art,district] of DETAILS) {
+      if (latitudeScale(lat,lon,world)*2<17.5) continue;
+      const point={...gpsToCell(lat,lon,world),label,tier,art,title:district+' · '+label};
+      if (!fitsLayer(close,point,world,DETAIL_EXIT)) continue;
+      close.push(point);
+      districts.add(district);
+    }
+    for (const point of list) {
+      if (!districts.has(point.label) && point.tier!==4 && fitsLayer(close,point,world,DETAIL_EXIT))
+        close.push(point);
+    }
+    closeByAtlas.set(list,close);
+  }
   cachedAtlas.set(world,{width:world.width,height:world.height,areas:world.geography,projection:world.projection,list});
   return list;
 }
@@ -100,20 +112,36 @@ export function orientation(world) {
   }};
 }
 
-// A thinned town may identify itself at the hand. Keep the current name
-// beyond the entry radius. The overview can still ask for a fresh reading.
-function localTown(list,cursor,world,held,enter=30) {
-  if (!cursor) return;
-  let best=enter, choice;
-  for (const p of townsByAtlas.get(list) || []) {
+// Only the overview's location readout follows the visitor.
+function localTown(list,cursor,world) {
+  let best=30, choice;
+  for (const p of townsByAtlas.get(list)) {
     const dx=gap(p.x,cursor.x,world.width);
-    if (dx>6) continue;
+    if (dx>3) continue;
     const distance=Math.hypot(dx*9,gap(p.y,cursor.y,world.height)*26);
-    const rank=distance-(held===p?54-enter:0);
-    if (distance<.01) return p;
-    if (rank<best) { choice=p; best=rank; }
+    if (distance<best) { choice=p; best=distance; }
   }
   return choice;
+}
+
+const DETAIL_EXIT=1.28;
+const closeZoom=(zoom,held)=>zoom>=(held?DETAIL_EXIT:1.4);
+function textRadius(p) {
+  let width=6;
+  for (const c of p.title || p.label) width+=/[ ·]/.test(c)?5:/[0-9]/.test(c)?8:12;
+  return Math.min(58,Math.max(29,width/2));
+}
+
+// Plan at the smallest scale of each layer. Text stays the same size and
+// landmark art grows with the cell. A pan cannot change a spacing decision.
+function fitsLayer(points,point,world,scale) {
+  const rx=textRadius(point);
+  return !points.some(other=>{
+    const dx=gap(point.x,other.x,world.width)*9*scale;
+    if (dx>=rx+60) return false;
+    const dy=gap(point.y,other.y,world.height)*26*scale;
+    return (dx<35 && dy<88) || (dy<66 && dx<rx+textRadius(other)+2);
+  });
 }
 
 const blocked = (p, boxes, rx, ry) => boxes.some(box => p.x + rx > box.left && p.x - rx < box.right && p.y + ry > box.top && p.y - ry < box.bottom);
@@ -121,45 +149,22 @@ const footprint = ({ x, y }, rx, ry) => ({ left: x - rx, right: x + rx, top: y -
 
 // Each drawing and its caption share one anchor. The map clips at the
 // viewport just like text. Passing hands never enter this calculation.
-function fixedRoom(p, large) {
-  const rx=Math.min(58,Math.max(large?43:29,(p.title || p.label).length*5.9+6));
-  const ry=large?47:33, dy=-ry-16;
+function fixedRoom(p,large,zoom) {
+  const rx=Math.max(textRadius(p),large?20.5*zoom+2:29);
+  const ry=large?19*zoom+9:33, dy=-ry-16;
   const center={x:p.x,y:p.y+dy};
   return {dx:0,dy,large,center,rx,ry,box:footprint(center,rx,ry)};
 }
 
-function closeDetail(list,{world,zoom,cell},cursor,town,held) {
-  if (!cursor || zoom<1.28) return;
-  let best, rank=108;
-  for (const p of detailsByAtlas.get(list) || []) {
-    const keeping=p===held;
-    if (zoom<(keeping?1.28:1.4) || p.scale*zoom<(keeping?16:17.5)) continue;
-    const d=Math.hypot(gap(p.x,cursor.x,world.width)*cell.width,gap(p.y,cursor.y,world.height)*cell.height);
-    if (d<.01) return p;
-    if (town && p.district!==town.label) continue;
-    const cost=d-(keeping?32:0);
-    if (cost<rank) { rank=cost;best=p; }
-  }
-  return best;
-}
-
-// Hysteresis is local to this view. Preserve just the previous choices,
-// never screen coordinates, so dragging and torus wraps need no animation.
-export function placeLayout(atlas, state, people, holes, previous=[]) {
-  const { world, camera, size, cell, scenery, zoom } = state;
-  if (size.width < 190 || size.height < 155) return [];
+// Project the whole selected layer. Only the offscreen bearings compete
+// for space on the rim. A drawing leaving the glass gets a 32px buffer.
+export function placeLayout(atlas,state,people,holes,previous=[],
+    detailed=closeZoom(state.zoom,previous[0]?.detailed)) {
+  const {world,camera,size,cell,scenery,zoom}=state;
+  if (size.width<190 || size.height<155) return [];
   const prior=new Map(previous.map(p=>[p.point,p]));
-  const focus=previous.find(p=>p.focus);
-  // A one-pixel drag can cross the writing caret's rounding boundary.
-  // Measure selection on the continuous paper, independently of that cell.
   const cx=wrap(camera.x+size.width/(2*cell.width),world.width);
-  const gaze=state.placeAnchorY==null ? state.cursor : {
-    x:wrap(cx-.5,world.width),
-    y:wrap(camera.y+state.placeAnchorY/cell.height-.5,world.height)
-  };
-  const town=zoom>=(focus?.town ? .82 : .9) && localTown(atlas,gaze,world,focus?.town,21);
-  const detail=closeDetail(atlas,state,gaze,town,focus?.title && focus.point);
-  const featured=detail || town;
+  const layer=detailed && closeByAtlas.get(atlas) || atlas;
   const near=[], out=[];
   const limit=Math.min(760,size.height*.9);
   const keep=48, fringe=32;
@@ -169,15 +174,8 @@ export function placeLayout(atlas, state, people, holes, previous=[]) {
     const q=project(point,world,camera,cell,size);
     const beyond=Math.hypot(Math.max(0,Math.abs(q.dx)-size.width/2),Math.max(0,Math.abs(q.dy)-size.height/2));
     if (beyond>limit+(last?keep:0)) return;
-    const p={...point,point,col:point.x,row:point.y,...q,beyond,dist:Math.hypot(q.dx,q.dy)};
-    if (point===featured) {
-      p.focus=true;
-      p.town=town;
-      if (detail) p.title=detail.district+' · '+detail.label;
-    }
-    // Let the last sliver of the actual illustration scroll away. Another
-    // row of travel separates leaving the sheet from entering it again.
-    const room=fixedRoom(p,!!p.title && size.height>=(last?.room?.large?440:470));
+    const p={...point,point,col:point.x,row:point.y,...q,beyond,detailed};
+    const room=fixedRoom(p,!!p.title && size.height>=(last?.room?.large?440:470),zoom);
     const pad=last?.inside?fringe:0;
     p.inside=q.inside || (room.box.right>=-pad && room.box.left<=size.width+pad &&
       p.y>=-pad && room.box.top<=size.height+pad);
@@ -186,11 +184,7 @@ export function placeLayout(atlas, state, people, holes, previous=[]) {
       near.push(p);
     } else out.push(p);
   }
-  if (featured && !atlas.includes(featured)) add(featured);
-  for (const point of atlas) {
-    if (detail && (point.label===detail.label || point.label===detail.district)) continue;
-    add(point);
-  }
+  for (const point of layer) add(point);
   const sceneryBoxes=[];
   if (scenery) for (const item of scenery) {
     if (item.ground || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
@@ -198,34 +192,20 @@ export function placeLayout(atlas, state, people, holes, previous=[]) {
     const reach=item.members?42:22;
     sceneryBoxes.push(footprint({x:q.x,y:q.y-17*zoom},reach*zoom,25*zoom));
   }
-  const result=[], boxes=[];
+  const boxes=[];
   const paper={...state,cursor:null};
-  const cost=p=>(p.inside?p.dist:p.beyond)-(prior.get(p.point)?.inside===p.inside?keep:0);
-  const order=(a,b)=>cost(a)-cost(b) || a.dist-b.dist || a.tier-b.tier;
-  const short=size.height<(previous.filter(p=>p.inside).length>=3?440:470);
-  for (const p of near.sort((a,b)=>Number(!!b.focus)-Number(!!a.focus) || order(a,b))) {
+  for (const p of near) {
     const {center,rx,ry}=p.room;
-    const margin=prior.get(p.point)?.inside?0:8;
-    if (result.length>=(short?2:3) || blocked(p,boxes,6+margin,6+margin) ||
-        blocked(center,boxes,rx+margin,ry+margin)) {
-      // A clipped drawing might not win a spot. Its name can stay on the
-      // rim until the pin actually enters, even if only the roof would fit.
-      if (p.beyond>(prior.get(p.point)?.inside===false?0:fringe)) {
-        p.inside=false;
-        p.room=undefined;
-        out.push(p);
-      }
-      continue;
-    }
     // Ink and roofs can mute an illustration, but cannot move or resize it.
     const fade=prior.get(p.point)?.room?.dim?5:0;
     p.room.dim=!clearPaper(center,rx+fade,ry+fade,paper) || blocked(center,sceneryBoxes,rx+fade,ry+fade);
     p.pin=clearPaper(p,6,6,paper) && !blocked(p,sceneryBoxes,5,5);
     boxes.push(p.room.box,footprint(p,9,9));
-    result.push(p);
   }
   const reserved=[...holes,...(state.labels||[]),...people.map(p=>p.box || footprint(p,28,21))];
-  const edge=[], maxEdges=short || people.length>=3?1:2;
+  const edge=[], maxEdges=size.height<470 || people.length>=3?1:2;
+  const cost=p=>p.beyond-(prior.get(p.point)?.inside===false?keep:0);
+  const order=(a,b)=>cost(a)-cost(b) || Math.hypot(a.dx,a.dy)-Math.hypot(b.dx,b.dy) || a.tier-b.tier;
   for (const p of out.sort(order)) {
     const held=prior.get(p.point)?.inside===false;
     if (!held && p.beyond<fringe) continue;
@@ -242,17 +222,18 @@ export function placeLayout(atlas, state, people, holes, previous=[]) {
     reserved.push(footprint(rim,rx+12,24));
     if (edge.length===maxEdges) break;
   }
-  return [...result,...edge];
+  return [...near,...edge];
 }
 
 export function createPlaces(host) {
-  let list, shown = [];
+  let list, shown = [], detailed=false;
   const active = new Map();
   return {
     draw(state, people, holes) {
       const next=atlas(state.world);
       if (list!==next) { list=next; shown=[]; }
-      shown = placeLayout(list,state,people,holes,shown);
+      detailed=closeZoom(state.zoom,detailed);
+      shown = placeLayout(list,state,people,holes,shown,detailed);
       const used = new Set();
       for (const p of shown) {
         const key = (p.title || p.label) + ':' + p.col + ',' + p.row;
@@ -261,15 +242,18 @@ export function createPlaces(host) {
         if (!node) {
           node = document.createElement('div'); node.className = 'place';
           const label = document.createElement('span'), name = document.createElement('small');
-          name.textContent = p.title || p.label;
           label.append(placeDrawing(p.art), name);
           node.append(document.createElement('i'), label);
           active.set(key, node); host.prepend(node);
         }
         node.style.transform = 'translate3d(' + p.x.toFixed(2) + 'px,' + p.y.toFixed(2) + 'px,0)';
+        const caption=p.inside && p.title || p.label;
+        const name=node.lastChild.lastChild;
+        if (name.textContent!==caption) name.textContent=caption;
         node.classList.toggle('rim', !p.inside);
         node.classList.toggle('muted', !!p.room?.dim);
         node.classList.toggle('detail', !!p.room?.large);
+        if (p.room?.large) node.style.setProperty('--place-size',state.zoom);
         node.firstChild.hidden = p.inside && !p.pin;
         if (p.inside) {
           node.firstChild.style.transform = '';

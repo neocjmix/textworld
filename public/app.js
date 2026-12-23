@@ -671,7 +671,6 @@ function draw(cameraFrame = false) {
   }
   const labels=names.taken.map(b=>({left:b.x,top:b.y,right:b.x+b.width,bottom:b.y+b.height}));
   wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor, scenery: thingItems, zoom, labels,
-    placeAnchorY:cursorAnchorY(),
     readyForReply: !composing && !pending.size && !$('viewport').hasAttribute('data-writing') });
   const halos = fetchHalo.sample({ world, camera, cell: d, baseCell, size, origin: dotOrigin,
     view: observedView, now: drawStarted, reduced: reducedMotion() });

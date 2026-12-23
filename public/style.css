@@ -413,7 +413,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .place span { position: absolute; width: max-content; text-align: center; }
 .place.muted span { opacity: .24; }
 .place svg { display: block; width: 54px; height: 50px; margin: 0 auto; stroke-width: .72; opacity: .68; }
-.place.detail svg { width: 82px; height: 76px; stroke-width: .63; opacity: .84; }
+.place.detail svg { width: calc(41px * var(--place-size)); height: calc(38px * var(--place-size)); stroke-width: .63; opacity: .84; }
 .place small { display: block; max-width: 110px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font: 500 11px/14px system-ui, sans-serif; letter-spacing: .06em; opacity: .82; }
 .place.rim i::after { width: 4px; height: 4px; left: 0; top: -2.5px; border: 1px solid; border-left: 0; border-bottom: 0; }
@@ -423,7 +423,8 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 #viewport:has(#input:focus) .place { opacity: .65; }
 #viewport:has(#input:focus) .place.rim { opacity: .45; }
 @media (prefers-reduced-motion: no-preference) {
-  .place { animation: bearing-in .26s ease-out; transition: opacity .18s; }
+  .place { transition: opacity .18s; }
+  .place.rim { animation: bearing-in .26s ease-out; }
   .place span { transition: opacity .22s ease-out; }
 }
 

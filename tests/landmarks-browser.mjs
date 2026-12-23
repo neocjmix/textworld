@@ -29,7 +29,8 @@ try {
   await see(p,'서울','17-seoul');
   const port=gpsToCell(37.4781,126.6403,world);
   await go(p,port.x,port.y);
-  await see(p,'인천','17-port');
+  await see(p,'서울','17-port');
+  assert.ok(!(await state(p)).discovery.places.some(q=>q.inside && q.label==='인천'));
   if(await p.locator('#overview-toggle').isVisible()) {
     await p.click('#overview-toggle');
     await p.waitForFunction(()=>window.textworld.inspect().overview.locality==='인천',null,{timeout:5000});
@@ -51,7 +52,11 @@ try {
   }
   await see(p,'경복궁','18-detail');
   assert.deepEqual((await state(p)).cursor,seoul);
-  for(const [label,lat,lon,file] of [['롯데월드타워',37.5125,127.1025,'19-tower'],['광안대교',35.14633,129.12864,'20-bridge'],['첨성대',35.83472,129.219,'21-stars']]) {
+  const tower=gpsToCell(37.5125,127.1025,world);
+  await go(p,tower.x,tower.y);
+  await see(p,'경복궁','19-fixed');
+  assert.deepEqual((await state(p)).cursor,tower);
+  for(const [label,lat,lon,file] of [['광안대교',35.14633,129.12864,'20-bridge'],['첨성대',35.83472,129.219,'21-stars']]) {
     const pt=gpsToCell(lat,lon,world);
     await go(p,pt.x,pt.y); await see(p,label,file);
     assert.deepEqual((await state(p)).cursor,pt);
@@ -85,5 +90,5 @@ try {
   await p.waitForFunction(()=>!document.querySelector('#app[data-panning]'));
   assert.equal(await p.locator('.top-controls').evaluate(el=>getComputedStyle(el).opacity),'1');
   assert.deepEqual(errors,[]);
-  console.log('PASS cities and sixteen landmarks, hit testing, stable position on zoom, HUD return.');
+  console.log('PASS fixed cities and landmark layers, hit testing, stable position on zoom, HUD return.');
 } finally {await close();}
