@@ -24,7 +24,7 @@ import { createPaintDamage, visibleInstances } from './paint-damage.js';
 import { ipadProtocol } from '/shared/mobile-access.js';
 import { PROFILE_COLORS, profileColor } from '/shared/profile-colors.js';
 import { RegionStore, decodeBinary } from '/shared/regions.js';
-import { answerShift, readingRoom } from './trace-marks.js';
+import { answerShift, readingRoom, TRACE_BLEED } from './trace-marks.js';
 import { createWayfinding, meetingDecay } from './wayfinding.js';
 import { createOverview, progressForZoom } from './overview.js';
 import { haptic } from './haptic.js';
@@ -316,11 +316,14 @@ function frameSharedLine() {
 }
 function requestedView() {
   const v = visible();
-  // A small margin keeps a smoothly moving camera covered. The server applies
-  // the same maximum rectangle to every participant, regardless of transport.
+  // Subscribe beyond the glass in CSS pixels, even when zoomed out. The
+  // server centres the rectangle on the hand, normally at 43% of the height.
   const margin=readingLink ? sharedMargin(v.cols) : replyOrigin ? readingRoom(v.cols) : 0;
-  let cols = Math.min(VIEW_LIMITS.maxCols, Math.ceil(v.cols) + 8 + Math.ceil(2*margin));
-  let rows = Math.min(VIEW_LIMITS.maxRows, Math.ceil(v.rows * (keyboardVisible ? 2 : 1.14)) + 4);
+  const cell = dimensions();
+  const padX = Math.max(4, Math.ceil(TRACE_BLEED / cell.width));
+  const padY = Math.max(2, Math.ceil(TRACE_BLEED / cell.height));
+  let cols = Math.min(VIEW_LIMITS.maxCols, Math.ceil(v.cols + 2*margin) + 2*padX);
+  let rows = Math.min(VIEW_LIMITS.maxRows, Math.ceil(v.rows * (keyboardVisible ? 2 : 1.14)) + 2*padY);
   if (cols * rows > VIEW_LIMITS.maxArea) {
     const scale = Math.sqrt(VIEW_LIMITS.maxArea / (cols * rows));
     cols = Math.max(1, Math.floor(cols * scale));

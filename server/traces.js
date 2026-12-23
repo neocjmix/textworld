@@ -20,6 +20,9 @@ export const ending = (c,world) => terminal(c) || c?.text==='.' && browserInk(c)
 });
 const ink = c => c && (c.width === 0 || !!c.text?.trim());
 const packed = c => [c.x, c.y, c.version];
+// At a boundary, give the previously selected drawing eight columns
+// (about three rows) of slack. Only compete among intact subscribed lines.
+const retained = (at,c) => at && at[0]===c.x && at[1]===c.y && at[2]===c.version ? 8 : 0;
 
 // Infer a spatial association, not the meaning of anyone's words. A question
 // needs at least one glyph before its punctuation. Across a wrap or a CJK
@@ -173,6 +176,7 @@ export class TraceIndex {
   reset() {
     this.epoch = this.world.epoch;
     this.bins = new Map();
+    this.selected = new WeakMap();
     this.starts = new Map();
     this.headCount=0;
     this.changed(this.world.cells.values(),true);
@@ -411,13 +415,14 @@ export class TraceIndex {
       }
       // One small vertical word per reader. Inspect the same bounded
       // beginnings as ordinary rows and only on the subscribed paper.
+      const previous=this.selected.get(actor);
       let stanza, rank=Infinity, newest=0;
       if (poems.size && actor.horizon) for(const index of chunks) {
         for (const poem of poems.get(index)||[]) {
           const head=poem.heads[0];
           if (poem.hands===1 && head.author===id) continue;
           if (poem.label && !poem.hands && (human || shared.length || current.length)) continue;
-          const score=distance(x,head.x,world.width)+3*distance(y,head.y,world.height)+
+          const score=distance(x,head.x,world.width)+3*distance(y,head.y,world.height)-retained(previous?.verse,head)+
             (poem.label && !poem.hands ? world.width+world.height : 0);
           if (score>rank || score===rank && poem.latest<=newest) continue;
           const packet=packAcrostic(world,poem,visible);
@@ -504,18 +509,19 @@ export class TraceIndex {
       // Only a short-lived hint on the existing socket. The GM receives
       // no coordinates, identities or text about that other line.
       if (distant.length || shared.length || human || live.length || stanza?.[2]) yieldToReaders?.();
+      if (!stanza && shared.length<=3 && previous) this.selected.delete(actor);
       if (shared.length || live.length || stanza) {
         // Keep the latest, a local exchange I took part in and a nearby
         // opening. Three newer lines behind a toolbar shouldn't silence
         // an answer at the cursor. Never send more than three groups.
         const paths=[];
-        let selected=shared;
+        let selected=shared, local;
         if (shared.length>3) {
-          let own,local,closest=Infinity;
+          let own,closest=Infinity;
           for (let i=1;i<shared.length;i++) {
             const line=shared[i], end=line[line.length-1];
             if (!own && line.some(c=>c.author===id)) own=line;
-            const gap=distance(x,end.x,world.width)+3*distance(y,end.y,world.height);
+            const gap=distance(x,end.x,world.width)+3*distance(y,end.y,world.height)-retained(previous?.line,line[0]);
             if (gap<closest) { local=line; closest=gap; }
           }
           selected=new Set([shared[0]]);
@@ -526,6 +532,7 @@ export class TraceIndex {
             selected.add(line);
           }
         }
+        if (stanza || local) this.selected.set(actor,{verse:stanza?.[0][0],line:local && packed(local[0])});
         for (const line of selected) {
           for (let i=1;i<line.length;i++) link(chain.adjacent(line[i-1],line[i]));
           paths.push([line.map(packed), new Set(line.map(c=>c.author)).size>=3 ? 1 : 0,

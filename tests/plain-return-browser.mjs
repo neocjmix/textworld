@@ -46,7 +46,7 @@ try {
   const after=await snap(back,'51-after');
   console.log('ink and fill with reduced motion',fresh,quiet,'coloured pixels',before,after);
   assert.ok(before>after,'the new ink must be visible in the composited image');
-  assert.ok(fresh[0]>quiet[0] && fresh[1]>quiet[1],'a new answer must look different even if animation is disabled');
+  assert.ok(fresh[0]===quiet[0] && fresh[1]>quiet[1],'only the fill changes on reading');
   assert.deepEqual((await memory(back)).map(([n,,seen])=>[n,seen]),[[start,answer]]);
   await back.close();
   const again=await arrive(a,x+6,y+4);

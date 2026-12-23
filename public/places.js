@@ -152,7 +152,7 @@ const footprint = ({ x, y }, rx, ry) => ({ left: x - rx, right: x + rx, top: y -
 // viewport just like text. Passing hands never enter this calculation.
 function fixedRoom(p,large,zoom) {
   const rx=Math.max(textRadius(p),large?20.5*zoom+2:29);
-  const ry=large?19*zoom+9:33, dy=-ry-16;
+  const ry=large?19*zoom+9:33, dy=-ry-4;
   const center={x:p.x,y:p.y+dy};
   return {dx:0,dy,large,center,rx,ry,box:footprint(center,rx,ry)};
 }

@@ -163,3 +163,16 @@ test('hold the initial and thread when writing a long continuation across a seam
   write('b',511,23,'달');
   assert.equal(at(1,22),undefined);
 });
+
+test('nearby acrostics do not swap back and forth at the midpoint',t=>{
+  const {write,tick,index,seen}=sheet(t);
+  write('a',6,8,'소\n나\n기');
+  write('b',22,8,'눈\n사\n람');
+  tick(1800);
+  const actor={peer:{id:'reader',x:6,y:8},horizon:true};
+  const word=x=>{
+    actor.peer.x=x;
+    return index.sample(new Map())(actor,seen)[6][0][0][0];
+  };
+  assert.deepEqual([6,14,15,14,15,22,14,13].map(word),[6,6,6,6,6,22,22,22]);
+});

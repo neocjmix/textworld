@@ -20,6 +20,19 @@ try {
   await trace(d,{lines:4,flower:true});
   await snap(d,'15-flower');
   assert.equal(await d.locator('.sprig').count(),1);
+  const original=await d.locator('.sprig').elementHandle();
+  const same=async()=>assert.ok(await original.evaluate(el=>el.isConnected && [...el.querySelectorAll('path')].every(path=>{
+    const s=getComputedStyle(path);
+    return s.strokeWidth==='1.2px' && s.vectorEffect==='non-scaling-stroke' && s.animationName==='none';
+  })));
+  // The same stem must survive a moving cursor and the viewport edge.
+  for (const dx of [-1,-2,-3,-4,-5,-3,1,23,20,1]) {
+    await go(d,3505+dx,400);
+    await d.waitForFunction(()=>!window.textworld.inspect().cameraActive);
+    await same();
+    if (dx===-2) await snap(d,'15-overlap','.sprig');
+    if (dx===23) assert.ok(!(await d.evaluate(()=>textworld.inspect().discovery.traces.some(m=>m.flower))));
+  }
   await go(d,3505,400);
   await write(d,' '.repeat(8));
   await d.waitForFunction(()=>!document.querySelector('.sprig'),null,{timeout:3500});

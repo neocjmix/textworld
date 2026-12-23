@@ -17,10 +17,12 @@ const find = (s, p) => {
   const c = p && s.cells.get(cellKey(p[0], p[1]));
   return c && c.version === p[2] && c.width && c.text?.trim() ? c : null;
 };
-const occupied = (state,x,y) => {
-  const c = state.cells.get(cellKey(wrap(x,state.world.width),wrap(y,state.world.height)));
-  return c && (c.width === 0 || c.text?.trim());
-};
+// Prepare the ink before it enters the viewport. Only the map's clipping
+// boundary cuts a drawing. The extra strip never counts towards reading.
+export const TRACE_BLEED = 72;
+function intersects(box,size,pad=0) {
+  return box.left<size.width+pad && box.right>-pad && box.top<size.height+pad && box.bottom>-pad;
+}
 
 // A reply may hold a little more of its margin on screen. The hint is
 // local to this input run. It never changes a writing or movement address.
@@ -71,22 +73,27 @@ function approaching(chunk,state,onPage,palette,other) {
   return matches;
 }
 
-export function traceMarks(state, data, people, holes, memory, offered) {
-  const { world, size, cell, regions, cursor } = state;
+export function traceMarks(state, data, people, holes, memory, offered, prepared) {
+  const { world, size, cell, regions } = state;
   const [visible, distant, groups=[], links=[], leftBehind] = data;
   const marks = [], bearings = [];
-  const obstacles=state.labels?.length ? [...holes,...state.labels] : holes;
+  function place(mark) {
+    if (intersects(mark.box,size)) { marks.push(mark); return true; }
+    if (prepared && intersects(mark.box,size,TRACE_BLEED)) prepared.push({...mark,note:undefined});
+    return false;
+  }
   const onPage = c => inkPoint(c,state,holes);
   const shows = c => showsLine(state,c,onPage);
   const color = c => hue(regions.versions.get(c.version)?.palette);
   const linked=new Map();
-  const threads=threadMarks(state,links,find,onPage,color,obstacles);
+  const threads=threadMarks(state,links,find,onPage,color);
+  const visibleThreads=threads.filter(t=>intersects(t.box,size));
   const page=stanzaAt(state,data[6],find,memory);
-  const poem=verseMark(state,page,obstacles,onPage,color);
-  if (poem) marks.push(poem);
+  const poem=verseMark(state,page,onPage,color);
+  const poemVisible=poem && place(poem);
   // An entirely hidden word can carry a bearing. Once any part of the
   // poem shows, let the reader explore that part of the sheet unaided.
-  if (page && !poem && !offered && people.length<3 &&
+  if (page && !poemVisible && !offered && people.length<3 &&
       (page.note || data[6][3] && !people.length && !distant.length && !visible.length && !groups.length) &&
       !page.heads.some(shows)) {
     const next=page.rows.filter(Boolean).at(-1);
@@ -103,37 +110,24 @@ export function traceMarks(state, data, people, holes, memory, offered) {
       if (heads[i+1]) for(const [start,end,reply,resident] of visible) {
         if (resident || find(state,start)!==head || find(state,reply)!==heads[i+1]) continue;
         const e=find(state,end);
-        if (e && memory.own(e.version)) return e.version;
+        if (e && memory?.own(e.version)) return e.version;
       }
       return head.version;
     });
     const contact=memory?.together?.(versions);
     const note=contact?.note;
-    // A short screen can lose the oldest rows under the top controls.
-    // Keep the visible end alive without ever acknowledging an unseen row.
-    const glass=heads.map(onPage);
-    const hidden=glass.findLastIndex(p=>!p.inside);
-    let shown=heads, room;
-    for(let i=0;i<heads.length-1;i++) {
-      if(i && glass[i-1].y>3*cell.height)break;
-      if(i<=hidden)continue;
-      const tail=i?heads.slice(i):heads;
-      room=sharedMargin(state,tail,obstacles);
-      if(room) {shown=tail;break;}
-    }
-    const knows=!note || shown===heads || note.every(id=>versions.indexOf(id)>=heads.length-shown.length);
-    const off=room && knows ? null : glass.find(p=>!p.inside);
-    if (off && (note || invite && !contact) && !heads.some(shows)) {
-      bearings.push({...off,color:color(heads.at(-2)),second:color(heads.at(-1)),unseen:!!note});
-    }
-    if (!room || marks.some(m=>Math.abs(m.x-room.x)<34 && m.y<room.y+room.h+28 && room.y<m.y+m.h+28)) continue;
-    const colors=shown.map(color);
-    const mark={...room,key:'leaf/'+shown.map(traceKey).join('/'),colors,flower:!!flower && shown.length>=3,first:colors[0],second:colors[1],paired:true};
+    const room=sharedMargin(state,heads);
+    if (!room) continue;
+    const colors=heads.map(color);
+    const mark={...room,key:'leaf/'+heads.map(traceKey).join('/'),colors,flower:!!flower,first:colors[0],second:colors[1],paired:true};
     if (contact) mark.mine=true;
-    if (note && knows && heads.every((head,i)=>versions[i]<=note[0] ||
-      replyInView(state,head,onPage))) Object.assign(mark,{note,unseen:true});
-    marks.push(mark);
-    for (const c of shown) linked.set(traceKey(c),mark);
+    if (note && heads.every((head,i)=>versions[i]<note[0] || replyInView(state,head,onPage))) {
+      Object.assign(mark,{note,unseen:true});
+    }
+    for (const c of heads) linked.set(traceKey(c),mark);
+    if (!place(mark) && (note || invite && !contact) && !heads.some(shows)) {
+      bearings.push({...onPage(heads[0]),color:color(heads.at(-2)),second:color(heads.at(-1)),unseen:!!note});
+    }
   }
   for (const [start, end, answer, resident, origin] of visible) {
     const a = find(state,start), e = find(state,end), b = find(state,answer);
@@ -145,7 +139,7 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     if (b) memory?.together?.([b.version]);
     // Once a second human joins, leave only their shared ink. The
     // resident neither joins the flower nor gets a second bracket.
-    if (resident && b && (linked.has(traceKey(b)) || threads.some(t=>t.next===b))) continue;
+    if (resident && b && (linked.has(traceKey(b)) || visibleThreads.some(t=>t.next===b))) continue;
     if (resident && b && !leftBehind?.[2] && find(state,leftBehind?.[0])===b &&
         !replyInView(state,b,onPage)) continue;
     const p = onPage(a), q = onPage(e);
@@ -165,35 +159,27 @@ export function traceMarks(state, data, people, holes, memory, offered) {
     }
     // A cut-off question already leads the eye. Its open brace should
     // arrive with the question mark, never in place of the retired arrow.
-    if (!p.inside || !b && !q.inside || marks.length >= 3) continue;
-    // The narrow margin on the outside of a line belongs to its neighbours.
-    // Never put a joining stroke over an occupied column or the local caret.
+    if (!b && (!p.inside || !q.inside)) continue;
     const r = b && onPage(b);
-    if (r && (!r.inside || Math.abs(r.y - p.y) > cell.height * 2.1)) {
-      if (unseen && !shows(b)) bearings.push({...r,color:color(e),second:color(b),unseen});
+    if (r && !r.inside && unseen && !shows(b)) {
+      bearings.push({...r,color:color(e),second:color(b),unseen});
       continue;
     }
-    const readable=unseen && q.inside && replyInView(state,b,onPage);
+    if (r && Math.abs(r.y-p.y)>cell.height*2.1) continue;
+    const readable=unseen && p.inside && q.inside && replyInView(state,b,onPage);
     const lateral = b && a.y === b.y;
     const margin = !lateral && r && r.x < p.x ? b : a;
     const offset = onPage(margin).x;
-    const x = Math.max(5.8, offset - cell.width * 1.18);
+    const x = offset - cell.width * 1.18;
     const h = lateral ? 0 : r ? r.y - p.y : cell.height;
-    if (offset - cell.width / 2 < 9 || p.y < 8 || p.y + h >= size.height - 7) continue;
-    let busy=obstacles.some(rect=>x+5>rect.left && x-6<rect.right &&
-      p.y-5<rect.bottom && p.y+Math.max(5,h)>rect.top);
-    for (let i = 0; i <= Math.round(h / cell.height); i++) {
-      const mx = wrap(margin.x - 1, world.width), my = wrap(a.y + i,world.height);
-      if (occupied(state, mx, my) || (cursor.x === mx && cursor.y === my)) busy = true;
-    }
-    if (busy || marks.some(m => closeTo(m, { x, y:p.y }))) continue;
-    marks.push({ key: traceKey(a) + (b ? '+' + traceKey(b) : ''), x, y:p.y, h, first:color(a),
+    const box={left:x-6,right:x+5,top:p.y-6,bottom:p.y+Math.max(6,h+1)};
+    place({ box, key: traceKey(a) + (b ? '+' + traceKey(b) : ''), x, y:p.y, h, first:color(a),
       second:b ? color(b) : null, resident:!!resident, paired:!!b,
       ...(readable ? {unseen:true, note:[e.version,b.version]} : {}) });
   }
   // A fresh line in a deserted neighbourhood can lead someone to the
   // paper. Once readable, let the words stand without a badge or brace.
-  if (leftBehind && !leftBehind[2] && !marks.length && !threads.length && !people.length) {
+  if (leftBehind && !leftBehind[2] && !marks.length && !visibleThreads.length && !people.length) {
     const [a,e]=leftBehind.map(c=>find(state,c));
     if (a && e) {
       const p=onPage(a),q=onPage(e);
@@ -218,7 +204,7 @@ export function traceMarks(state, data, people, holes, memory, offered) {
       break;
     }
   }
-  for (const {next,...thread} of threads) marks.push(thread);
+  for (const {next,...thread} of threads) place(thread);
   return marks;
 }
 
@@ -284,14 +270,15 @@ export function createTraceLayer(host, repaint) {
       if (!data) return last;
       const color=c=>hue(state.regions.versions.get(c.version)?.palette);
       dot=nextDot(state,data,memory,[...holes,...(state.labels||[])],find,color,dot);
-      last = traceMarks(state, data, people, holes, memory, dot);
+      const prepared = [];
+      last = traceMarks(state, data, people, holes, memory, dot, prepared);
       if(dot) {
         hollow.style.transform='translate('+dot.x.toFixed(1)+'px,'+dot.y.toFixed(1)+'px)';
         hollow.style.color=dot.ink;
       }
       hollow.hidden=!dot;
       const used = new Set();
-      for (const p of last) {
+      for (const p of prepared.length ? last.concat(prepared) : last) {
         const { key, x, y, h, first, second } = p;
         used.add(key);
         let svg = active.get(key);

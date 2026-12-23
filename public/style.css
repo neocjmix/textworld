@@ -411,54 +411,23 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   #viewport[data-writing] :is(.things-hole, .things-near) { transition-duration: .14s; }
 }
 
-/* The outer half of the brace is incomplete until another hand answers. */
-svg.trace-mark { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; opacity: .67; stroke-width: 1.35; }
-.trace-mark:not(.edge) { opacity: .48; }
+/* The paths can scale with the paper, but their ink stays one weight.
+   Reading changes the fill, never the contour or its presence. */
+svg.trace-mark { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible;
+  opacity: .6; stroke-width: 1.2; mix-blend-mode: multiply; }
+.trace-mark:not(.edge) path { vector-effect: non-scaling-stroke; }
+svg.trace-mark.paired { opacity: .84; }
+svg.trace-mark.fresh-reply { opacity: 1; }
+svg.trace-mark.fresh-reply path[fill-opacity] { fill-opacity: .55; }
 .trace-mark.edge path:first-child { stroke-width: 3; }
-svg.trace-mark.paired { opacity: .93; }
+svg.trace-mark.edge.paired path:last-child { stroke-width: 2.15; }
 @media (prefers-reduced-motion: no-preference) {
-  .trace-mark:not(.edge) { animation: bearing-in .35s ease-out; }
-  .trace-mark.paired:not(.edge) path { animation: answer-ink 1.1s ease-out; }
-  @keyframes answer-ink { from { stroke-dasharray: 0 80; stroke-width: 3; } to { stroke-dasharray: 80 80; stroke-width: 1.35; } }
-}
-
-/* A second line of ink points back to a place. No hit target or badge. */
-svg.trace-mark.edge.paired path:last-child { stroke-width:2.15; }
-/* Keep overflowing SVG ink outside the 1px origin visible in WebKit. */
-svg.trace-mark.fresh-reply { stroke-width:2; }
-@media (prefers-reduced-motion:no-preference) {
-  .trace-mark.fresh-reply.paired path { animation:answer-ink 1.1s ease-out, recall 1.2s ease-in-out 2; }
-  @keyframes recall { 50% { stroke-width:3.2; opacity:.62 } }
-}
-
-svg.trace-mark.sprig { stroke-width:1.12; opacity:.84; }
-/* The paper itself carries the change. It stays legible when the
-   visitor has chosen reduced motion. Never add a separate counter. */
-svg.trace-mark.sprig.fresh-reply { stroke-width:1.88; opacity:1; }
-svg.trace-mark.sprig.fresh-reply path[fill-opacity] { fill-opacity:.66; }
-@media (prefers-reduced-motion:no-preference) {
-  .trace-mark.paired.sprig path { animation: grow-ink .78s ease-out; transition:stroke-width .32s, fill-opacity .32s; }
-  .trace-mark.paired.sprig.fresh-reply path { animation:grow-ink .78s ease-out, open-ink 1.4s .48s ease-in-out; }
-  @keyframes open-ink { 45% { stroke-width:2.48; } }
-  @keyframes grow-ink { from { stroke-dasharray:0 72; fill-opacity:0; } to { stroke-dasharray:72 72; } }
+  svg.trace-mark { transition: opacity .32s ease-out; }
+  .trace-mark path[fill-opacity] { transition: fill-opacity .32s ease-out; }
 }
 
 /* In a full row the tip still points to the other hand. */
 .bearing.over-ink { opacity:.56; }
-
-/* The little horizontal tail folds into the brace as soon as a whole
-   question fits. During a drag, let that motion be seen before release. */
-#app[data-panning] svg.trace-mark:not(.edge,.paired) { opacity:.95; stroke-width:1.75; }
-@media (prefers-reduced-motion:no-preference) {
-  svg.trace-mark:not(.edge,.paired) { transition: opacity .24s, stroke-width .24s; }
-  #app[data-panning] svg.trace-mark:not(.edge,.paired) { animation:none; transition-duration:0s; }
-}
-
-/* The row gap carries the syllables' colours. Never cover a character. */
-svg.trace-mark.thread { opacity:.9; stroke-width:1.12; }
-@media (prefers-reduced-motion:no-preference) {
-  .trace-mark.paired.thread path { animation:grow-ink .52s ease-out; }
-}
 
 /* A single hollow dot on a free row, in the colour of the line above. */
 .reply-dot {

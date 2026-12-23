@@ -1,39 +1,27 @@
-import { cellKey, wrap } from '../shared/world.js';
+import { wrap } from '../shared/world.js';
 import { project } from './paper-projection.js';
 
-// A few strokes appear only in the spare paper beside aligned, alternating
-// lines. No stored plants, words to learn, buttons or write operations.
-export function sharedMargin(state, heads, holes, verse=false) {
-  const {world,camera,cell,size,cursor,cells,peers}=state;
+// The drawing belongs to the line heads. Its shape is independent of the
+// camera edge, neighbouring ink, name labels and hands passing through it.
+export function sharedMargin(state, heads, verse=false) {
+  const {world,camera,cell,size}=state;
   const page=head=>project(head,world,camera,cell,size);
   const points=heads.map(page);
   const gap=wrap(heads[1].y-heads[0].y,world.height)===2 ? 1 : 0;
-  if (points.some((p,i)=>!p.inside || Math.abs(p.y-points[0].y-(i?i+gap:0)*cell.height)>1)) return;
+  // Do not join two different copies of the paper at the antipode.
+  if (points.some((p,i)=>Math.abs(p.y-points[0].y-(i?i+gap:0)*cell.height)>1 ||
+      Math.abs(p.x-points[0].x)>world.width*cell.width/2)) return;
   const left=points.reduce((k,p,i)=>p.x<points[k].x?i:k,0);
   const pair=heads.length===2;
   // The kite has a narrower silhouette. Fit it beside the longest
   // writer's line without moving that writer's camera or covering ink.
   const edge=points[left].x-cell.width/2;
-  const scale=Math.min(1.25,cell.width/9,verse?(edge-4)/21:Infinity);
-  if (verse && scale<.58) return;
+  const scale=Math.min(1.25,cell.width/9);
   const x=verse ? edge-10*scale : points[left].x-(pair?1.6:2.35)*cell.width, y=points[0].y;
   const h=(heads.length-1+gap)*cell.height;
   const box=verse ? {left:x-11*scale,right:x+8*scale,top:y-22*scale,bottom:y+h+6*scale} :
     pair ? {left:x-8*scale,right:x+7*scale,top:y-4*scale,bottom:y+h+5*scale} :
     {left:x-14*scale,right:x+13*scale,top:y-23*scale,bottom:y+h+8*scale};
-  if (box.left<3 || box.top<3 || box.bottom>size.height-3 ||
-      holes.some(b=>b.left<box.right && b.right>box.left && b.top<box.bottom && b.bottom>box.top)) return;
-  // Use the painted labels, including names that had to move under a line.
-  for (const peer of peers?.values() || []) {
-    const p=page(peer);
-    if (p.x+cell.width/2>box.left && p.x-cell.width/2<box.right &&
-        p.y-cell.height/2<box.bottom && p.y+cell.height/2>box.top) return;
-  }
-  for (let i=1;i<=(pair?3:4);i++) for(let j=pair?0:-1;j<heads.length+gap;j++) {
-    const X=wrap(heads[left].x-i,world.width), Y=wrap(heads[0].y+j,world.height);
-    const c=cells.get(cellKey(X,Y));
-    if (cursor.x===X && cursor.y===Y || c && (c.width===0 || c.text?.trim())) return;
-  }
   return {x,y,h,scale,box,gap};
 }
 

@@ -1,4 +1,5 @@
 import {stanzaAt} from './acrostic.js';
+import {replyInView} from './read-line.js';
 import {cellKey,occupiedCell,wrap} from '../shared/world.js';
 import {chunkOf} from '../shared/regions.js';
 import {project,inkPoint,clearPaper} from './paper-projection.js';
@@ -167,6 +168,8 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
   // The addressed syllable and the entire touch target still need room.
   if(poem && (!poem.label || readable({x:poem.label[0],y:poem.label[1],width:2})) &&
      poem.heads.every(h=>page(h).inside) && poem.heads.filter(readable).length>=2 &&
+     // Prefetched verse endings are not yet readable on the glass.
+     poem.rows.every(row=>!row || replyInView(state,row[0],c=>inkPoint(c,state,holes))) &&
      (poem.rows.some(Boolean) || !memory.writtenHere(poem.heads[2].version))) {
     const priority=poem.rows.some(Boolean)?1.5:poem.label?-size.height/cell.height:0;
     const hint=separateInitial(state,poem);

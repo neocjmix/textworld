@@ -77,8 +77,8 @@ try {
   await snap(e,'47-6-thread');
   await e.context().close();
 
-  // The last syllable of the lower sentence fits in the subscription.
-  // The twelfth cell of the middle opening does not. Read before writing.
+  // The larger subscription includes the missing row. The end of the
+  // lower sentence is still off screen. Read before writing.
   const ink=(x,y,text,author)=>world.applyWrite({x,y,text,author,
     id:author+':input:'+world.seq,epoch:world.epoch});
   world.setAuthorPalette('rain',2);

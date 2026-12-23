@@ -31,6 +31,7 @@ test('hands cross a stationary city, while words and roofs soften it and bearing
   const own = markers.find(p => p.label === '서울');
   assert.ok(!own.room.dim);
   assert.equal(own.room.dx,0);
+  assert.equal(own.y-own.room.box.bottom,4);
   assert.ok(markers.filter(p => !p.inside).length <= 2);
   const other = {x:seoul.x,y:seoul.y,id:'other',name:'옆사람'};
   const here=extra=>placeLayout(points,{...state,...extra},[],[],markers).find(p=>p.label==='서울');
@@ -123,6 +124,7 @@ test('a large landmark yields to paper and gives a short viewport its normal siz
       .find(p=>p.label==='한빛탑');
   };
   assert.ok(view(844).room.large);
+  assert.equal(view(844).y-view(844).room.box.bottom,4);
   assert.equal(view(380).room.large,false);
   const cells=new Map();
   for(let dx=-8;dx<=8;dx++) for(let dy=-3;dy<=3;dy++) cells.set(cellKey(at.x+dx,at.y+dy),{text:'글'});

@@ -38,14 +38,15 @@ test('alternating voices cross both seams, rooms bloom only with a third hand an
   const bloomed=sample();
   assert.equal(bloomed[2].length,1);
   assert.equal(bloomed[2][0][1],1);
-  assert.equal(traceMarks(state,bloomed,[],[])[0].flower,true);
+  const flower=traceMarks(state,bloomed,[],[])[0];
+  assert.equal(flower.flower,true);
   index.reset();
   assert.deepEqual(sample(),bloomed);
   state.cursor={x:1020,y:511};
-  assert.equal(traceMarks(state,bloomed,[],[]).length,0);
+  assert.deepEqual(traceMarks(state,bloomed,[],[]),[flower]);
   state.cursor={x:2,y:5};
   write('e',1020,510,'옆');
-  assert.equal(traceMarks(state,bloomed,[],[]).length,0);
+  assert.deepEqual(traceMarks(state,bloomed,[],[]),[flower]);
   write('e',1020,510,'   ');
   write('b',0,511,'  ');
   assert.equal(traceMarks(state,bloomed,[],[]).length,0);
@@ -112,7 +113,8 @@ test('two quiet lines can meet without punctuation, a third advances the same dr
   const withPeer={...state,peers:new Map([['c',{x:1022,y:1}]]),labels:[]};
   assert.equal(traceMarks(withPeer,packet,[],[]).length,1);
   withPeer.labels=[mark.box];
-  assert.equal(traceMarks(withPeer,packet,[],[]).length,0);
+  withPeer.peers.set('c',{x:1022,y:511});
+  assert.deepEqual(traceMarks(withPeer,packet,[],[]),[mark]);
   write('third',0,1,'발자국 두 개');
   const after=traceMarks(state,sample(),[],[]);
   assert.equal(after.length,1);
@@ -295,7 +297,7 @@ test('a compact keyboard view can follow the visible end without consuming a cov
   };
   const holes=[{left:8,right:160,top:14,bottom:51}];
   const clipped=read(stamps[0],holes);
-  assert.equal(clipped.colors.length,5);
+  assert.equal(clipped.colors.length,6,'the entire drawing stays anchored behind controls');
   assert.equal(clipped.note,undefined);
   assert.deepEqual(read(stamps[4],holes).note,[stamps[4],stamps[5]]);
   assert.deepEqual(read(stamps[0],[]).note,[stamps[0],stamps[5]]);

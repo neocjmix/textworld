@@ -136,3 +136,24 @@ test('a busy chunk keeps the recent reply here, the latest exchange, and a pair 
   const stranger=read(24,2,'passer');
   assert.ok(stranger.some(([x,y])=>x===23 && y===1));
 });
+
+test('a one-cell wobble between two nearby exchanges retains the same reply until a clear move or erasure',t=>{
+  const {w,index,write}=fixture(t);
+  const chunks=new Set([chunkOf(2,2,w.width)]);
+  for (const x of [3,15,26,4]) {
+    const y=x===4 ? 10 : 1;
+    write('a'+x,x,y,'오늘은'); write('b'+x,x,y+1,'맑아요');
+  }
+  const reader={peer:{id:'a26',x:3,y:2},horizon:true};
+  const local=x=>{
+    reader.peer.x=x;
+    return index.sample()(reader,chunks)[2].map(([rows])=>rows[0][0]);
+  };
+  const first=local(3);
+  assert.deepEqual(first,[4,26,3]);
+  for(const x of [9,10,9,10])assert.deepEqual(local(x),first);
+  assert.deepEqual(local(15),[4,26,15]);
+  assert.deepEqual(local(8),[4,26,15]);
+  write('erase',15,1,'      ');
+  assert.deepEqual(local(8),first);
+});

@@ -27,18 +27,17 @@ export function stanzaAt(state,packet,find,memory) {
 
 // In the spare margin a thread picks up the ink on each verse. Only a
 // completed word with three distinct hands lifts a little paper kite.
-export function verseMark(state,poem,holes,onPage,color) {
+export function verseMark(state,poem,onPage,color) {
   if (!poem) return;
   const {heads,rows,hands,versions,note}=poem;
   const full=rows.every(Boolean), joined=rows.some(Boolean);
-  if (!heads.every(h=>onPage(h).inside)) return;
-  const room=sharedMargin(state,heads,holes,true);
+  const room=sharedMargin(state,heads,true);
   if (!room) return;
   const ink=heads.map((h,i)=>color(rows[i]?.[0] || h));
   const mask=rows.map(row=>row ? '1':'0').join('');
   const key='verse/'+heads.map(h=>[h.x,h.y,h.version].join(',')).join('/')+'/'+versions.join('/');
   return {...room,key,verse:mask,kite:full && hands>=3,colors:ink,first:color(heads[0]),
-    resident:!!poem.label,paired:joined,...(note && rows.every(r=>!r || r.every(c=>onPage(c).inside)) ? {unseen:true,note} : {})};
+    resident:!!poem.label,paired:joined,...(note && heads.every(h=>onPage(h).inside) && rows.every(r=>!r || r.every(c=>onPage(c).inside)) ? {unseen:true,note} : {})};
 }
 
 const ns='http://www.w3.org/2000/svg';
