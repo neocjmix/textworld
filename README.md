@@ -56,6 +56,8 @@ npm start
 
 상주 봇의 행동과 대사는 운영자가 [ChatGPT GM 플러그인](docs/GM_CHATGPT.md) 또는 [Claude Code 커넥터](docs/GM_CLAUDE_CODE.md)에서 조정할 수 있습니다.
 
+[스캐빈저 호출](https://textworld-production-987c.up.railway.app/gm.html#scavenger)에서 운영자가 먹실·와작·아른을 공개 지도에 한 마리씩 부를 수 있습니다. 기본은 글을 지우지 않는 산책입니다. [운영 방법](docs/GM_BOT.md#스캐빈저-호출)
+
 ## 봇·에이전트 참여
 
 초기 공개 기간에 자동 참여는 운영자가 승인한 테스트와 상주 GM으로 제한합니다. 테스트 참가자는 전용 키로 MCP 또는 HTTP 세션을 열고, 일반 참여자와 같은 시야·입력 예산을 사용합니다. GM 조종은 별도의 운영자 OAuth 승인이 필요합니다. [테스트 MCP](docs/MCP.md) · [HTTP API와 SDK](docs/AGENT_API.md) · [GM 플러그인](docs/GM_CHATGPT.md) · [Claude Code 커넥터](docs/GM_CLAUDE_CODE.md)

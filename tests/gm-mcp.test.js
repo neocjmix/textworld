@@ -19,6 +19,11 @@ test('only an operator grant can edit the resident GM through the private ChatGP
     req.on('error',reject);req.end(body);
   });
   const json=data=>({method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+  const summon=json({command:'summon',place:'seoul',kind:'silk'});
+  const gmHeaders={...summon.headers,authorization:'Bearer '+gmToken};
+  assert.equal((await request('/api/gm',summon)).status,404);
+  assert.equal((await request('/api/gm',{...summon,headers:{...summon.headers,...testAuthorization}})).status,404);
+  assert.equal((await request('/api/gm',{...summon,headers:{...gmHeaders,origin:'https://example.com'}})).status,403);
   const form=(data,headers={})=>({method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',...headers},body:new URLSearchParams(data).toString()});
   const denied=await request('/gm/mcp',json({}));
   assert.equal(denied.status,401);
@@ -90,6 +95,9 @@ test('only an operator grant can edit the resident GM through the private ChatGP
     assert.match(call.map,/^\/#x=\d+&y=\d+&at=/);
     assert.equal((await tool('gm_summon')).isError,true);
     const ongoing=(await tool('gm_read')).structuredContent;
+    const web=(await request('/api/gm?state=1',{headers:gmHeaders})).json();
+    assert.equal(web.scavenger.id,call.id);
+    assert.equal((await request('/api/gm',{...summon,headers:gmHeaders})).status,409);
     assert.equal(ongoing.scavenger.id,call.id);
     assert.equal(ongoing.mode,current.mode);
     assert.equal(ongoing.revision,current.revision);

@@ -70,7 +70,7 @@ export function scavengerPanel(request,refresh){
     } else if(s==='preparing')detail.push('지도에 실제로 나타났는지 확인하고 있어요.');
     else if(s==='expired')detail.push('90초 안에 등장할 수 없었어요. 다시 부를 수 있습니다.');
     else if(s==='unseen')detail.push('화면에 나타나기 전에 연결이 끊기거나 시야에서 벗어났어요.');
-    if(live)detail.push(meals[state.reason] || (state.feed?'식사 허용':'산책만 합니다.'));
+    if(live && s!=='leaving')detail.push(meals[state.reason] || (state.feed?'식사 허용':'산책만 합니다.'));
     if(state.map)detail.push('위치 '+state.x+', '+state.y+(s!=='waiting' && s!=='preparing'?'   ·   먹은 글자 '+state.eaten+'자':''));
     $('call-detail').textContent=detail.join('\n');
     $('call-map').hidden=!live || !state.map;

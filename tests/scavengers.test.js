@@ -394,3 +394,151 @@ test('neighbourhood indexing preserves the earliest eligible host even across a 
   f.v.hunt([a,b,c,d].map(actor=>({actor,preview:false})),now,[]);
   assert.deepEqual(groups,[[17,126],[105,81]]);
 });
+
+function operatorTrip(f,opts={}) {
+  const control=f.v.summons;
+  const job=control.command({command:'summon',kind:'silk',...opts});
+  f.tick();
+  const trip=f.trip();
+  assert.equal(control.status().state,'preparing');
+  f.reply({ready:true});
+  f.tick(80);
+  assert.equal(control.status().state,'preparing');
+  f.reply({seen:true});
+  assert.equal(control.status().state,'active');
+  assert.equal(control.status().watching,1);
+  f.tick(2200);
+  return {job,trip,control};
+}
+
+test('an operator can place one ordinary visitor without ink and only on a public screen',t=>{
+  const f=setup(t,{empty:true}),control=f.v.summons;
+  assert.deepEqual(control.status(),{state:'idle'});
+  const {id}=control.command({command:'summon',kind:'lens',place:'https://example.test/?burrow=other#x=127&y=14'});
+  assert.throws(()=>control.command({command:'summon'}),{status:409});
+  const practice=f.actor();
+  f.sight(practice,{practice:true,pinned:'lens'});
+  f.sight(f.a,{rect:{x:2,y:4,cols:14,rows:16}});
+  f.tick(80,[]);
+  assert.equal(f.v.trips.size,0);
+  assert.equal(control.status().reason,'reader');
+  f.sight(practice,{rect:null});
+  f.a.sawAt=f.world.now();
+  f.tick();
+  const trip=f.trip();
+  assert.equal(trip.kind,'lens');
+  assert.deepEqual(trip.to,{x:127,y:14,width:1});
+  assert.equal(trip.preview,false);
+  assert.equal(trip.left,0);
+  assert.ok(!JSON.stringify(f.events).includes(id));
+  f.reply({ready:true});
+  f.tick(80);
+  f.reply({seen:true});
+  f.tick(2200);
+  f.tick(2500);
+  assert.equal(trip.phase,'roam');
+  assert.equal(control.status().reason,'walk');
+  assert.equal(trip.row,undefined);
+  assert.equal(f.v.grounds.rows.length,0);
+  for(let n=0;n<3;n++)f.v.heart(f.a);
+  assert.equal(control.status().state,'leaving');
+  f.tick(2350);
+  assert.equal(control.status().state,'fled');
+  assert.equal(f.world.ink,0);
+});
+
+test('a waiting operator request expires even without ticks, ignores stale cancellation and follows resizes',t=>{
+  const f=setup(t,{empty:true}),control=f.v.summons;
+  for(const opts of [{place:'99999,0'},{place:'#x=0&y=1&at=invalid'},{place:'1.4,4'},{place:'x=0&x=1&y=1'},
+    {place:' '},{place:'gm'},{kind:'unknown'},{feed:'false'},{count:12}]){
+    assert.throws(()=>control.command({command:'summon',...opts}));
+  }
+  const old=control.command({command:'summon',place:'gm'},{x:12,y:5});
+  assert.equal(old.seconds,90);
+  assert.match(old.map,/^\/#x=12&y=5&at=/);
+  f.tick(89999,[]);
+  assert.equal(control.status().seconds,1);
+  f.tick(1);
+  assert.equal(control.status().state,'expired');
+  assert.equal(f.v.trips.size,0);
+  const second=control.command({command:'summon',place:old.map});
+  assert.throws(()=>control.command({command:'dismiss',id:old.id}),{status:409});
+  f.world.resize(256,128,[]);
+  const current=control.status();
+  assert.equal(current.id,second.id);
+  assert.notEqual(current.x,old.x);
+  assert.equal(control.command({command:'dismiss',id:second.id}).state,'cancelled');
+  f.tick(300000,[]);
+  assert.equal(control.status().state,'idle');
+});
+
+test('a walk in ripe ink never opens a meal, but a witnessed feeding is counted and cannot bypass local rest',t=>{
+  const f=setup(t),ink=f.world.ink;
+  const walk=operatorTrip(f);
+  for(let i=0;i<11;i++)f.tick(1000);
+  assert.equal(f.world.ink,ink);
+  assert.equal(f.v.grounds.rows.length,0);
+  walk.control.command({command:'dismiss',id:walk.job.id});
+  f.tick(2100);
+  assert.equal(walk.control.status().state,'dismissed');
+  const {job,trip,control}=operatorTrip(f,{feed:true});
+  assert.ok(trip.row);
+  f.tick(trip.nextMeal-f.world.now());
+  f.tick(trip.due-f.world.now()-250);
+  f.reply({check:trip.check});
+  f.tick(250);
+  assert.equal(control.status().eaten,1);
+  assert.equal(f.world.ink,ink-2);
+  control.command({command:'dismiss',id:job.id});
+  f.tick(2100);
+  assert.equal(control.status().eaten,1);
+  const repeat=operatorTrip(f,{feed:true});
+  assert.equal(repeat.control.status().reason,'rest');
+  assert.equal(repeat.trip.left,0);
+  assert.equal(repeat.trip.row,undefined);
+  assert.equal(f.v.grounds.rows.length,1);
+  assert.equal(f.world.ink,ink-2);
+});
+
+test('dismiss invalidates a receipt in flight, without interrupting other visits',t=>{
+  const f=setup(t),ink=f.world.ink;
+  const {job,trip,control}=operatorTrip(f,{feed:true});
+  f.tick(trip.nextMeal-f.world.now());
+  f.tick(trip.due-f.world.now()-250);
+  const check=trip.check;
+  f.reply({check});
+  assert.ok(f.v.eyes.get(f.a).proof);
+  control.command({command:'dismiss',id:job.id});
+  assert.equal(trip.check,null);
+  f.reply({check});
+  f.tick(250);
+  f.tick(1900);
+  assert.equal(f.world.ink,ink);
+  assert.equal(control.status().eaten,0);
+  assert.equal(f.v.trips.size,0);
+});
+
+test('pending operator calls do not displace or dismiss a spontaneous encounter',t=>{
+  const f=setup(t),trip=f.start(),control=f.v.summons;
+  const job=control.command({command:'summon',kind:'bloom'});
+  f.tick(80);
+  assert.equal(control.status().reason,'busy');
+  assert.equal(f.v.trips.size,1);
+  assert.equal(control.command({command:'dismiss',id:job.id}).state,'cancelled');
+  assert.equal(f.trip(),trip);
+  assert.equal(f.trip().phase,'seek');
+});
+
+test('insufficient food or a depleted daily allowance still permits a harmless walk',t=>{
+  for (const reason of ['food','budget']){
+    const f=setup(t,{empty:reason==='food'});
+    if(reason==='budget'){
+      const row=f.v.grounds.open('old',{x:0,y:12},36,f.world.now()-730000);
+      f.v.grounds.debit(row,14);
+    }
+    const {trip,control}=operatorTrip(f,{feed:true});
+    assert.equal(control.status().reason,reason);
+    assert.equal(trip.left,0);
+    assert.equal(trip.row,undefined);
+  }
+});

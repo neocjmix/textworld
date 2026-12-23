@@ -16,6 +16,7 @@ async function request(command, extra = {}, stateOnly = false) {
     ...(command ? { body: JSON.stringify({ command, ...extra }) } : {}),
   });
   const data = await response.json();
+  if (response.status===404) throw new Error('운영자 키를 확인해 주세요.');
   if (!response.ok) throw new Error(data.error || '연결할 수 없습니다.');
   return data;
 }
@@ -85,7 +86,7 @@ async function run(command, extra) {
 $('key').onkeydown=event=>{if (event.key==='Enter' && !event.isComposing) $('connect').click();};
 $('connect').onclick = async () => {
   $('connect').disabled=true;
-  key = $('key').value; $('message').textContent = '';
+  key = $('key').value.trim(); $('message').textContent = '';
   try {
     const state = await request();
     editor = new EditorView({ parent: $('editor'), state: EditorState.create({ doc: '', extensions: [

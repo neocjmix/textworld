@@ -18,7 +18,8 @@ https://textworld-production-987c.up.railway.app/gm/mcp
 
 | 도구 | 동작 |
 | --- | --- |
-| gm_read | 행동 설정, 현재 모드와 버전, 복원 가능한 버전 조회 |
+| gm_read | 행동 설정, 현재 모드와 버전, 복원 가능한 버전 및 스캐빈저 호출 상태 조회 |
+| gm_summon · gm_dismiss | 일반 지도에 스캐빈저 한 마리 호출, 해당 호출만 취소하거나 귀환 |
 | gm_validate | 변경할 섹션을 기존 설정에 합쳐 검증 |
 | gm_apply | 검증과 버전 확인을 거쳐 새 버전을 저장 |
 | gm_rollback | 지정한 버전의 설정을 새 버전으로 복원 |
@@ -29,9 +30,13 @@ https://textworld-production-987c.up.railway.app/gm/mcp
 
 Literally가 운영자 승인을 확인한 뒤 이 MCP 전용 접근 토큰(1시간)과 갱신 토큰(승인부터 최대 7일)을 발급한다. 갱신할 때 두 토큰 모두 교체한다. 운영 키를 변경하고 재배포하면 기존 연결도 만료된다. 만료된 연결에는 다시 승인이 필요하다. 참여자용 `/mcp`는 별도의 테스트 키를 요구한다.
 
+## 스캐빈저 한 번 부르기
+
+“서울 시청에 아른을 한 번 불러 줘”는 `gm_summon({kind:"lens",place:"seoul"})`로 실행한다. 상주 GM의 모드를 유지한다. 명시적으로 실제 식사를 요청한 경우만 `feed:true`를 넣는다. `gm_read`의 `scavenger`로 목격 여부를 확인하고, `map`이 있으면 Literally 운영 도메인을 앞에 붙여 지도를 연다. 취소할 때는 `gm_dismiss({id:scavenger.id})`를 쓴다. [호출 위치와 식사 규칙](GM_BOT.md#스캐빈저-호출)
+
 ## 집중 관찰과 도안 편집
 
-기존 ChatGPT 연결에 예전 도구 7개만 보이면 연결 설정에서 도구 목록을 새로고침한 뒤 새 대화에서 확인한다. 현재 서버의 도구 목록은 `gm_observe`를 포함해 8개다.
+기존 연결에 새 도구가 보이지 않으면 연결 설정에서 도구 목록을 새로고침한 뒤 새 대화에서 확인한다. 서버는 `gm_summon`과 `gm_dismiss`를 포함해 도구 10개를 제공한다.
 
 트레일 확장은 도구 수를 바꾸지 않는다. `gm_read`로 읽은 creatures 섹션의 대상 도안에 예를 들어 `"trail":{"characters":["·","˚","⋆"],"selection":"pingpong","every":[1,3]}`을 넣고 `gm_validate`로 검사한다. 적용 요청을 받은 경우만 `gm_apply`로 저장한다. 서버 배포 후에도 ChatGPT가 characters 또는 범위형 every를 거절하면 플러그인 설정에서 도구를 새로고침하고 새 대화에서 다시 연다. 서버의 `tools/list`에서 gm_validate와 gm_apply의 입력 스키마를 확인할 수 있다.
 
