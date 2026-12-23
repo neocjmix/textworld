@@ -6,7 +6,7 @@ const labels={
   finished:'활동 종료',fled:'하트를 피해 도망갔어요',off:'스캐빈저 활동이 꺼져 있습니다.'
 };
 const meals={
-  walk:'산책 중이에요.',rest:'이 근처에서 방금 식사해 산책만 합니다.',
+  walk:'산책 중이에요.',
   food:'먹을 수 있는 글자가 부족해 산책만 합니다.',budget:'이곳의 식사 한도에 도달해 산책만 합니다.'
 };
 function bookmark(){
@@ -31,7 +31,7 @@ export function scavengerPanel(request,refresh){
       : '호출 후 90초 안에 이곳을 지도에서 열면 만날 수 있어요.';
   }
   function diet(){
-    $('feed-note').textContent=feed.checked?'오래된 글자가 실제로 지워집니다. 보호 중인 곳에서는 산책만 합니다.':'산책만 합니다. 지도의 글자는 그대로 남아요.';
+    $('feed-note').textContent=feed.checked?'오래된 글자가 실제로 지워집니다. 같은 곳에 다시 불러도 하루 한도 안에서 먹습니다.':'산책만 합니다. 지도의 글자는 그대로 남아요.';
     $('summon').textContent=feed.checked?'식사를 허용하고 부르기':'한 마리 부르기';
   }
   function tabs(){
@@ -71,6 +71,7 @@ export function scavengerPanel(request,refresh){
     else if(s==='expired')detail.push('90초 안에 등장할 수 없었어요. 다시 부를 수 있습니다.');
     else if(s==='unseen')detail.push('화면에 나타나기 전에 연결이 끊기거나 시야에서 벗어났어요.');
     if(live && s!=='leaving')detail.push(meals[state.reason] || (state.feed?'식사 허용':'산책만 합니다.'));
+    else if(state.feed && !state.eaten && meals[state.reason])detail.push(meals[state.reason]);
     if(state.map)detail.push('위치 '+state.x+', '+state.y+(s!=='waiting' && s!=='preparing'?'   ·   먹은 글자 '+state.eaten+'자':''));
     $('call-detail').textContent=detail.join('\n');
     $('call-map').hidden=!live || !state.map;

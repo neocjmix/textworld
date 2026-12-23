@@ -12,7 +12,7 @@ export function closeTo(a,b,world,cols=24,rows=12) {
 export const chooseKind = r => r<.45 ? 'silk' : r<.8 ? 'bloom' : 'lens';
 export function appetite(random) {
   const r = random();
-  return r < .2 ? 4+Math.floor(random()*4) : r < .85 ? 9+Math.floor(random()*6) : 16+Math.floor(random()*7);
+  return r < .2 ? 8+Math.floor(random()*4) : r < .85 ? 14+Math.floor(random()*6) : 21+Math.floor(random()*7);
 }
 export function allowance(stock,peak,used) {
   return Math.max(0,Math.min(Math.floor(stock/3), Math.floor(peak*2/5)-used));
@@ -54,7 +54,7 @@ export class FeedingGrounds {
     this.world.enqueue(()=>this.world.statement('DELETE FROM scavenger_meals WHERE at<=?').run(now-DAY));
     this.nextPrune=now+3600000;
   }
-  site(point,now) {
+  site(point,now,{repeat=false}={}) {
     const world=this.world;
     if (now>=this.nextPrune) this.prune(now);
     // Stick to the same neighbourhood across small pans, wrapping and
@@ -63,7 +63,8 @@ export class FeedingGrounds {
     const recent=[];
     for (let i=this.rows.length-1;i>=0;i--) {
       const row=this.rows[i];
-      if (row.at<=now-DAY) continue;
+      // A cancelled or unwitnessed meal cannot put the site to sleep.
+      if (row.at<=now-DAY || !row.eaten) continue;
       if (row.epoch!==world.epoch) {
         row.center=chartCell(row.u,row.v,world);
         row.epoch=world.epoch;
@@ -74,7 +75,7 @@ export class FeedingGrounds {
     }
     for (const row of recent) {
       if (!closeTo(center,row.center,world,47,23)) continue;
-      if (row.at>now-REST) return null;
+      if (!repeat && row.at>now-REST) return null;
       used+=row.eaten;
       if (closeTo(center,row.center,world)) peak=Math.max(peak,row.stock);
     }

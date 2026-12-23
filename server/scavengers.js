@@ -9,9 +9,9 @@ const QUIET=45*60000;
 // Seconds from surfacing to disappearing, including the final dive. Give
 // each creature its own walking rhythm, independent of its appetite.
 const habits={
-  silk: {min:45,max:75,step:800,mouthful:1},
-  bloom:{min:40,max:65,step:1080,mouthful:2.6},
-  lens: {min:60,max:90,step:2100,mouthful:1.8}
+  silk: {min:45,max:75,step:800,mouthful:1,travel:740,chew:1090},
+  bloom:{min:40,max:65,step:1080,mouthful:2.6,travel:740,chew:1090},
+  lens: {min:60,max:90,step:2100,mouthful:1.8,travel:1030,chew:2110}
 };
 const point=({x,y,width=1})=>({x,y,width});
 const ref=({x,y,width,version,sample})=>({x,y,width,version,...(sample?{sample}:{})});
@@ -182,20 +182,19 @@ export class Scavengers {
   attempt(group,now,writers,call) {
     const first=group[0],{preview}=first;
     const p=call?.origin??point(first.actor.peer),world=this.world;
-    // Operators can choose a time and a place. They cannot override the
-    // neighbourhood's rest, food budget, protected writing or frame proofs.
+    // A deliberate second serving shares the first visit's food ledger.
+    // It skips the wait, never the quota, protected writing or frame proof.
     let walkReason=call && !call.feed?'walk':undefined;
-    const site=preview?{center:p,used:0,peak:0}:walkReason?null:this.grounds.site(p,now);
+    const site=preview?{center:p,used:0,peak:0}:walkReason?null:this.grounds.site(p,now,{repeat:!!call});
     if(!site && !call)return;
-    if(!site)walkReason??='rest';
     const center=site?.center??p;
     if ([...this.trips].some(t=>shares(t,first) && (closeTo(t.center,center,world,47,23) ||
         call && closeTo(t.center,p,world,47,23)))) return;
     const {choices,stock,limit}=site?pantry(world,site,group,writers,now):{choices:[],stock:0,limit:0};
-    if ((!preview && (stock<12 || limit<3)) || ((!preview || first.once) && choices.length<3)) {
-      if (!call) return;
-      walkReason??=stock>=12 && limit<3?'budget':'food';
-    }
+    if (call) {
+      if (stock<3 || !choices.length) walkReason??='food';
+      else if (!limit) walkReason='budget';
+    } else if ((!preview && (stock<12 || limit<3)) || ((!preview || first.once) && choices.length<3)) return;
     const samples=preview && choices.length<3 ? sampleLetters(world,first) : [];
     choices.push(...samples);
     if (!choices.length && !call) return;
@@ -312,10 +311,10 @@ export class Scavengers {
         this.record('visitor.appear');
       }
       const {min,max,mouthful}=habits[t.kind];
-      t.mouthful=mouthful;
+      t.mouthful=mouthful;t.bites=0;
       t.stop=now+1000*(min+(max-min)*this.random())-2100;
       t.eatBy=t.stop-7000-this.random()*4000;
-      t.nextMeal=t.left?now+4000+this.random()*1400:Infinity;
+      t.nextMeal=t.left?now+3100+this.random()*850:Infinity;
       this.phase(t,'rise',now,2200);
       return;
     }
@@ -330,25 +329,32 @@ export class Scavengers {
     if (t.phase==='seek') {
       if (now<t.due+300 && ![...t.viewers].some(e=>t.check && e.proof?.check===t.check)) return;
       const ate=this.bite(t,now,writers);
+      if (ate) t.bites++;
       if (!ate && !t.preview) this.record('visitor.skipped');
       t.choices=t.choices.filter(c=>!t.targets.includes(c));
       // Re-estimate from what fitted in the last mouthful. A strip of
       // contiguous writing and a few scattered letters need different pauses.
       t.mouthful=.55*t.mouthful+.45*t.targets.length;
       const count=Math.ceil(t.left/t.mouthful);
-      const gap=(t.eatBy-now)/Math.max(count,1)-(t.kind==='lens'?3040:1960);
-      t.nextMeal=count && t.choices.length ? now+Math.max(330,gap*(.62+.53*this.random())) : Infinity;
+      // Make a second bite legible early, then take uneven, bounded walks.
+      // Spreading a tiny meal evenly could leave a minute between bites.
+      const {travel,chew}=habits[t.kind];
+      const gap=(t.eatBy-now)/Math.max(count,1)-travel-chew-130;
+      const cap=t.bites<=1?1350:7300;
+      t.nextMeal=count && t.choices.length ?
+        now+Math.max(390,Math.min(gap,cap)*(.59+.52*this.random())):Infinity;
       this.rest(t,now);
       return;
     }
     if (t.phase==='shock') t.nextMeal=Math.max(t.nextMeal,now+1400);
-    if (now>=t.nextMeal && t.left>0 && now<t.eatBy-(t.kind==='lens'?2860:t.kind==='bloom'?1830:1220)) {
+    const {travel,chew}=habits[t.kind];
+    const fast=t.kind==='silk' && (t.eatBy-now)/t.left<2300;
+    if (now>=t.nextMeal && t.left>0 && now<t.eatBy-(fast?1220:travel+chew)) {
       const group=nextBite(this.world,t,[...t.viewers].filter(e=>e.ready),writers,now,this.random);
       if (group.length) {
         t.targets=group;t.from=t.to;t.to=point(group[0]);
-        const fast=t.kind==='silk' && (t.eatBy-now)/t.left<2300;
-        t.travel=t.kind==='lens'?1300:fast?450:740;
-        t.chew=t.kind==='lens'?1560:fast?770:1090;
+        t.travel=fast?450:travel;
+        t.chew=fast?770:chew;
         this.phase(t,'seek',now,t.travel+t.chew);
         return;
       }

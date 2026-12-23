@@ -163,12 +163,13 @@ test('even the smallest meal has a full visit, a first look, and a walk without 
     const f=setup(t,{preview:true});
     f.sight(f.a,{pinned});
     const trip=f.start(),born=trip.born,now=()=>f.world.now();
-    assert.ok(now()-born>=5400);
-    assert.equal(trip.left,4);
-    let lastBite,walked=false,leave;
+    assert.ok(now()-born>=4600);
+    assert.equal(trip.left,8);
+    let lastBite,walked=false,leave,second;
     while(f.v.trips.size && now()-born<duration+1000) {
       if (trip.check) f.reply({check:trip.check});
       if (trip.phase==='seek') lastBite=now();
+      if (trip.bites===2) second??=now()-born;
       if (trip.phase==='leave') leave??=now();
       if (trip.phase==='roam') {
         assert.equal(trip.check,null);
@@ -179,7 +180,8 @@ test('even the smallest meal has a full visit, a first look, and a walk without 
       f.tick(80);
     }
     assert.equal(trip.left,0);
-    assert.equal(trip.missing.length,4);
+    assert.equal(trip.missing.length,8);
+    assert.ok(second<=12000, pinned+' should get a second bite early');
     assert.ok(walked);
     assert.ok(leave-lastBite>=6600);
     assert.ok(now()-born>=duration && now()-born<=duration+160);
@@ -201,7 +203,7 @@ test('an empty pantry does not end the encounter or prevent late rescue',t=>{
 
 test('meal sizes can be bolder where stock allows, with the same daily ceiling',()=>{
   const roll=(r,v)=>{const dice=[r,v];return appetite(()=>dice.shift());};
-  const ranges=[[0,4,7],[.2,9,14],[.85,16,22]];
+  const ranges=[[0,8,11],[.2,14,19],[.85,21,27]];
   for (const [r,min,max] of ranges) {
     assert.equal(roll(r,0),min);
     assert.equal(roll(r,.9999),max);
@@ -472,7 +474,7 @@ test('a waiting operator request expires even without ticks, ignores stale cance
   assert.equal(control.status().state,'idle');
 });
 
-test('a walk in ripe ink never opens a meal, but a witnessed feeding is counted and cannot bypass local rest',t=>{
+test('an explicit repeat can feed again during local rest and shares the day ledger',t=>{
   const f=setup(t),ink=f.world.ink;
   const walk=operatorTrip(f);
   for(let i=0;i<11;i++)f.tick(1000);
@@ -492,12 +494,49 @@ test('a walk in ripe ink never opens a meal, but a witnessed feeding is counted 
   control.command({command:'dismiss',id:job.id});
   f.tick(2100);
   assert.equal(control.status().eaten,1);
+  assert.equal(f.v.grounds.site(f.a.peer,f.world.now()),null);
+  const site=f.v.grounds.site(f.a.peer,f.world.now(),{repeat:true});
+  assert.equal(site.used,1);
+  assert.equal(site.peak,36);
   const repeat=operatorTrip(f,{feed:true});
-  assert.equal(repeat.control.status().reason,'rest');
+  assert.ok(repeat.trip.left>0);
+  assert.ok(repeat.trip.row);
+  assert.equal(f.v.grounds.rows.length,2);
+  assert.equal(f.world.ink,ink-2);
+});
+
+test('a small meal can spend the last safe character but repeated summons cannot spend it twice',t=>{
+  const f=setup(t,{empty:true});
+  f.write(0,12,'나무잎');
+  f.tick(80000,[]);
+  const {job,trip,control}=operatorTrip(f,{feed:true});
+  assert.equal(trip.left,1);
+  f.tick(trip.nextMeal-f.world.now());
+  f.tick(trip.due-f.world.now()-250);
+  f.reply({check:trip.check});
+  f.tick(250);
+  assert.equal(f.world.ink,4);
+  control.command({command:'dismiss',id:job.id});
+  f.tick(2100);
+  const repeat=operatorTrip(f,{feed:true});
   assert.equal(repeat.trip.left,0);
   assert.equal(repeat.trip.row,undefined);
-  assert.equal(f.v.grounds.rows.length,1);
-  assert.equal(f.world.ink,ink-2);
+});
+
+test('repeat meals stop at the rolling ceiling even around the map seam',t=>{
+  const f=setup(t);
+  for(const [index,expected] of [8,6,0].entries()){
+    const {job,trip,control}=operatorTrip(f,{feed:true,place:index===1?'127,12':'0,12'});
+    assert.equal(trip.left,expected);
+    if(!expected)assert.equal(control.status().reason,'budget');
+    while(f.v.trips.size){
+      if(trip.check)f.reply({check:trip.check});
+      f.tick(80);
+    }
+    assert.equal(control.status().id,job.id);
+    assert.equal(control.status().eaten,expected);
+  }
+  assert.equal(f.world.ink,2*(36-14));
 });
 
 test('dismiss invalidates a receipt in flight, without interrupting other visits',t=>{
@@ -516,6 +555,7 @@ test('dismiss invalidates a receipt in flight, without interrupting other visits
   assert.equal(f.world.ink,ink);
   assert.equal(control.status().eaten,0);
   assert.equal(f.v.trips.size,0);
+  assert.deepEqual(f.v.grounds.site(f.a.peer,f.world.now()),{center:f.a.peer,peak:0,used:0});
 });
 
 test('pending operator calls do not displace or dismiss a spontaneous encounter',t=>{
