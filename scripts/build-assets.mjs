@@ -14,6 +14,7 @@ export async function buildAssets(root, directory = resolve(root, '.build')) {
   if (existsSync(resolve(root, 'public/things-worker.js'))) entries.thingsworker = 'public/things-worker.js';
   if (existsSync(resolve(root, 'public/land-worker.js'))) entries.landworker = 'public/land-worker.js';
   // Design labs are optional pages: built when present, never required.
+  if (existsSync(resolve(root, 'public/watch.js'))) entries.watch = 'public/watch.js';
   for (const [name, path] of [['notes', 'public/field-notes.js'], ['notesstyle', 'public/field-notes.css'], ['thingslab', 'public/things-lab.js'], ['thingslabstyle', 'public/things-lab.css'], ['scavenger', 'public/scavenger.js'], ['scavengerstyle', 'public/scavenger.css']]) if (existsSync(resolve(root, path))) entries[name] = path;
   const result = await build({ absWorkingDir: root, entryPoints: entries,
     outdir: resolve(directory, 'assets'), entryNames: '[name]-[hash]', chunkNames: 'chunk-[hash]',

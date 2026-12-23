@@ -6,6 +6,7 @@ import { resolve, dirname } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { sampleResources } from '../experiments/playtest/cost.mjs';
 import { Scavengers } from './scavengers.js';
+import { fieldWatch } from './field-watch.js';
 import { World, WorldError } from './world.js';
 import { gpsToCell } from '../shared/world.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
@@ -86,6 +87,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   identifyNetwork = req => networkKey(req, trustProxy),
   agentTestToken = process.env.TEXTWORLD_AGENT_TEST_TOKEN || '',
   playtestToken = process.env.TEXTWORLD_PLAYTEST_TOKEN || '', playtestDirectory = resolve(dirname(storagePath), 'playtests'),
+  watchConfig = process.env.TEXTWORLD_OBSERVATION,
   gmIssuer = 'https://' + (process.env.RAILWAY_PUBLIC_DOMAIN || 'textworld-production-987c.up.railway.app'),
   gmToken = process.env.TEXTWORLD_GM_TOKEN || '', gmRandom, visitorRandom, visitorsEnabled = process.env.TEXTWORLD_VISITORS !== 'off', weathering: weathering_config } = {}) {
   if (!Number.isSafeInteger(maxParticipants) || maxParticipants < 1) throw new RangeError('Invalid participant capacity');
@@ -519,12 +521,15 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     perMessageDeflate: compression ? { serverNoContextTakeover: true, clientNoContextTakeover: true,
       serverMaxWindowBits: 11, concurrencyLimit: 4, threshold: compressionThreshold,
       zlibDeflateOptions: { level: 1, memLevel: 4 } } : false });
+  const field=fieldWatch(watchConfig);
   server.on('upgrade', (req, socket, head) => {
     let actor;
     try {
-      if (new URL(req.url, 'http://textworld.local').pathname !== '/ws') return socket.destroy();
+      const pathname=new URL(req.url, 'http://textworld.local').pathname;
       if (!sameBrowserOrigin(req)) { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return; }
       const publicListener = req.socket.localPort === server.address()?.port;
+      if (pathname==='/field-watch' && publicListener && field)return field.upgrade(req,socket,head);
+      if (pathname!=='/ws') return socket.destroy();
       if (publicListener && req.headers.origin && !supportsMobileMap(req.headers['user-agent'] || '',
         req.headers['sec-ch-ua-mobile'] === '?1', req.headers['sec-websocket-protocol'] === ipadProtocol)) {
         socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
@@ -828,6 +833,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         socket.close(1012, 'Service restart');
       }
       closing = true;
+      field?.close();
       await Promise.all(restarts);
       hub.close(); clearInterval(encounters); clearInterval(horizon); clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
       await live?.close();
