@@ -121,13 +121,18 @@ function removeDestination(url, params) {
   for (const name of ['x', 'y', 'at', 'ink']) params.delete(name);
   url.hash = params.toString();
 }
-let updatePlace;
-if (new URLSearchParams(location.search).has('b')) {
+// An iOS Home Screen icon can keep its original fragment across process
+// launches. navigator.standalone is true even with display-mode: browser.
+// Consume only the launch URL. Later hash changes remain real navigation.
+let updatePlace, iconAddress;
+const buildReload = new URLSearchParams(location.search).has('b');
+if (buildReload || (navigator.standalone === true && location.hash)) {
   const url = new URL(location.href);
   url.searchParams.delete('b');
   const params = new URLSearchParams(url.hash.slice(1));
   if (params.has('x') && params.has('y')) {
-    updatePlace = params.get('at');
+    if (buildReload) updatePlace = params.get('at');
+    else iconAddress = new URLSearchParams(params);
     removeDestination(url, params);
   }
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
@@ -1142,7 +1147,7 @@ function restorePointerTyping(event) {
 }
 // The server's provisional meeting point is never a bookmark. Only a chosen
 // position (including GPS and a link) or a real edit can dirty this tab.
-const PLACE_KEY = 'textworld-last-place', PLACE_VERSION = 'v2:';
+const PLACE_KEY = 'textworld-last-place', PLACE_VERSION = 'v3:';
 const OLD_GRID = { width: 1024, height: 512 };
 let placeTimer;
 function savePlace() {
@@ -1170,16 +1175,26 @@ function startPosition() {
   if (goToHash()) return opening.ready();
   let saved;
   try { saved = localStorage.getItem(PLACE_KEY); } catch { /* Private mode. */ }
-  const verified = saved?.startsWith(PLACE_VERSION);
-  const token = verified ? saved.slice(PLACE_VERSION.length) : saved;
+  const current = saved?.startsWith(PLACE_VERSION);
+  const versioned = current || saved?.startsWith('v2:');
+  const token = versioned ? saved.slice(PLACE_VERSION.length) : saved;
   const decode = at => at && readPlace(new URLSearchParams({ at }), world);
   // A background tab doing a build reload must not replace a newer bookmark.
   const bookmark = decode(token);
   const last = bookmark || decode(updatePlace);
   if (!last) return locate(true);
+  // Older versions persisted the icon as if it were a deliberate visit.
+  // Recover once with GPS only when the bookmark matches the pinned place.
+  // A different bookmark (including a recent GPS button press) wins as is.
+  if (iconAddress && bookmark && !current) {
+    const pinned = readAddress(iconAddress, world);
+    if (pinned && pinned.x === last.x && pinned.y === last.y) {
+      return locate(true, { token });
+    }
+  }
   // Unversioned bookmarks could be a pre-expansion GPS cell re-saved on
   // the new chart. Only the old grid's range is ambiguous.
-  if (!(bookmark && verified) && last.x < OLD_GRID.width && last.y < OLD_GRID.height &&
+  if (!(bookmark && versioned) && last.x < OLD_GRID.width && last.y < OLD_GRID.height &&
       world.width > OLD_GRID.width && world.height > OLD_GRID.height) {
     return locate(true, { point:last, token:bookmark ? token : updatePlace });
   }
@@ -1220,7 +1235,7 @@ function locate(initial = false, legacy = null) {
   navigator.geolocation.getCurrentPosition(result => {
     if (!finish()) return;
     const { latitude, longitude } = result.coords;
-    if (legacy) {
+    if (legacy?.point) {
       // Do not move a genuine remote visitor just because their address fits
       // the smaller grid. Require the old projection of this GPS fix to match.
       const old = gpsToCell(latitude, longitude, OLD_GRID);

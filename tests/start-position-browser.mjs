@@ -61,6 +61,56 @@ try {
   assert.equal(legacyLink,'x=873&y=99&at=iycc.24uq');
   assert.deepEqual(seoul,{x:3519,y:398});
 
+  // iOS Web Clips can open the same fragment on every cold launch even
+  // though the manifest starts at / and CSS reports display-mode: browser.
+  const home = await context();
+  await home.addInitScript(({key, other}) => {
+    Object.defineProperty(navigator,'standalone',{ value:true });
+    if (!localStorage.getItem(key)) localStorage.setItem(key,'v2:'+other);
+  },{key,other:new URLSearchParams(addressOf(busan,app.world)).get('at')});
+  const pinned = '#x=873&y=99';
+  const previous = await open(home,'normal',pinned);
+  assert.deepEqual(await position(previous),busan);
+  assert.equal(await requests(previous),0);
+  await previous.waitForTimeout(450);
+  await previous.click('#gps');
+  await at(previous,seoul);
+  await previous.waitForTimeout(1100);
+  assert.deepEqual(await position(previous),seoul);
+  assert.equal((await stored(previous)).split(':').at(-1),new URLSearchParams(addressOf(seoul,app.world)).get('at'));
+  await previous.close();
+  const cold = await open(home,'denied',pinned);
+  assert.deepEqual(await position(cold),seoul,'icon must not undo the GPS button after relaunch');
+  assert.equal(await requests(cold),0);
+  assert.equal(cold.url(),url);
+  const walked = await step(cold);
+  await cold.waitForTimeout(250);
+  await cold.close();
+  const reopened = await open(home,'south','#'+legacyLink);
+  assert.deepEqual(await position(reopened),walked,'full address on icon must not displace later manual movement');
+  assert.equal(await requests(reopened),0);
+  // The server charges up to 80 cells for initial placement, refilling at 320/s.
+  await reopened.waitForTimeout(400);
+  await reopened.evaluate(hash=>location.hash=hash,legacyLink);
+  await at(reopened,old);
+  await reopened.waitForTimeout(300);
+  assert.deepEqual(await position(reopened),old);
+  await reopened.close();
+  const intended = await open(home,'normal',pinned);
+  assert.deepEqual(await position(intended),old,'an intentional visit after the fix remains valid');
+  assert.equal(await requests(intended),0);
+  await home.close();
+
+  const upgradeHome = await context();
+  await upgradeHome.addInitScript(key=>{
+    Object.defineProperty(navigator,'standalone',{ value:true });
+    localStorage.setItem(key,'v2:iycc.24uq');
+  },key);
+  const fixed = await open(upgradeHome,'south','#'+legacyLink);
+  assert.deepEqual(await position(fixed),busan,'a previously replayed icon must recover even away from Seoul');
+  assert.equal(await requests(fixed),1);
+  await upgradeHome.close();
+
   const returning = await context();
   const misplaced = await open(returning,'legacy');
   assert.deepEqual(await position(misplaced),seoul,'obsolete GPS cell saved on the expanded chart');
@@ -96,7 +146,7 @@ try {
   const different = await open(distant,'legacy-south');
   assert.deepEqual(await position(different),old,'a different GPS cell must not override a bookmark');
   await different.waitForTimeout(350);
-  assert.equal(await stored(different),'v2:iycc.24uq');
+  assert.equal(await stored(different),'v3:iycc.24uq');
   await different.close();
   const confirmed = await open(distant,'normal');
   assert.deepEqual(await position(confirmed),old);
@@ -132,7 +182,7 @@ try {
   await at(back, busan);
   assert.equal(await requests(back), 1);
   await back.waitForTimeout(400);
-  assert.equal(await stored(back), 'v2:' + new URLSearchParams(addressOf(busan,app.world)).get('at'));
+  assert.equal(await stored(back), 'v3:' + new URLSearchParams(addressOf(busan,app.world)).get('at'));
 
   const shared = await open(ctx,'denied','?demo=1#x=510&y=901');
   assert.deepEqual(await position(shared), { x: 510, y: 901 });
@@ -166,5 +216,5 @@ try {
   await privatePage.waitForTimeout(350);
   await clean.close();
   assert.deepEqual(errors, []);
-  console.log('PASS old chart recovery, update handoff, intentional links, initial GPS, denied, invalid or blocked storage, immediate reload, new tab, manual GPS, link, typing, older tab, late GPS');
+  console.log('PASS iOS icon relaunch, old chart recovery, update handoff, intentional links, initial GPS, denied, invalid or blocked storage, immediate reload, new tab, manual GPS, link, typing, older tab, late GPS');
 } finally { await browser.close(); await app.close(); }
