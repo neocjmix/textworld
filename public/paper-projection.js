@@ -66,7 +66,7 @@ export function clearPaper({x,y}, rx, ry, {cells,cursor,cell,world,camera}) {
 // within the same edge to miss a word. A fully inked edge gets a tiny tip.
 export function clearBearing(p,state,holes,rx,ry,avoid=[]) {
   const {size}=state;
-  const clear=q=>q && !avoid.some(other=>Math.abs(q.x-other.x)<36 && Math.abs(q.y-other.y)<27)
+  const clear=q=>q && !avoid.some(other=>Math.abs(q.x-other.x)<Math.max(36, rx+(other.rx || 0)-18) && Math.abs(q.y-other.y)<27)
     && clearPaper(q,rx-3,ry-5,state);
   if (clear(p)) return p;
   const radius=Math.hypot(p.x-size.width/2,p.y-size.height/2);

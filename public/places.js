@@ -1,3 +1,4 @@
+import { createRim, paintRim, rimX, rimY } from './rim-indicator.js';
 import { CHART,cellChart,geography } from '../shared/geography.js';
 import { CITIES } from './place-points.js';
 import { placeDrawing } from './place-art.js';
@@ -202,20 +203,20 @@ export function placeLayout(atlas,state,people,holes,previous=[],
     p.pin=clearPaper(p,6,6,paper) && !blocked(p,sceneryBoxes,5,5);
     boxes.push(p.room.box,footprint(p,9,9));
   }
-  const reserved=[...holes,...(state.labels||[]),...people.map(p=>p.box || footprint(p,28,21))];
+  const reserved=[...holes,...(state.labels||[]),...people.map(p=>p.box || footprint(p,Math.max(28,p.rx || 0),rimY))];
   const edge=[], maxEdges=size.height<470 || people.length>=3?1:2;
   const cost=p=>p.beyond-(prior.get(p.point)?.inside===false?keep:0);
   const order=(a,b)=>cost(a)-cost(b) || Math.hypot(a.dx,a.dy)-Math.hypot(b.dx,b.dy) || a.tier-b.tier;
   for (const p of out.sort(order)) {
     const held=prior.get(p.point)?.inside===false;
     if (!held && p.beyond<fringe) continue;
-    const rx=Math.min(62,Math.max(23,p.label.length*5.4+12));
-    const rim=edgePosition(p,size,holes,rx+6,18);
+    const rx=rimX(p)-3;
+    const rim=edgePosition(p,size,holes,rx+3,rimY);
     const pad=held?0:5;
     // A word passing the rim has priority. Wait for at least a row of
     // space before showing the name again, even at full magnification.
     const mx=held?0:Math.max(16,cell.width), my=held?0:Math.max(28,cell.height);
-    if (!rim || !clearPaper(rim,rx+mx,10+my,paper) || blocked(rim,sceneryBoxes,rx+mx,12+my) ||
+    if (!rim || !clearPaper(rim,rx+mx,rimY-3+my,paper) || blocked(rim,sceneryBoxes,rx+mx,12+my) ||
         blocked(rim,boxes,rx+mx,16+my) || blocked(rim,reserved,rx+pad,16+pad) ||
         edge.some(e=>Math.cos(e.angle-rim.angle)>(held ? .84 : .72))) continue;
     edge.push({...p,...rim});
@@ -236,9 +237,17 @@ export function createPlaces(host) {
       shown = placeLayout(list,state,people,holes,shown,detailed);
       const used = new Set();
       for (const p of shown) {
-        const key = (p.title || p.label) + ':' + p.col + ',' + p.row;
+        const key = (p.inside ? 'map:' : 'rim:') + (p.title || p.label) + ':' + p.col + ',' + p.row;
         used.add(key);
         let node = active.get(key);
+        if (!p.inside) {
+          if (!node) {
+            node = createRim('place rim');
+            active.set(key, node); host.prepend(node);
+          }
+          paintRim(node, p);
+          continue;
+        }
         if (!node) {
           node = document.createElement('div'); node.className = 'place';
           const label = document.createElement('span'), name = document.createElement('small');
@@ -247,22 +256,14 @@ export function createPlaces(host) {
           active.set(key, node); host.prepend(node);
         }
         node.style.transform = 'translate3d(' + p.x.toFixed(2) + 'px,' + p.y.toFixed(2) + 'px,0)';
-        const caption=p.inside && p.title || p.label;
+        const caption=p.title || p.label;
         const name=node.lastChild.lastChild;
         if (name.textContent!==caption) name.textContent=caption;
-        node.classList.toggle('rim', !p.inside);
         node.classList.toggle('muted', !!p.room?.dim);
         node.classList.toggle('detail', !!p.room?.large);
         if (p.room?.large) node.style.setProperty('--place-size',state.zoom);
-        node.firstChild.hidden = p.inside && !p.pin;
-        if (p.inside) {
-          node.firstChild.style.transform = '';
-          node.lastChild.style.transform = 'translate(-50%,-50%) translateY(' + p.room.dy + 'px)';
-        } else {
-          const radius = Math.min(Math.min(54, p.label.length * 5.4 + 3) / Math.abs(Math.cos(p.angle)), 8 / Math.abs(Math.sin(p.angle)));
-          node.firstChild.style.transform = 'rotate(' + p.angle + 'rad) translateX(' + (radius + 2).toFixed(1) + 'px)';
-          node.lastChild.style.transform = 'translate(-50%,-50%)';
-        }
+        node.firstChild.hidden = !p.pin;
+        node.lastChild.style.transform = 'translate(-50%,-50%) translateY(' + p.room.dy + 'px)';
       }
       for (const [key, node] of active) if (!used.has(key)) { node.remove(); active.delete(key); }
     },

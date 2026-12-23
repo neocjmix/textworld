@@ -111,3 +111,39 @@ test('a single matching release may lose momentum without targeting another hand
   other.x=11;s.agents.add(other.id);assert.equal(coast(),220);
   s.agents.clear();s.peers.set('two',{id:'two',x:3,y:4});assert.equal(coast(),220);
 });
+
+test('the rim fits the whole tag and keeps the nib the same distance from each outline', async () => {
+  const {rimWidth, rimX, rimY, rimCaption, tipDistance} = await import('../public/rim-indicator.js');
+  assert.deepEqual([1,2,9,10,99,100,1000].map(count=>rimCaption({count})), ['', '2', '9', '10', '99', '99+', '99+']);
+  const subjects = [{count:1}, {count:2}, {count:23}, {count:104}, {label:'서울'}, {label:'남산서울타워'}];
+  const holes = [{left:328,top:14,right:376,bottom:211}];
+  for (const subject of subjects) for (let i=0;i<360;i++) {
+    const theta=i*Math.PI/180;
+    const {x,y,angle}=edgePosition({dx:Math.cos(theta),dy:Math.sin(theta)},size,holes,rimX(subject),rimY);
+    const width=rimWidth(subject), distance=tipDistance(width,angle);
+    const dx=Math.cos(angle)*distance, dy=Math.sin(angle)*distance;
+    const normal=Math.hypot(Math.max(0, Math.abs(dx)-(width-20)/2), dy);
+    assert.ok(Math.abs(normal-15)<.001);
+    assert.ok(x+dx>=6 && y+dy>=6 && x+dx<=size.width-6 && y+dy<=size.height-6);
+    assert.ok(x+dx<=322 || y+dy>=217);
+  }
+});
+
+test('wide crowd labels merge without clipping, overlapping or losing anyone', async () => {
+  const {rimWidth, rimY} = await import('../public/rim-indicator.js');
+  for (const size of [{width:320,height:240},{width:375,height:370},{width:390,height:844}]) {
+    for (const count of [1, 9, 10, 100]) {
+      const points=Array.from({length:24},(_,i)=>({
+        dx:Math.cos(i*Math.PI/12)*2000,dy:Math.sin(i*Math.PI/12)*2000,count,
+      }));
+      const groups=groupBearings(points,size);
+      assert.equal(groups.reduce((sum,g)=>sum+g.count,0),points.length*count);
+      for (const [i,p] of groups.entries()) {
+        assert.ok(p.x>=p.rx-.01 && p.y>=rimY-.01 && p.x<=size.width-p.rx+.01 && p.y<=size.height-rimY+.01);
+        for (const q of groups.slice(0,i)) {
+          assert.ok(Math.abs(q.y-p.y)>=24 || Math.abs(q.x-p.x)>=(rimWidth(q)+rimWidth(p))/2+4);
+        }
+      }
+    }
+  }
+});

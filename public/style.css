@@ -388,43 +388,44 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .profile-toggle input:checked::after { transform: translateX(16px); }
 .profile-toggle input:focus-visible { outline: 2px solid #202020; outline-offset: 2px; }
 
-/* Outside the paper, a short coloured caret with a nib facing the next hand.
-   These marks pass through every tap and drag, including at the keyboard edge. */
+/* The rim uses one paper tag. Keep the hand beside the number, even when
+   several people share a direction. All marks pass taps through to the map. */
 #wayfinding { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; }
-.bearing { position: absolute; top: 0; left: 0; opacity: .9; }
-.bearing.distant { opacity: .68; }
-.bearing b { position: absolute; transform: translate(-50%,-50%); border-radius: 6px; padding: 2px 3px;
-  background: rgb(255 255 255 / 92%); font: 600 11px/12px system-ui, sans-serif; }
-.bearing b:empty { padding: 0; width: 5px; height: 13px; border-radius: 1px; background: currentColor; box-shadow: 0 0 0 1.5px white; }
-.bearing i { display: block; width: 0; height: 0; }
-.bearing i::after { position: absolute; top: -3px; left: 8px; width: 5px; height: 5px; content: "";
-  border-top: 1.5px solid; border-right: 1.5px solid; transform: rotate(45deg); filter: drop-shadow(0 0 1px white); }
-.bearing b:not(:empty) + i::after { left: 11px; }
+.rim-sign { position: absolute; top: 0; left: 0; opacity: .92; }
+.rim-tag { position: absolute; transform: translate(-50%,-50%); height: 20px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  background: var(--paper); background: color-mix(in srgb, currentColor 5%, var(--paper));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
+.rim-tag b { flex: none; width: 5px; height: 10px; border-radius: 1px; background: currentColor; }
+.rim-tag small { display: block; max-width: 98px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: 600 11px/14px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.rim-tag small:empty { display: none; }
+.rim-tag i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.rim-tag i::after { content: ""; position: absolute; box-sizing: border-box; width: 6px; height: 6px; left: -4.5px; top: -3px;
+  transform: rotate(45deg); border-top: 1.5px solid; border-right: 1.5px solid; }
+.bearing.distant, .place.rim { opacity: .84; }
+.place.rim { color: #506368; }
+.place.rim b { width: 7px; height: 7px; border: 1px solid; border-radius: 0; background: transparent; }
 @media (prefers-reduced-motion: no-preference) {
-  .bearing { animation: bearing-in .16s ease-out; }
+  .rim-sign { animation: bearing-in .16s ease-out; }
   @keyframes bearing-in { from { opacity: 0; } }
 }
 
 /* An empty diamond is a fixed geographic point. Ink and hands stay on top. */
-.place { position: absolute; left: 0; top: 0; color: #506368; mix-blend-mode: multiply; }
-.place i { position: absolute; }
-.place:not(.rim) i::after, .place.rim i::after { content: ""; position: absolute; display: block; transform: rotate(45deg); }
-.place:not(.rim) i::after { width: 7px; height: 7px; top: -4px; left: -4px; border: 1px solid; opacity: .45; background: none; }
+.place:not(.rim) { position: absolute; left: 0; top: 0; color: #506368; mix-blend-mode: multiply; }
+.place:not(.rim) i { position: absolute; }
+.place:not(.rim) i::after { content: ""; position: absolute; display: block; transform: rotate(45deg);
+  width: 7px; height: 7px; top: -4px; left: -4px; border: 1px solid; opacity: .45; background: none; }
 .place span { position: absolute; width: max-content; text-align: center; }
 .place.muted span { opacity: .24; }
 .place svg { display: block; width: 54px; height: 50px; margin: 0 auto; stroke-width: .72; opacity: .68; }
 .place.detail svg { width: calc(41px * var(--place-size)); height: calc(38px * var(--place-size)); stroke-width: .63; opacity: .84; }
-.place small { display: block; max-width: 110px; overflow: hidden; text-overflow: ellipsis;
+.place:not(.rim) small { display: block; max-width: 110px; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; font: 500 11px/14px system-ui, sans-serif; letter-spacing: .06em; opacity: .82; }
-.place.rim i::after { width: 4px; height: 4px; left: 0; top: -2.5px; border: 1px solid; border-left: 0; border-bottom: 0; }
-.place.rim svg { display: none; }
-.place.rim { opacity: .76; }
-.place.rim small { font-size: 10px; max-width: 98px; }
 #viewport:has(#input:focus) .place { opacity: .65; }
 #viewport:has(#input:focus) .place.rim { opacity: .45; }
 @media (prefers-reduced-motion: no-preference) {
   .place { transition: opacity .18s; }
-  .place.rim { animation: bearing-in .26s ease-out; }
   .place span { transition: opacity .22s ease-out; }
 }
 
@@ -471,8 +472,8 @@ svg.trace-mark.sprig.fresh-reply path[fill-opacity] { fill-opacity:.66; }
 
 /* In a full row the tip still points to the other hand. */
 .bearing.over-ink { opacity:.56; }
-.bearing.over-ink b:empty { width:3px; height:7px; box-shadow:none; }
-.bearing.over-ink b:not(:empty) { padding:0 1px; font-size:10px; }
+.bearing.over-ink .rim-tag { background: transparent; box-shadow: none; }
+.bearing.over-ink b { width: 3px; height: 7px; }
 
 /* Let the outside of a line pass under the controls while reading on a drag.
    Do not resize the target or change hit testing. */

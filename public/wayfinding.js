@@ -1,3 +1,4 @@
+import { createRim, paintRim, rimX, rimY } from './rim-indicator.js';
 import { createTraceLayer } from './trace-marks.js';
 import { REGION, chunkColumns } from '../shared/regions.js';
 import { profileColor } from '../shared/profile-colors.js';
@@ -20,12 +21,9 @@ export function groupBearings(points, size, holes = []) {
   }
   const kept = [];
   for (const group of [...groups.values()].sort((a, b) => a.d - b.d)) {
-    const point = edgePosition(group, size, holes, 21, 18);
-    if (!point) continue;
     // The closest cursor supplies the bearing, even for a crowd. Never point
     // halfway between two streets. Dot products work across the ±π cut.
-    const match = kept.find(g => (group.dx * g.dx + group.dy * g.dy) >= joins * group.d * g.d ||
-      Math.abs(g.x - point.x) < 38 && Math.abs(g.y - point.y) < 29);
+    const match = kept.find(g => (group.dx * g.dx + group.dy * g.dy) >= joins * group.d * g.d);
     if (match) { match.count += group.count; continue; }
     // On adjacent chunk borders the two centres may be half a screen
     // apart for hands only one cell apart. Their uncertainty cones overlap.
@@ -37,10 +35,26 @@ export function groupBearings(points, size, holes = []) {
       const total = overlap.count + group.count;
       for (const key of ['dx', 'dy']) overlap[key] = (overlap[key] * overlap.count + group[key] * group.count) / total;
       overlap.count = total; overlap.d = Math.hypot(overlap.dx, overlap.dy);
-      Object.assign(overlap, edgePosition(overlap, size, holes, 21, 18));
-    } else kept.push({ ...group, ...point });
+    } else kept.push(group);
   }
-  return kept;
+  // A wider count can move the tag along its ray. Check the new footprint
+  // again after each merge, always retaining the nearest hand's heading.
+  const placed = [];
+  for (let p of kept) {
+    while (true) {
+      p.rx = rimX(p);
+      const point = edgePosition(p, size, holes, p.rx, rimY);
+      if (!point) break;
+      Object.assign(p, point);
+      const index = placed.findIndex(g => Math.abs(g.x-p.x) < Math.max(38, g.rx+p.rx-18) && Math.abs(g.y-p.y) < 29);
+      if (index < 0) { placed.push(p); break; }
+      const [other] = placed.splice(index, 1);
+      const total = p.count + other.count;
+      if (other.d <= p.d) p = other;
+      p.count = total;
+    }
+  }
+  return placed;
 }
 
 export function offscreenPeople({ world, peers, selfId, regions, camera, cell, size, bins, agents, holes }) {
@@ -107,20 +121,14 @@ export function createWayfinding(host, repaint) {
       const p = groups[i];
       let node = pool[i];
       if (!node) {
-        node = document.createElement('div');
-        node.className = 'bearing';
-        node.append(document.createElement('b'), document.createElement('i'));
+        node = createRim('bearing');
         host.append(node); pool.push(node);
       }
       node.hidden = false;
       node.classList.toggle('distant', p.approximate);
       node.classList.toggle('over-ink', !!p.crowded);
-      node.style.transform = 'translate3d(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px,0)';
       node.style.color = p.color;
-      node.firstChild.style.transform='translate(-50%,-50%) scale('+nearScale(p,size).toFixed(2)+')';
-      const text = p.count > 1 ? (p.count > 99 ? '99+' : String(p.count)) : '';
-      if (node.firstChild.textContent !== text) node.firstChild.textContent = text;
-      node.lastChild.style.transform = 'rotate(' + p.angle.toFixed(3) + 'rad)';
+      paintRim(node, p, nearScale(p, size));
     }
     for (let i = groups.length; i < pool.length; i++) pool[i].hidden = true;
     last = groups;
@@ -146,7 +154,7 @@ export function createWayfinding(host, repaint) {
       const agents = this.agents(state.regions);
       const people = agents ? offscreenPeople({ ...state, holes, bins, agents }) : [];
       for (let i=0;i<people.length;i++)
-        people[i]=clearBearing(people[i],state,holes,21,18,people.slice(0,i));
+        people[i]=clearBearing(people[i],state,holes,people[i].rx,rimY,people.slice(0,i));
       paint(people,state.size);
       const marks = traces.draw({...state,agents}, people, holes);
       places?.draw(state, marks.length ? [...people, ...marks] : people, holes);
