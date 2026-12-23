@@ -1,5 +1,6 @@
 // A cut-paper automaton. The flower opens along a hidden horizontal hinge.
 // Its two halves are clipped from the same moving print, never scaled images.
+import { printSheets } from './bloom/print.js';
 import { Vector3 } from 'three';
 
 const {sin,cos,PI,min,max}=Math;
@@ -10,7 +11,6 @@ const pulse=(t,a,b)=>sin(PI*clamp((t-a)/(b-a)))**2;
 const ink='#1e0d28',paper='#fff6d8',red='#f51e4b',pink='#ff70b4',gold='#ffe42b',blue='#3854fa',mint='#27e9c4';
 const colors=[red,'#ff8928',gold,'#a5ee30',mint,'#36bdf9',blue,'#9551ed',pink,'#fd248c'];
 const diamond=new Path2D('M0 -1Q.12 -.18 .82 0Q.1 .19 0 1Q-.08 .16 -.82 0Q-.11 -.16 0 -1');
-const petal=new Path2D('M-2 -34 Q-33 -57 -22 -78 C-13 -96 -1 -86 0 -82 C7 -91 21 -93 25 -75 Q31 -55 0 -34Z');
 const dress=new Path2D('M-15 -85 Q-16 -57 -48 -43 Q0 -21 48 -43 Q17 -53 15 -85Z');
 const collar=new Path2D('M-40 -83Q-42 -59 -26 -69Q-23 -49 -11 -66Q0 -43 11 -66Q24 -50 26 -69Q41 -59 40 -83Z');
 const shoe=new Path2D('M-8 -9L7 -11C10 -20 27 -19 29 -9Q33 3 -8 0Z');
@@ -43,10 +43,7 @@ export function makeBloom(canvas,project){
   const pen=swatch.getContext('2d');
   pen.fillStyle=ink;pen.fillRect(0,0,14,14);pen.fillStyle=paper;pen.fillRect(0,0,7,7);pen.fillRect(7,7,7,7);
   const checks=c.createPattern(swatch,'repeat');
-  const dotTile=document.createElement('canvas');dotTile.width=dotTile.height=7;
-  const g=dotTile.getContext('2d');g.fillStyle='#45133860';
-  g.beginPath();g.arc(2,2,1.17,0,TAU);g.fill();
-  const dots=c.createPattern(dotTile,'repeat');
+  const sheets=printSheets();
 
   function puppet(time,facing,run,shock,open,glyph){
     for(const side of [-1,1]){
@@ -57,7 +54,7 @@ export function makeBloom(canvas,project){
       paint(shoe,red,3.3);oval(19,-13,4,1.7,paper);
       c.restore();c.restore();
 
-      at(side*17,-79,side*(.54+.42*sin(4*time+side)+shock*1.77+open*.65));
+      at(side*17,-79,side*(.05+.35*sin(4*time+side)-shock*.9-open*.57));
       line(0,0,side*25,29,ink,7);
       disk(0,0,14,side>0?blue:pink,3);
       disk(side*25,30,7,gold,2);
@@ -65,7 +62,7 @@ export function makeBloom(canvas,project){
       disk(side*39,42,10,paper,3);disk(side*32,46,5,paper,1.7);
       c.restore();
     }
-    paint(dress,red,4);
+    paint(dress,paper,9,paper);paint(dress,red,3);
     c.save();c.clip(dress);
     for(let i=-3;i<=3;i++){
       at(0,-89,-i*.228);
@@ -81,77 +78,92 @@ export function makeBloom(canvas,project){
     }else star(0,-55,9,ink,facing*.4);
   }
 
-  function iris(x,y,r,time,shock,blink,facing){
-    at(x,y);c.scale(r/41,max(.045,1-blink)*r/41);
-    paint(eye,paper,3.7);
-    c.save();c.clip(eye);
-    at(facing*8+sin(time*3.1)*3,2+shock*8);
-    disk(0,0,21,mint,3);
-    for(let i=0;i<12;i++){
-      const a=i*TAU/12+time*.32;
-      line(13*cos(a),13*sin(a),18*cos(a),18*sin(a),blue,2.3);
+  const smile=new Path2D('M-12 23 Q-2 27 12 22 Q10 35 1 35 Q-9 35 -12 23Z');
+  const lid=new Path2D('M-22 0 Q-3 -19 22 0');
+  function expression(time,blink,facing,shock){
+    c.drawImage(sheets.face,-64,-64,128,128);
+    for(const s of [-1,1])line(s*28,12,s*25,18,paper,1.8);
+    at(0,-7);
+    if(blink>.8){
+      paint(lid,null,5);
+    }else{
+      c.scale(1,1-blink);
+      disk(0,0,27,paper,3.5);
+      for(let j=-1;j<=1;j++)line(j*13,-27+j*j*4,j*17,-33+j*j*4,ink,3.7);
+      at(facing*4+sin(time*3.1)*1.8,1+shock*3);
+      disk(0,0,21,'#45d3d9',2.7);
+      disk(0,-2,18,ink);
+      oval(-6,-9,7,6,'#fffef6');disk(-12,0,2.3,paper);
+      star(8,6,7,paper,.16*sin(time*4));
+      c.restore();
     }
-    disk(0,0,13+shock*4,ink);star(-4,-4,8,paper);disk(7,4,2.6,paper);
-    c.restore();c.restore();
-    for(let j=-2;j<=2;j++)line(j*12,-23+j*j*2.4,j*15,-31+j*j*2.4,ink,3);
     c.restore();
+    at(0,24);c.scale(1,.84+.12*sin(time*4)+.6*shock);c.translate(0,-24);
+    paint(smile,'#872034',2.6);oval(1,31,6,3.1,'#ff8997');c.restore();
   }
   function flower(time,twist,spread,shock,blink,facing){
-    // Offset colored plates and halftone shadows give the petals a printed edge.
     at(0,0,twist);
     for(let i=0;i<10;i++){
       const angle=(i+.5)*TAU/10;
       at(0,0,angle+.039*sin(time*4.7+i*1.7));
       const pop=1+.049*sin(time*4+i*2.1)+shock*.16*cos(i*23);
-      c.scale(.99,pop*(1+.09*spread));
-      c.save();c.translate(2,3);paint(petal,ink);c.restore();
-      paint(petal,colors[i],3.3);
-      c.save();c.clip(petal);
-      c.fillStyle=dots;c.fillRect(-25,-64,60,30);
-      if(i%3===0){
-        for(let j=-2;j<3;j++)line(-30,-63+j*13,30,-99+j*13,paper,5);
-      }else if(i%3===1){
-        for(let j=-2;j<3;j++)disk(j*9,-71+4*sin(j*4),3.3,paper);
-      }
-      c.restore();
-      if(i%2===0){
-        at(0,-65,-angle-twist);
-        disk(0,0,9,paper,2.3);disk(sin(time*3+i)*3,0,4.8,ink);disk(0,-1.7,1.8,paper);
-        c.restore();
-      }else star(0,-66,11,ink,.4);
-      c.restore();
+      c.scale(.99,pop*(1+.055*spread));
+      c.drawImage(sheets.petals[i],-38,-106,76,84);
+      at(0,-73,-angle-twist);
+      const awake=ease(spread,.12+.07*(i%4),.68+.08*(i%4));
+      if(awake>.01){
+        c.scale(.36,.39*awake);
+        paint(eye,paper,5);
+        disk(6*sin(time*8+i*7),0,14,ink);disk(-3,-5,3,paper);
+      }else if(i===1||i===7||i===4)star(0,0,10,paper,.44);
+      c.restore();c.restore();
     }
     c.restore();
-    disk(0,0,56,checks,4);disk(0,0,49,gold,3);
-    disk(0,0,44,null,1.2,'#fa7a14');
-    iris(0,0,37,time,shock,blink,facing);
-    for(const s of [-1,1])oval(s*27,23,7,3,red);
-    star(0,33,6,red);
+    expression(time,blink,facing,shock);
+  }
+  function throat(time,gape){
+    // Nested torn ellipses move inward. The shadows pass under the next layer.
+    const pigment=['#40102e','#f84b56','#871442','#f49470','#3c1134','#100919'];
+    at(0,0);c.scale(1,.29+.71*gape);
+    for(let ring=0;ring<6;ring++){
+      const radius=77-ring*9+2.5*sin(time*21-ring*1.6);
+      c.beginPath();
+      for(let i=0;i<84;i++){
+        const a=i*TAU/84;
+        const r=radius+(i%2)*3+sin(a*6+ring+time*6)*2;
+        c.lineTo(r*cos(a)+sin(time*12+ring)*2,r*.92*sin(a));
+      }
+      c.closePath();c.fillStyle=pigment[ring];c.fill();
+      c.lineWidth=1.6;c.strokeStyle=ink;c.stroke();
+    }
+    for(let i=0;i<16;i++){
+      at(0,0,TAU*i/16+time*1.7);
+      const r=44+3*sin(time*17+i*3);
+      line(0,r,1,r+6,'#f9e6c3',2.4);c.restore();
+    }
+    c.restore();
   }
   function jaws(time,twist,gape,shock,blink,facing){
     if(gape<.01){flower(time,twist,0,shock,blink,facing);return;}
-    const gap=gape*49;
-    // The eye itself splits, with an impossible second stage behind it.
-    oval(0,0,67,51+gap,ink);
-    for(let j=0;j<7;j++){
-      const f=(j/7+time*1.66)%1;
-      c.save();c.scale(1,.75+gape*.35);
-      disk(0,0,9+f*51,null,.6+3*f,j%2?'#6b245c':'#e01b55');
-      c.restore();
-    }
-    disk(0,0,27,ink);
+    const gap=gape*55;
+    throat(time,gape);
     for(const s of [-1,1]){
-      at(0,s*gap);
+      // Independently hinged halves. Cut teeth vary in length and lag the snap.
+      at(4*s*gape,s*gap,s*gape*(.1*facing+.035*sin(time*17)));
       c.save();
       c.beginPath();c.rect(-155,s===1?0:-155,310,155);c.clip();
       flower(time,twist,gape,shock,blink,facing);
       c.restore();
-      line(-58,0,58,0,ink,6);line(-54,0,54,0,red,3);
+      line(-58,0,58,0,ink,7);line(-54,0,54,0,red,4);
       c.scale(1,-s);
-      for(let i=-4;i<=4;i++){
-        const x=i*12;
-        c.beginPath();c.moveTo(x-6,0);c.lineTo(x+6,0);c.lineTo(x+2,(i%2?13:8)*gape);c.closePath();
-        c.fillStyle=i%3?paper:gold;c.fill();c.strokeStyle=ink;c.lineWidth=2;c.stroke();
+      for(let i=-5;i<=5;i++){
+        const x=i*10, h=(13+5*sin(i*11+s)+3*cos(time*22+i)) *gape;
+        at(x,1,-x*.005+.14*sin(time*16+i));
+        c.beginPath();c.moveTo(-5,0);c.lineTo(5,0);
+        c.lineTo(2,h);c.lineTo(-3,h*.88);c.closePath();
+        c.fillStyle=i===s*4?gold:paper;c.fill();c.strokeStyle=ink;c.lineWidth=1.65;c.stroke();
+        line(-3,1,-1,h*.73,'#caa883',1.35);
+        c.restore();
       }
       c.restore();
     }
@@ -166,8 +178,13 @@ export function makeBloom(canvas,project){
       const h=17+i*.54,w=i%2?5:-5;
       c.beginPath();c.moveTo(u,v-h-w);c.lineTo(a,b-h+w);c.lineTo(a,b+h-w);c.lineTo(u,v+h+w);c.closePath();
       c.fillStyle=i%2?ink:i%4===0?mint:pink;c.fill();
+      if(i%2===0){
+        c.save();c.clip();
+        c.drawImage(sheets.petals[i%4===0?7:0],u,-45+v,a-u,84);
+        c.restore();
+      }
       c.strokeStyle=ink;c.lineWidth=1.75;c.stroke();
-      if(i%2)line(u,v-12,a,b+12,paper,1);
+      if(i%2)line(u,v-12,a,b+12,paper,1.8);
     }
     c.restore();
   }
@@ -181,8 +198,8 @@ export function makeBloom(canvas,project){
     const shock=clamp(flinch+.30*alarm);
     const revealed=up*(1-dive),shrink=1-.76*dive;
     const tension=pulse(e,.04,.41);
-    const lunge=ease(e,.32,.63)*(1-ease(e,.88,1.13));
-    const gape=ease(e,.30,.55)*(1-ease(e,.755,.885));
+    const lunge=ease(e,.36,.59)*(1-ease(e,.88,1.13));
+    const gape=ease(e,.32,.51)*(1-ease(e,.755,.885));
     const contact=pulse(e,.86,1.02);
     const step=sin(t*5.1)*5+lean*6;
     const X=ground.x,Y=ground.y-lift+274*(1-revealed);
@@ -194,8 +211,10 @@ export function makeBloom(canvas,project){
     grad.addColorStop(0,'#39073354');grad.addColorStop(1,'#39073300');
     c.globalAlpha=revealed/(1+lift*.03);disk(0,0,134*scale,grad);c.restore();
     const headX=X+size*(step+facing*(7-32*tension-22*shock));
-    const headY=Y-size*(156+5*cos(t*5)+lean*8-29*tension-33*shock-65*squash);
-    const tx=max(135,min(665,target.x)),ty=min(417,target.y-20);
+    const headY=Y-size*(163+5*cos(t*5)+lean*8-29*tension-33*shock-65*squash);
+    // Leave space for the outermost petal when both hinges are tilted.
+    const margin=160*size;
+    const tx=max(margin,min(800-margin,target.x)),ty=min(600-179*size,target.y-20);
     const hx=headX+(tx-headX)*lunge,hy=headY+(ty-headY)*lunge;
     c.save();
     if(revealed<1){c.beginPath();c.rect(0,0,800,ground.y+7);c.clip();}
@@ -205,7 +224,7 @@ export function makeBloom(canvas,project){
     const since=t-(impacts.at(-1)??-10);
     const spin=impacts.reduce((sum,hit)=>sum+ease(t-hit,0,.73)*TAU,0);
     const twist=.14*sin(t*2.9)+.07*sin(t*4.31)+spin+TAU*dive;
-    const blink=max(pulse(t%3.78,2.48,2.65),flinch);
+    const blink=max(pulse(t%3.78,2.48,2.69),pulse(e,.09,.32),flinch);
     const snap=contact+.36*swallow;
     at(hx,hy,.13*sin(t*3)+.19*lean+facing*(.22*tension-.27*gape)+.21*shock);
     c.scale(size*(1+.16*gape+.25*snap),size*(1-.24*snap-.12*shock));

@@ -17,7 +17,7 @@ export async function buildAssets(root, directory = resolve(root, '.build')) {
   for (const [name, path] of [['notes', 'public/field-notes.js'], ['notesstyle', 'public/field-notes.css'], ['thingslab', 'public/things-lab.js'], ['thingslabstyle', 'public/things-lab.css'], ['scavenger', 'public/scavenger.js'], ['scavengerstyle', 'public/scavenger.css']]) if (existsSync(resolve(root, path))) entries[name] = path;
   const result = await build({ absWorkingDir: root, entryPoints: entries,
     outdir: resolve(directory, 'assets'), entryNames: '[name]-[hash]', chunkNames: 'chunk-[hash]',
-    bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022',
+    bundle: true, loader: { '.jpg': 'dataurl' }, splitting: true, format: 'esm', platform: 'browser', target: 'es2022',
     minify: true, legalComments: 'eof', metafile: true, logLevel: 'warning', external: ['/fonts/*'],
     plugins: [{ name: 'browser-root-imports', setup(builder) {
       builder.onResolve({ filter: /^\/shared\// }, args => ({ path: resolve(root, args.path.slice(1)) }));
