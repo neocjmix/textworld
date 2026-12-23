@@ -20,13 +20,32 @@ const heart=new Path2D('M0 6C-18 -6 -4 -11 0 -5C4 -11 18 -6 0 6Z');
 export function makeBloom(canvas,project){
   const c=canvas.getContext('2d'),p=new Vector3();
   const at=(x,y,rotation=0)=>{c.save();c.translate(x,y);c.rotate(rotation);};
-  function paint(path,color,width=0,stroke=ink){
-    if(color){c.fillStyle=color;c.fill(path);}
+  // Canvas shadows use backing pixels. Keep the light above the puppet
+  // as the pieces turn, and cast just once per cutout, before its print.
+  let pixelScale=1;
+  function shadow(height,draw){
+    const offset=height*pixelScale;
+    c.save();
+    c.shadowColor='rgba(38,19,32,.33)';
+    c.shadowOffsetX=offset*.48;
+    c.shadowOffsetY=offset;
+    c.shadowBlur=offset*1.25;
+    draw();
+    c.restore();
+  }
+  function paint(path,color,width=0,stroke=ink,height=0){
+    if(color){
+      c.fillStyle=color;
+      if(height)shadow(height,()=>c.fill(path));else c.fill(path);
+    }
     if(width){c.lineWidth=width;c.strokeStyle=stroke;c.stroke(path);}
   }
-  function disk(x,y,r,color,w=0,outline=ink){
+  function disk(x,y,r,color,w=0,outline=ink,height=0){
     c.beginPath();c.arc(x,y,r,0,TAU);
-    if(color){c.fillStyle=color;c.fill();}
+    if(color){
+      c.fillStyle=color;
+      if(height)shadow(height,()=>c.fill());else c.fill();
+    }
     if(w){c.lineWidth=w;c.strokeStyle=outline;c.stroke();}
   }
   function oval(x,y,rx,ry,color){
@@ -48,21 +67,21 @@ export function makeBloom(canvas,project){
   function puppet(time,facing,run,shock,open,glyph){
     for(const side of [-1,1]){
       at(side*14,-41,side*(.18+run*.63));
-      line(0,0,0,34,ink,13);line(0,0,0,34,paper,8);
+      shadow(3,()=>line(0,0,0,34,ink,13));line(0,0,0,34,paper,8);
       for(let i=0;i<4;i++)line(-4,i*9,4,i*9,red,4);
       at(0,36,-side*.31);c.scale(side,1);
-      paint(shoe,red,3.3);oval(19,-13,4,1.7,paper);
+      paint(shoe,red,3.3,ink,4);oval(19,-13,4,1.7,paper);
       c.restore();c.restore();
 
       at(side*17,-79,side*(.05+.35*sin(4*time+side)-shock*.9-open*.57));
-      line(0,0,side*25,29,ink,7);
-      disk(0,0,14,side>0?blue:pink,3);
-      disk(side*25,30,7,gold,2);
-      line(side*25,30,side*39,42,ink,6);
-      disk(side*39,42,10,paper,3);disk(side*32,46,5,paper,1.7);
+      shadow(3,()=>line(0,0,side*25,29,ink,7));
+      disk(0,0,14,side>0?blue:pink,3,ink,3);
+      disk(side*25,30,7,gold,2,ink,2.5);
+      shadow(3,()=>line(side*25,30,side*39,42,ink,6));
+      disk(side*39,42,10,paper,3,ink,4);disk(side*32,46,5,paper,1.7);
       c.restore();
     }
-    paint(dress,paper,9,paper);paint(dress,red,3);
+    shadow(4,()=>paint(dress,null,9,paper));paint(dress,red,3);
     c.save();c.clip(dress);
     for(let i=-3;i<=3;i++){
       at(0,-89,-i*.228);
@@ -70,8 +89,8 @@ export function makeBloom(canvas,project){
       c.fillRect(-3,0,6,76);c.restore();
     }
     c.fillStyle=checks;c.fillRect(-53,-46,106,18);c.restore();
-    paint(collar,paper,3);
-    disk(0,-55,13,gold,2.5);
+    paint(collar,paper,3,ink,4);
+    disk(0,-55,13,gold,2.5,ink,3);
     if(glyph){
       c.fillStyle=ink;c.font='bold 17px serif';c.textAlign='center';c.textBaseline='middle';
       c.fillText(glyph,0,-54,20);
@@ -81,14 +100,14 @@ export function makeBloom(canvas,project){
   const smile=new Path2D('M-12 23 Q-2 27 12 22 Q10 35 1 35 Q-9 35 -12 23Z');
   const lid=new Path2D('M-22 0 Q-3 -19 22 0');
   function expression(time,blink,facing,shock){
-    c.drawImage(sheets.face,-64,-64,128,128);
+    shadow(6,()=>c.drawImage(sheets.face,-64,-64,128,128));
     for(const s of [-1,1])line(s*28,12,s*25,18,paper,1.8);
     at(0,-7);
     if(blink>.8){
       paint(lid,null,5);
     }else{
       c.scale(1,1-blink);
-      disk(0,0,27,paper,3.5);
+      disk(0,0,27,paper,3.5,ink,3);
       for(let j=-1;j<=1;j++)line(j*13,-27+j*j*4,j*17,-33+j*j*4,ink,3.7);
       at(facing*4+sin(time*3.1)*1.8,1+shock*3);
       disk(0,0,21,'#45d3d9',2.7);
@@ -108,12 +127,12 @@ export function makeBloom(canvas,project){
       at(0,0,angle+.039*sin(time*4.7+i*1.7));
       const pop=1+.049*sin(time*4+i*2.1)+shock*.16*cos(i*23);
       c.scale(.99,pop*(1+.055*spread));
-      c.drawImage(sheets.petals[i],-38,-106,76,84);
+      shadow(4.5,()=>c.drawImage(sheets.petals[i],-38,-106,76,84));
       at(0,-73,-angle-twist);
       const awake=ease(spread,.12+.07*(i%4),.68+.08*(i%4));
       if(awake>.01){
         c.scale(.36,.39*awake);
-        paint(eye,paper,5);
+        paint(eye,paper,5,ink,2.5);
         disk(6*sin(time*8+i*7),0,14,ink);disk(-3,-5,3,paper);
       }else if(i===1||i===7||i===4)star(0,0,10,paper,.44);
       c.restore();c.restore();
@@ -133,7 +152,7 @@ export function makeBloom(canvas,project){
         const r=radius+(i%2)*3+sin(a*6+ring+time*6)*2;
         c.lineTo(r*cos(a)+sin(time*12+ring)*2,r*.92*sin(a));
       }
-      c.closePath();c.fillStyle=pigment[ring];c.fill();
+      c.closePath();c.fillStyle=pigment[ring];shadow(3,()=>c.fill());
       c.lineWidth=1.6;c.strokeStyle=ink;c.stroke();
     }
     for(let i=0;i<16;i++){
@@ -154,14 +173,15 @@ export function makeBloom(canvas,project){
       c.beginPath();c.rect(-155,s===1?0:-155,310,155);c.clip();
       flower(time,twist,gape,shock,blink,facing);
       c.restore();
-      line(-58,0,58,0,ink,7);line(-54,0,54,0,red,4);
+      shadow(4,()=>line(-58,0,58,0,ink,7));line(-54,0,54,0,red,4);
       c.scale(1,-s);
       for(let i=-5;i<=5;i++){
         const x=i*10, h=(13+5*sin(i*11+s)+3*cos(time*22+i)) *gape;
         at(x,1,-x*.005+.14*sin(time*16+i));
         c.beginPath();c.moveTo(-5,0);c.lineTo(5,0);
         c.lineTo(2,h);c.lineTo(-3,h*.88);c.closePath();
-        c.fillStyle=i===s*4?gold:paper;c.fill();c.strokeStyle=ink;c.lineWidth=1.65;c.stroke();
+        c.fillStyle=i===s*4?gold:paper;shadow(2.5*gape,()=>c.fill());
+        c.strokeStyle=ink;c.lineWidth=1.65;c.stroke();
         line(-3,1,-1,h*.73,'#caa883',1.35);
         c.restore();
       }
@@ -177,7 +197,7 @@ export function makeBloom(canvas,project){
       const [u,v]=section(i),[a,b]=section(i+1);
       const h=17+i*.54,w=i%2?5:-5;
       c.beginPath();c.moveTo(u,v-h-w);c.lineTo(a,b-h+w);c.lineTo(a,b+h-w);c.lineTo(u,v+h+w);c.closePath();
-      c.fillStyle=i%2?ink:i%4===0?mint:pink;c.fill();
+      c.fillStyle=i%2?ink:i%4===0?mint:pink;shadow(3,()=>c.fill());
       if(i%2===0){
         c.save();c.clip();
         c.drawImage(sheets.petals[i%4===0?7:0],u,-45+v,a-u,84);
@@ -204,6 +224,7 @@ export function makeBloom(canvas,project){
     const step=sin(t*5.1)*5+lean*6;
     const X=ground.x,Y=ground.y-lift+274*(1-revealed);
     const size=scale*shrink;
+    pixelScale=canvas.width/800*size;
     oval(ground.x,ground.y,144*open,25*open,ink);
     if(!revealed)return ground;
     at(ground.x,ground.y);c.scale(1,.21);
