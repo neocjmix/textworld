@@ -16,8 +16,9 @@ const letters=s=>Array.from(segmenter.segment(s.trim().replace(/\s+/gu,'')),v=>v
 const heartPath=new Path2D('M0 10C-19 -3 -7 -14 0 -6C7 -14 19 -3 0 10Z');
 
 drawSprig($('stem'),{colors:['#34528e','#246936','#903620','#656614','#8b4718'],h:104,scale:1,flower:true});
-let model;
-try { model=makeScavenger($('model')); }
+const choices=[...document.querySelectorAll('#cast a')];
+let model,kind,name;
+try { model=makeScavenger($('model'),$('illustration')); }
 catch(e){ $('failed').hidden=false; document.querySelector('footer').hidden=true; throw e; }
 let map=false,rect,scale=1;
 function size(){
@@ -69,6 +70,22 @@ function movement(){
   const u=clamp((s-.19)/flight),after=s-.19-flight;
   const anticip=bell(s,0,.19), land=bell(after,-.025,.14);
   const bounce=clamp((after-.08)/.19);
+  if(kind==='eclipse'){
+    const drift=ease(s,.05,flight+.3);
+    return {x:mix(at.x,to.x,drift),z:mix(at.z,to.z,drift),yaw:mix(at.yaw,to.yaw,drift),
+      lift:34*sin(PI*drift),lean:sin(PI*drift)*Math.sign(to.x-at.x),squash:0};
+  }
+  if(kind==='som'){
+    // One short skip and a longer pounce, each with its own contact.
+    const span=flight+.28, first=clamp((s-.12)/(span*.41));
+    const second=clamp((s-.12-span*.41-.065)/(span*.59));
+    const slide=.37*first+.63*second;
+    const contact=bell(s,.06+span*.41,.17);
+    return {x:mix(at.x,to.x,slide),z:mix(at.z,to.z,slide),yaw:mix(at.yaw,to.yaw,smooth(slide)),
+      lift:4*first*(1-first)*42+4*second*(1-second)*89,
+      squash:.18*bell(s,0,.13)+.18*contact+.21*bell(s,.14+span,.125)-.1*sin(PI*second),
+      lean:.23*sin(2*PI*first)+.31*sin(2*PI*second)};
+  }
   const slide=u+.035*bell(after,0,.29);
   const turn=ease(s,.03,flight+.08)+.04*bell(after,-.09,.33);
   return {
@@ -158,7 +175,7 @@ function advance(dt){
   held=max(0,held-dt);
   const canEat=held===0&&!heartWaiting;
   // A heart interrupts the current inhale. Let the glyph fall back before
-  // the snout can try again, even when it was nearly through the teeth.
+  // the next attempt, even when the glyph was nearly swallowed.
   if(phase==='eat' && held>0)age=max(0,age-dt*3);
   if(!trip && (!['watch','eat','rest'].includes(phase)||canEat))age+=dt;
   glint=max(0,glint-dt);
@@ -215,7 +232,21 @@ function lettering(suck,wind){
     const angle=Math.atan2(vy,vx);
     const length=Math.hypot(vx,vy);
     ink.save();ink.translate(glyph.x,glyph.y);ink.rotate(angle);
-    if(force>0){
+    if(kind==='eclipse' && force>0){
+      // Break the glyph into starlight along the curved orbit.
+      const curve=56*sin(PI*u);
+      for(let j=0;j<39;j++){
+        const f=clamp(1.65*u-j/60);
+        ink.fillStyle=j%3?'#bb8434':'#516385';
+        ink.globalAlpha=sin(f*PI);
+        ink.beginPath();ink.arc(f*length,sin(f*PI)*(56+sin(j*111+t*5)*22),.8+j%4*.45,0,2*PI);ink.fill();
+      }
+      ink.translate(u*length,curve);ink.rotate(-angle+u*PI*.64);
+      ink.scale(1-u*u,1-u*u);ink.globalAlpha=1-u**3;
+      ink.fillStyle=u>.34?'#eecc7d':'#353548';ink.fillText(remaining[i],0,0);
+      ink.restore();continue;
+    }
+    if(force>0 && kind==='silk'){
       // Loose flecks lift off the paper first. The vortex narrows toward
       // the bell, then pulls the stretched glyph through in one snap.
       ink.lineCap='round';
@@ -228,6 +259,11 @@ function lettering(suck,wind){
         ink.strokeStyle='rgba(66,49,38,'+force*sin(q*PI)*.83+')';
         ink.stroke();
       }
+    }
+    if(kind==='som'){
+      ink.translate(u*length,34*sin(PI*u));ink.rotate(-angle-.57*sin(PI*u));
+      const k=(1-u**4)*(1+.13*sin(PI*u));ink.scale(k,k);
+      ink.fillStyle='#634339';ink.fillText(remaining[i],0,0);ink.restore();continue;
     }
     ink.translate(u*length+force*(sin(t*63)*3-7)*(1-u),sin(PI*u)*7+force*3*cos(t*51));
     ink.scale((1+.84*sin(PI*u))*(1-u**5),1-u**1.45);
@@ -247,14 +283,17 @@ function paint(dt=0){
   const alarm=escaping?mix(exitStart,1,ease(age,0,.3))*(1-dive):stress;
   const sniff=(.25+.22*sin(t*2.6))*(1-alarm)+(eat ? .47*bell(age,0,1.11) : 0);
   const bite=eat?ease(age,.31,.42)*(1-ease(age,1,.13)):0;
-  const sucking=eat?clamp((age-.77)/.34)**2:0;
-  mouth=model.render({dt,t,up,dive,open,alarm,flinch,sniff,bite,impacts,leaving,
+  const sucking=!eat?0:kind==='eclipse'?ease(age,.16,.94):
+    kind==='som'?ease(age,.52,.57):clamp((age-.77)/.34)**2;
+  mouth=model.render({kind,dt,t,up,dive,open,alarm,flinch,sniff,bite,impacts,leaving,
     swallow:glint*glint,glyph:swallow,motion:movement(),burst});
   burst=0;
   lettering(sucking,bite);paintHearts();
   if(frame.dataset.swallowed!==swallow)frame.dataset.swallowed=swallow;
-  status(paused?'일시 정지':escaping?'깜짝 놀라 도망가는 중':phase==='under'?'땅속에 숨은 먹실':
-    held>0?'하트에 깜짝 놀란 먹실':rising?'땅을 뚫고 나오는 중':trip?'글자를 향해 폴짝':eat?'글자를 먹는 중':
+  status(paused?'일시 정지':escaping?(kind==='eclipse'?'어둠 속으로':kind==='som'?'눈을 가리고 숨는 중':'깜짝 놀라 도망가는 중'):phase==='under'?'잠시 숨은 '+name:
+    held>0?'하트에 깜짝 놀란 '+name:kind==='eclipse'?
+      (rising?'어둠이 열리는 중':trip?'글자 곁으로':eat?'별빛을 모으는 중':phase==='rest'?'고요한 그믐':leaving?'어둠 속으로':'글자를 살피는 중'):
+    rising?'땅을 뚫고 나오는 중':trip?'글자를 향해 폴짝':eat?'글자를 먹는 중':
     phase==='rest'?'오물오물':leaving?'땅속으로 돌아가는 중':'글자를 살피는 중');
   const away=leaving||phase==='under';
   if($('heart').disabled!==away)$('heart').disabled=away;
@@ -276,4 +315,17 @@ pause.onclick=()=>setPause(!paused);
 $('restart').onclick=()=>{word.blur();start();setPause(false);};
 window.onresize=()=>{size();paint();};
 document.addEventListener('visibilitychange',()=>{last=time();});
-start();setPause(paused);requestAnimationFrame(run);
+function select(){
+  const choice=choices.find(a=>a.hash===location.hash)??choices[0];
+  for(const a of choices)a.setAttribute('aria-current',a===choice?'true':'false');
+  kind=choice.hash.slice(1);name=choice.textContent.trim();
+  document.title=name+' · 스캐빈저 관찰실';
+  $('model').hidden=kind==='eclipse';$('illustration').hidden=kind!=='eclipse';
+  $('model').setAttribute('aria-label',kind==='som'?'귀를 펄럭이는 보송이 눈을 하나 더 뜨고 글자를 먹습니다':
+    '검은 실로 뒤엉킨 먹실이 땅에서 튀어나와 여러 글자 사이를 뛰며 글자를 먹습니다');
+  start();
+  if(paused)setPhase('watch');
+  setPause(paused);
+}
+window.addEventListener('hashchange',select);
+select();requestAnimationFrame(run);

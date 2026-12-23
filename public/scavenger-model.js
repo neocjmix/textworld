@@ -1,6 +1,8 @@
 // A single animated textile sculpture. Units are local to the miniature,
 // +Y is up, the page is y=0, the viewer looks slightly down from +Z.
 import * as T from 'three';
+import { makeSom } from './scavenger-som.js';
+import { makeEclipse } from './scavenger-eclipse.js';
 
 const V = T.Vector3;
 const { sin, cos, PI, pow, max, min, abs } = Math;
@@ -245,49 +247,9 @@ function cloth(parent) {
   };
 }
 
-// Short, slightly crooked teeth grow out of the inner lip. The base of
-// each follows the changing bell radius and the points cant into the throat.
-function teeth(parent){
-  const rand=randomStream(374),row=[],ix=[],sides=8;
-  for(let i=0;i<13;i++){
-    const base=i*5*sides;
-    row.push({angle:(i+rand()*.36)*tau/13,size:6+rand()*6,bias:rand()*5-2.5,width:2.5+rand()*1.6});
-    for(let j=0;j<4;j++)for(let k=0;k<sides;k++){
-      const a=base+j*sides+k,b=base+j*sides+(k+1)%sides;
-      ix.push(a,b,a+sides,b,b+sides,a+sides);
-    }
-  }
-  const geo=new T.BufferGeometry();
-  const pos=new T.BufferAttribute(new Float32Array(row.length*5*sides*3),3).setUsage(T.DynamicDrawUsage);
-  geo.setIndex(ix);geo.setAttribute('position',pos);
-  const mesh=new T.Mesh(geo,surface(`
-    n*=gl_FrontFacing?1.:-1.;
-    c=vec3(1.,.93,.74)*(.79+.21*n.y)+.23*beam(n,vec3(-.3,.4,.9),19.);
-  `));
-  mesh.frustumCulled=false;parent.add(mesh);
-  const p=new V();
-  return (end,axis,other,tangent,radius,bite)=>{
-    let index=0;
-    for(const {angle,size,bias,width} of row){
-      for(let j=0;j<=4;j++){
-        const f=j/4,r=radius+1-f*size*(1-.3*bite);
-        for(let k=0;k<sides;k++){
-          const w=width*(1-f*f*.98),u=w*cos(tau*k/sides)+bias*f;
-          const z=w*sin(tau*k/sides)+6*sin(f*2.25)-1.6;
-          p.copy(end).addScaledVector(axis,r*cos(angle)-u*sin(angle))
-            .addScaledVector(other,r*sin(angle)+u*cos(angle)).addScaledVector(tangent,z);
-          pos.setXYZ(index++,p.x,p.y,p.z);
-        }
-      }
-    }
-    pos.needsUpdate=true;geo.computeVertexNormals();
-  };
-}
-
 // A hollow ceramic bell. The final rings roll over the rim and travel
 // back down the throat so the opening stays hollow when it turns.
 function trumpet(parent){
-  const jaw=teeth(parent);
   const geo=new T.BufferGeometry(), rings=52, n=48, count=(rings+1)*(n+1);
   const pos=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
   const uv=new T.BufferAttribute(new Float32Array(count*2),2),ix=[];
@@ -297,7 +259,7 @@ function trumpet(parent){
     const [along,r,color]=j<=32 ? [f,10+5.8*(1-f)**5+23*f**5.4,f] :
       j<=38 ? [1+.018*sin((j-32)*PI/6),30.6+2.4*cos((j-32)*PI/6),1+(j-32)*.006] :
       [1-.72*(j-38)/14,6.8+21.4*pow(1-.72*(j-38)/14,4.9),1.036+(j-38)/22];
-    profile.push({along,r,innerLip:j===38});
+    profile.push({along,r});
     for(let a=0;a<=n;a++){
       const k=j*(n+1)+a;
       uv.setXY(k,color,a/n);
@@ -336,13 +298,12 @@ function trumpet(parent){
     }
     const gape=1+.5*bite+.14*flinch-.13*swallow;
     let k=0;
-    for(const {along,r,innerLip} of profile){
+    for(const {along,r} of profile){
       path.getPoint(along,center);
       path.getTangent(min(1,along),tangent);
       axis.crossVectors(vertical,tangent).normalize();
       other.crossVectors(tangent,axis);
       const radius=r*(1+(gape-1)*along**3+.84*swallow*max(0,1-abs(along-.38)*3));
-      if(innerLip)jaw(end,axis,other,tangent,radius,bite);
       for(let a=0;a<=n;a++){
         const x=radius*cos(a/n*tau),y=radius*sin(a/n*tau);
         pos.setXYZ(k++,center.x+axis.x*x+other.x*y,center.y+axis.y*x+other.y*y,center.z+axis.z*x+other.z*y);
@@ -367,7 +328,7 @@ function paper(parent,kind){
   parent.add(m);return m;
 }
 
-export function makeScavenger(canvas){
+export function makeScavenger(canvas,illustration){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'low-power'});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(18,4/3,300,3600);
   const distance=1860, tilt=.39;
@@ -436,10 +397,21 @@ export function makeScavenger(canvas){
     return {x:(1+point.x)*400,y:(1-point.y)*300};
   }
   const tip=new V(),anchor=new V();
+  const eclipse=makeEclipse(illustration,project);
+  let som;
   return {
-    resize(width,height){renderer.setSize(width,height,false);},
+    resize(width,height){
+      renderer.setSize(width,height,false);
+      illustration.width=width;illustration.height=height;
+    },
     projectFood({x,z}){return project(new V(x,19,z));},
-    render({dt,t,up,dive,alarm,flinch,sniff,bite,swallow,open,impacts,leaving,glyph,motion,burst}){
+    render(state){
+      if(state.kind==='eclipse')return eclipse(state);
+      if(state.kind==='som'){
+        som??=makeSom(renderer,camera,project,paper);
+        return som(state);
+      }
+      const {dt,t,up,dive,alarm,flinch,sniff,bite,swallow,open,impacts,leaving,glyph,motion,burst}=state;
       if(glyph!==stamped){
         stamped=glyph;
         pen.clearRect(0,0,128,128);

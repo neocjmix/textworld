@@ -52,6 +52,23 @@ try {
   await page.tap('#heart');await page.tap('#heart');
   await phase('escape');await phase('under');
   await phase('rise');await phase('watch');
+  for(const kind of ['som','eclipse']){
+    await page.tap('#pause');
+    await page.tap('#cast a[href="#'+kind+'"]');
+    await page.waitForSelector('#cast a[href="#'+kind+'"][aria-current="true"]');
+    assert.equal(await page.isVisible('#illustration'),kind==='eclipse');
+    assert.equal(await page.isVisible('#model'),kind!=='eclipse');
+    assert.equal(await page.inputValue('#word'),'산책');
+    assert.equal(await page.getAttribute('#pause','aria-pressed'),'true');
+    await page.fill('#word','산책');
+    await page.tap('#feed');
+    await phase('jump');await phase('eat');await phase('rest');
+    assert.equal(await page.getAttribute('#frame','data-swallowed'),'책');
+    for(let i=0;i<3;i++)await page.tap('#heart');
+    await phase('escape');await phase('under');await phase('watch');
+  }
+  await page.tap('#cast a[href="#silk"]');await phase('rise');
+  assert.ok(await page.isVisible('#model'));
   assert.deepEqual(errors,[]);
-  console.log('PASS isolated preview, size, pause, two jumps, custom text, cleared paper, heart recoil, retreat, return');
+  console.log('PASS all three isolated previews, size, pause, two jumps, custom text, cleared paper, heart recoil, retreat, return');
 } finally { await browser?.close();await app?.close(); }
