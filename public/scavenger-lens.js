@@ -64,13 +64,19 @@ void main(){
   // its own depth. This refracts the edges and threads as well as the centre.
   if(u<1.12 && reveal>0.){
     float light=reveal*(1.-smoothstep(.83,1.12,u));
+    // Blend the ray offset along each arm. At the joint all three masks
+    // must sample exactly the same ray, even during the gulp.
+    vec2 joint=(d+motes[3].w*drift)/size-motes[3].xy;
+    float fromJoint=length(joint);
     for(int i=0;i<4;i++){
       vec4 m=motes[i];
-      vec2 q=(d+m.w*drift)/size-m.xy;
+      vec2 tip=(d+m.w*drift)/size-m.xy;
+      float along=fromJoint/max(.001,fromJoint+length(tip));
+      vec2 q=mix(joint+motes[3].xy-m.xy,tip,smoothstep(0.,1.,along));
       float range=length(q);
-      if(range>=102.)continue;
+      if(range>=128.)continue;
       float root=0.;
-      if(i<3)root=texture2D(veins,q/204.+.5)[i]*(1.-smoothstep(91.,102.,range));
+      if(i<3)root=texture2D(veins,q/256.+.5)[i]*(1.-smoothstep(117.,128.,range));
       float focus=1.-smoothstep(.36,.54,m.w);
       vec2 drop=q/m.z;
       float radius=range/m.z;
@@ -172,7 +178,7 @@ function capillaries(i){
         .add(new V(random()-.5,random()-.5,random()-.5).multiplyScalar(.4)).normalize();
       const width=radius*(1-.94*Math.pow(f,1.42));
       const node={parent,rest:dir.clone(),point:new V(),width,bend,
-        distance:parent.distance+3.3,level};
+        distance:parent.distance+4.35,level};
       links.push(node);
       parent=node;
       if(level<2&&j>=2&&j<count-3&&(j-2)%(level?4:5)===0){
@@ -186,19 +192,27 @@ function capillaries(i){
   }
   grow(root,new V(1,.12,-.25).normalize(),[22,19,17][i],1.27,0);
   grow(root,new V(-.26,.81,.6).normalize(),[11,14,9][i],.83,1);
-  return links;
+  // A section from this bead to the shared junction. Keep it separate
+  // from the free ends so neither end can drift away from its attachment.
+  let parent=root;
+  const stem=Array.from({length:18},(_,j)=>{
+    parent={point:new V(),parent,width:1.13-.29*Math.sin(Math.PI*(j+1)/18)};
+    return parent;
+  });
+  return {root,links,stem};
 }
 
-// Rasterise the three skeletons into separate channels of one small texture.
+// Rasterise the three arms into separate channels of one small texture.
 // A maximum blend joins strokes without dark seams at shared joints. The
-// paper shader then bends each channel at the same depth as its bead.
+// paper shader interpolates refraction between each bead and the joint.
 function makeVeins(renderer,camera,trees){
-  const target=new T.WebGLRenderTarget(512,512,{depthBuffer:false});
+  const target=new T.WebGLRenderTarget(768,768,{depthBuffer:false});
   const geometry=new T.InstancedBufferGeometry();
   const plane=new T.PlaneGeometry(2,2);
   geometry.setIndex(plane.index);
   geometry.setAttribute('position',plane.attributes.position);
-  const count=trees.reduce((n,tree)=>n+tree.length,0);
+  const strokes=trees.map(({links,stem})=>links.concat(stem));
+  const count=strokes.reduce((n,tree)=>n+tree.length,0);
   geometry.instanceCount=count;
   const attribute=(name,n)=>{
     const attr=new T.InstancedBufferAttribute(new Float32Array(count*n),n);
@@ -207,7 +221,7 @@ function makeVeins(renderer,camera,trees){
   };
   const start=attribute('startLink',4),end=attribute('endLink',4),channel=attribute('channel',3);
   let k=0;
-  trees.forEach((tree,i)=>tree.forEach(()=>channel.setXYZ(k++,i===0?1:0,i===1?1:0,i===2?1:0)));
+  strokes.forEach((tree,i)=>tree.forEach(()=>channel.setXYZ(k++,i===0?1:0,i===1?1:0,i===2?1:0)));
   const material=new T.ShaderMaterial({
     transparent:true,depthTest:false,depthWrite:false,blending:T.CustomBlending,
     blendEquation:T.MaxEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,
@@ -224,7 +238,7 @@ function makeVeins(renderer,camera,trees){
         vec2 axis=span>.0001?d/span:vec2(1.,0.);
         local=vec2(.5*span+position.x*(.5*span+4.),position.y*4.);
         vec2 p=startLink.xy+axis*local.x+vec2(-axis.y,axis.x)*local.y;
-        gl_Position=vec4(p/102.,0.,1.);
+        gl_Position=vec4(p/128.,0.,1.);
         profile=vec4(startLink.zw,endLink.zw);
         dye=channel;
       }`,
@@ -240,7 +254,7 @@ function makeVeins(renderer,camera,trees){
         float width=zw.y;
         float blur=.36+.72*(1.-focus);
         float r=length(local-vec2(x,0.));
-        float s=r/(width*.73+blur);
+        float s=r/(.69*(width*.73+blur));
         float coverage=exp(-s*s)*width/(width+.46*blur);
         gl_FragColor=vec4(dye*coverage*(.46+.54*focus),1.);
       }`
@@ -249,7 +263,7 @@ function makeVeins(renderer,camera,trees){
   mesh.frustumCulled=false;scene.add(mesh);
   return {texture:target.texture,paint(){
     let j=0;
-    for(const tree of trees)for(const node of tree){
+    for(const tree of strokes)for(const node of tree){
       const a=node.parent,b=node;
       start.setXYZW(j,a.point.x,a.point.y,a.point.z,a.width);
       end.setXYZW(j,b.point.x,b.point.y,b.point.z,b.width);
@@ -261,18 +275,20 @@ function makeVeins(renderer,camera,trees){
   }};
 }
 
-// Inclined orbits carry the beads. Tumble and roll are independent of the
-// orbit, with viscous lag increasing along the length of each capillary.
+// The fourth, small bead is the common joint. Forces on any arm feed
+// back into this joint and pull on the other two through damped springs.
 function inclusions(u,trees){
-  const home=[[-48,-10,4.9,.29],[36,28,4.3,.5],[13,-51,3.4,-.61],[-20,38,3,.17]];
   const V=T.Vector3;
-  const motes=home.map(()=>new T.Vector4());
-  const positions=home.map(()=>new V()),velocity=home.map(()=>new V());
-  const axes=[new V(.21,.92,.34),new V(-.76,.29,.58),new V(.41,-.64,-.65)];
+  const home=[new V(-41,7,9),new V(32,26,-12),new V(12,-43,5)];
+  const radii=[4.9,4.3,3.4,2.7];
+  const motes=radii.map(()=>new T.Vector4());
+  const positions=radii.map(()=>new V()),velocity=radii.map(()=>new V());
+  const hub=positions[3],targets=radii.map(()=>new V());
   const spin=[.72,-1.14,1.58];
-  const slopes=[.81,-.67,1.02,.84];
   const previous=new T.Vector2(),delta=new V(),roll=new T.Quaternion(),turn=new T.Quaternion();
-  const rollAxis=new V(1,0,0);
+  const rollAxis=new V(1,0,0),normal=new V(),side=new V();
+  const body=new T.Quaternion(),rotation=new T.Euler();
+  const axes=[new V(.21,.92,.34),new V(-.76,.29,.58),new V(.41,-.64,-.65)];
   axes.forEach(a=>a.normalize());
   u.motes={value:motes};
   return (t,dt,reset)=>{
@@ -281,53 +297,78 @@ function inclusions(u,trees){
     const steps=Math.max(1,Math.ceil(dt*90)),h=dt/steps;
     const dx=(center.x-previous.x)/steps,dy=(center.y-previous.y)/steps;
     previous.copy(center);
-    for(let i=0;i<motes.length;i++){
-      const [x,y,radius,rate]=home[i],p=positions[i],v=velocity[i];
-      const inertia=.16+.045*i;
-      const impulse=1+.27*u.shock.value-.17*u.gulp.value;
-      const draw=16*u.reach.value*(1-1.8*u.pull.value);
+    const impulse=1+.27*u.shock.value-.17*u.gulp.value;
+    const draw=16*u.reach.value*(1-1.8*u.pull.value);
+    targets[3].set(axis.x*draw+13*drift(t*.53),axis.y*draw+15*drift(t*.45+3.4),9*drift(t*.41));
+    body.setFromEuler(rotation.set(.64*Math.sin(.83*t)+.24*drift(t*.52),
+      .79*Math.sin(t*.61+.4),.33*t+.34*drift(.45*t),'ZXY'));
+    for(let i=0;i<3;i++){
       const phase=t*.69+i*7.83;
-      const flow=t*rate+.31*drift(phase*.52);
-      const c=Math.cos(flow),s=Math.sin(flow),tilt=slopes[i];
-      const tx=(x*c-y*s*Math.cos(tilt))*impulse+axis.x*draw+13*drift(phase);
-      const ty=(y*c+x*s*Math.cos(tilt))*impulse+axis.y*draw+12*drift(phase+3.4);
-      const tz=Math.hypot(x,y)*s*Math.sin(tilt)+8*drift(phase-1);
-      const stiffness=36-i*4,drag=Math.exp(-(7+i*.4)*h);
-      if(reset){p.set(tx,ty,tz);v.set(0,0,0);}
-      for(let j=0;!reset&&j<steps;j++){
-        v.x=(v.x+(tx-p.x)*stiffness*h)*drag;
-        v.y=(v.y+(ty-p.y)*stiffness*h)*drag;
-        v.z=(v.z+(tz-p.z)*stiffness*h)*drag;
-        p.x+=v.x*h-dx*inertia;p.y+=v.y*h-dy*inertia;p.z+=v.z*h;
+      targets[i].copy(home[i]).multiplyScalar(impulse)
+        .add(delta.set(9*drift(phase),11*drift(phase+3.4),13*drift(phase-1)))
+        .applyQuaternion(body);
+    }
+    if(reset){
+      hub.copy(targets[3]);
+      for(let i=0;i<3;i++)positions[i].addVectors(hub,targets[i]);
+      for(const v of velocity)v.set(0,0,0);
+    }
+    for(let j=0;!reset&&j<steps;j++){
+      velocity[3].addScaledVector(delta.subVectors(targets[3],hub),43*h);
+      for(let i=0;i<3;i++){
+        delta.copy(hub).add(targets[i]).sub(positions[i]).multiplyScalar((31-i*4)*h);
+        velocity[i].add(delta);
+        velocity[3].addScaledVector(delta,-.31);
       }
-      const scale=320/(320-p.z),m=motes[i];
-      m.set(p.x*scale,p.y*scale,radius*scale,.44-.002*p.z);
-      if(!trees[i])continue;
+      for(let i=0;i<4;i++){
+        const inertia=.16+.04*i;
+        const v=velocity[i].multiplyScalar(Math.exp(-(6.1+i*.5)*h));
+        const p=positions[i].addScaledVector(v,h);
+        p.x-=dx*inertia;p.y-=dy*inertia;
+      }
+    }
+    for(let i=0;i<4;i++){
+      const p=positions[i],scale=320/(320-p.z);
+      motes[i].set(p.x*scale,p.y*scale,radii[i]*scale,.44-.002*p.z);
+    }
+    for(let i=0;i<3;i++){
+      const {root,links,stem}=trees[i],p=positions[i],v=velocity[i],m=motes[i];
+      const phase=t*.69+i*7.83;
       const angle=2.2+i*2.3+t*spin[i]+.34*drift(phase-.54);
       const twist=t*(.58-.78*i)+.6*drift(phase*.72);
       const trailing=Math.min(.005,.46/Math.max(1,v.length()));
-      const tree=trees[i];
-      const origin=tree[0].parent.point;
-      origin.set(0,0,0);
-      for(const node of tree){
-        const f=node.distance/72;
+      root.point.copy(p);
+      for(const node of links){
+        const f=node.distance/96;
         turn.setFromAxisAngle(axes[i],angle-f*.74*spin[i]);
         roll.setFromAxisAngle(rollAxis,twist-f*.6);
         const wave=Math.sin(phase*3.7-10*f)+.44*Math.sin(phase*5.8-17*f);
         delta.copy(node.rest).addScaledVector(node.bend,wave*f*(.31+node.level*.14))
           .applyQuaternion(roll).applyQuaternion(turn)
-          .addScaledVector(v,-trailing*f).setLength(3.3);
+          .addScaledVector(v,-trailing*f).setLength(4.35);
         node.point.copy(node.parent.point).add(delta);
       }
-      // Project after all joints are solved so a shortened branch seen
-      // end-on retains its full length when it swings back into view.
-      origin.z=p.z;
-      for(const node of tree){
-        const a=node.point;
-        a.z+=p.z;
+      // Slack bows out in the current. As the arm stretches the bow
+      // straightens. Both endpoints are pinned before perspective projection.
+      side.subVectors(hub,p);
+      const slack=5+Math.max(0,58-side.length())*.31;
+      // Fade the bend as the two axes align, avoiding a sudden normal flip.
+      side.normalize();
+      normal.crossVectors(side,axes[i]);
+      normal.divideScalar(Math.max(.35,normal.length()));
+      side.cross(normal);
+      for(let j=0;j<stem.length;j++){
+        const f=(j+1)/stem.length;
+        const bow=slack*Math.sin(f*Math.PI);
+        stem[j].point.lerpVectors(p,hub,f)
+          .addScaledVector(normal,bow*(.65+.48*Math.sin(phase*2-7*f)))
+          .addScaledVector(side,bow*.71*Math.cos(phase+5*f));
+      }
+      root.point.set(0,0,p.z);
+      for(const chain of [links,stem])for(const {point:a} of chain){
         const perspective=320/(320-a.z);
-        a.x=(p.x+a.x)*perspective-m.x;
-        a.y=(p.y+a.y)*perspective-m.y;
+        a.x=a.x*perspective-m.x;
+        a.y=a.y*perspective-m.y;
       }
     }
   };
