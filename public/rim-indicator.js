@@ -36,6 +36,7 @@ export function paintRim(node, p, scale = 1) {
   const tag = node.firstChild, text = rimCaption(p), width = rimWidth(p);
   node.style.transform = 'translate3d(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px,0)';
   tag.style.width = width + 'px';
+  tag.style.left = -width / 2 + 'px';
   tag.firstChild.style.transform = p.label ? 'rotate(45deg)' : 'scale(' + scale.toFixed(2) + ')';
   if (tag.lastChild.textContent !== text) tag.lastChild.textContent = text;
   tag.firstChild.nextSibling.style.transform = 'rotate(' + p.angle.toFixed(4) + 'rad) translateX(' +

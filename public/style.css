@@ -392,7 +392,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
    several people share a direction. All marks pass taps through to the map. */
 #wayfinding { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; }
 .rim-sign { position: absolute; top: 0; left: 0; opacity: .92; }
-.rim-tag { position: absolute; transform: translate(-50%,-50%); height: 20px; border-radius: 10px;
+.rim-tag { position: absolute; top: -10px; height: 20px; border-radius: 10px;
   display: flex; align-items: center; justify-content: center; gap: 5px;
   background: var(--paper); background: color-mix(in srgb, currentColor 5%, var(--paper));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
