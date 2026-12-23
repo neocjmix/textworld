@@ -1355,15 +1355,20 @@ $('share').onclick = async event => {
     restorePointerTyping(event);
   }
 };
+let connectionTimer;
 function connection(value) {
   if (!value) { stopPan(); wayfinding.reset(); }
   connected = value;
-  if (!value) showPopulation();
+  if (value) {
+    clearTimeout(connectionTimer);
+    $('connection').textContent = '';
+  } else if (reconnectAttempts === 0) {
+    // One delay per outage, even if several retries fail in the first second.
+    connectionTimer = setTimeout(() => { $('connection').textContent = '재연결 중'; }, 1000);
+  }
   const editable = value ? 'true' : 'false';
   if (input.contentEditable !== editable) input.contentEditable = editable;
   input.setAttribute('aria-disabled', String(!value));
-  $('connection').textContent = value ? '실시간 연결' : '재연결 중';
-  $('connection-dot').classList.toggle('online', value);
 }
 function goToHash() {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -1382,21 +1387,6 @@ function goToHash() {
 }
 function displayPeer(peer) { return { ...peer, color: profileColor(peer.color)?.ink || ink }; }
 function displayColors(colors) { return Object.fromEntries(Object.entries(colors || {}).map(([version, id]) => [version, profileColor(id)?.ink || ink])); }
-function showPopulation() {
-  // Region chunks extend past the view; count only people inside the observed view.
-  const agents = wayfinding.agents(regions);
-  let count = 0;
-  if (connected && agents && regions && observedView && world) {
-    for (const peer of peers.values()) if (peer.id !== selfId && !agents.has(peer.id) &&
-       wrap(peer.x - observedView.x, world.width) < observedView.cols &&
-       wrap(peer.y - observedView.y, world.height) < observedView.rows) count++;
-  }
-  const badge = $('population'), label = count ? `주변 ${count}명` : '';
-  if (badge.textContent !== label) {
-    badge.textContent = label;
-    badge.previousElementSibling.hidden = badge.hidden = !count;
-  }
-}
 function syncRegionPeers() {
   peers = new Map([...regions.peers.values()].map(peer => [peer.id, displayPeer(peer)]));
   peerCursors.invalidate();
@@ -1442,7 +1432,6 @@ function receiveRegionFrame(frame) {
     for (const id of changed) peers.set(id, displayPeer(regions.peers.get(id)));
     if (changed.includes(selfId)) { syncSelfAppearance(); followObservedView(); }
     peerCursors.invalidate();
-    showPopulation();
   }
   for (const id of jumps) if (id !== selfId) peerCursors.jump(id);
   for (const id of regions.last.hearts || []) {
@@ -1464,7 +1453,6 @@ function receiveRegionList([, , epoch, list, rect]) {
   regions.subscribe(list);
   observedView = { x: rect[0], y: rect[1], cols: rect[2], rows: rect[3] };
   syncRegionPeers();
-  showPopulation();
   refreshLocalCells();
 }
 // Age bands are derived locally from the shared time marker; no age packets.
@@ -1489,7 +1477,7 @@ function connect() {
     } else value = JSON.parse(event.data);
     if (Array.isArray(value) && value[0] === 'tw3') return receiveRegionList(value);
     if (Array.isArray(value) && value[0] === 'horizon') {
-      if (value[1] === world?.epoch) { wayfinding.receive(value); showPopulation(); }
+      if (value[1] === world?.epoch) wayfinding.receive(value);
       return;
     }
     const message = value;
@@ -1547,13 +1535,11 @@ function connect() {
       if (firstSnapshot) {
         firstSnapshot = false;
         startPosition();
-      } else if (resumed) {
-        notice('다시 연결했습니다.');
-      } else if (!wasConnected) {
+      } else if (!wasConnected && !resumed) {
         const at = landing || previousCursor;
         move(at.x, at.y, { manual: false });
         for (const action of replay) if (!perform(action)) lost++;
-        notice(lost ? '다시 연결했습니다. 연결이 끊길 때 보내던 글자 일부는 반영되지 않았습니다.' : '다시 연결했습니다. 이전 위치에서 계속하세요.');
+        if (lost) notice('연결이 끊길 때 보내던 글자 일부는 반영되지 않았습니다.');
       }
       if (resized && cameraAnchor) {
         const shift = { x: cursor.x - cameraAnchor.x, y: cursor.y - cameraAnchor.y };
@@ -1648,14 +1634,12 @@ function connect() {
         ? `${message.message} 약 ${Math.max(1, Math.ceil((message.retryAfterMs || 1000) / 1000))}초 뒤 다시 시도하세요.`
         : `${observationOnly ? '지도 갱신' : '입력'} 미반영: ${message.message}`);
     }
-    showPopulation();
   };
   socket.onclose = () => {
     if (profilePending) { profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false; $('profile-error').textContent = '연결을 확인해 주세요.'; }
     browserMeasurements.reset();
     clearTimeout(viewTimer); clearTimeout(recoveryTimer);
     cancelMove(); connection(false); resetComposition(); schedule();
-    notice(reconnectAttempts > 0 ? '입장을 기다리는 중입니다. 잠시 뒤 자동으로 다시 연결합니다.' : '다시 연결하고 있습니다.');
     // Unconfirmed input stays (and stays visible) until the next snapshot
     // says whether it can be resent, replayed or must be dropped.
     refreshLocalCells(); clearTimeout(reconnectTimer);

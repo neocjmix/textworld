@@ -108,7 +108,8 @@ export const nearScale=(p,size)=>p.approximate || p.count!==1 || p.crowded ? 1 :
 
 export function createWayfinding(host, repaint) {
   let bins = [], handles = null, holes = [], dirty = true, last = [];
-  const controls = ['.identity', '.map-actions', '.action-dock'].map(s => document.querySelector(s));
+  // The reconnect message only appears while wayfinding is suspended.
+  const controls = ['.map-actions', '.action-dock'].map(s => document.querySelector(s));
   const observer = new ResizeObserver(() => { dirty = true; repaint(); });
   for (const el of [...controls, host]) observer.observe(el);
   const pool = [], traces = createTraceLayer(host,repaint);
@@ -139,7 +140,7 @@ export function createWayfinding(host, repaint) {
     single:()=>last.length===1 && last[0].count===1 ? last[0] : null,
     openingAt: state => traces.openingAt(state),
     // The existing measured left dock plus half the reply target.
-    writingInset: ()=>(holes[2]?.right ?? 60)+24,
+    writingInset: ()=>(holes[1]?.right ?? 60)+24,
     agents(regions) { return handles && new Set(handles.map(h => regions?.labels.get(h)?.id)); },
     reset() { bins = []; handles = null; paint([]); places?.clear(); traces.clear(); },
     receive([, , far, local, lines]) { bins = far; handles = local; traces.receive(lines); repaint(); },

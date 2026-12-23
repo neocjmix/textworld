@@ -58,7 +58,7 @@ try {
   assert.equal(ends().length,1);
   assert.equal(ends()[0].y,start.y+1);
   assert.equal(app.world.getCell(start.x,start.y+1).text,'봇');
-  assert.equal(await a.locator('#population').isHidden(),true);
+  assert.equal(await a.locator('#connection').isHidden(),true);
   await snap(a,tree?'50-shade':'34-call');
   const b=await visit('소리',5);
   const next=(await state(b)).cursor;
@@ -71,7 +71,8 @@ try {
   await write(b,[answer]);
   await a.waitForFunction(()=>window.textworld.inspect().discovery.traces.some(t=>t.paired && t.bridge && t.lines===2 && !t.flower),null,{timeout:6000});
   assert.equal(app.world.getCell(start.x,start.y+2).text,answer[0]);
-  await b.waitForFunction(()=>document.querySelector('#population').textContent==='주변 1명');
+  await b.waitForFunction(()=>window.textworld.inspect().peers.some(p=>p.name==='마루'));
+  assert.ok(await b.locator('#connection').isHidden());
   assert.equal(ends().length,1);
   await snap(b,tree?'50-book':'36-hello');
   await snap(a,tree?'50-two':'37-two');

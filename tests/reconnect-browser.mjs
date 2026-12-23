@@ -36,13 +36,19 @@ try {
   const session = (await inspect(page)).selfId;
   assert.equal(await page.locator('#update').isHidden(), true, 'no update banner on a current page');
   assert.ok(session);
+  const status = page.locator('#connection');
+  assert.ok(await status.isHidden());
+  const tools = await page.locator('.map-actions').boundingBox();
 
   // 1. The link breaks without a close frame right after an input left.
   await page.keyboard.insertText('나');
   const broke = Date.now();
   for (const socket of app.wss.clients) socket.terminate();
   await page.waitForFunction(() => !window.textworld.inspect().connected);
+  assert.ok(await status.isHidden(), 'brief disconnect stays quiet');
   await settled(page);
+  assert.ok(await status.isHidden());
+  assert.ok(await page.locator('#notice').isHidden());
   const resumedAfter = Date.now() - broke;
   assert.equal((await inspect(page)).selfId, session, 'the same participant continues');
   assert.ok(resumedAfter < 1500, `a broken link reconnects at once (${resumedAfter}ms)`);
@@ -60,10 +66,17 @@ try {
   const old = app; await old.close();
   await page.waitForFunction(() => !window.textworld.inspect().connected);
   assert.equal(await row(page), '가나다라', 'the unhandled input stays visible while reconnecting');
+  await status.waitFor({state:'visible',timeout:3000});
+  assert.equal(await status.textContent(),'재연결 중');
+  assert.deepEqual(await page.locator('.map-actions').boundingBox(),tools);
+  assert.ok(await page.locator('#notice').isHidden(), 'no duplicate reconnect toast');
   app = boot(); await app.listen(port, '127.0.0.1');
   const listening = Date.now();
   await settled(page);
   const restartedAfter = Date.now() - listening;
+  assert.ok(await status.isHidden());
+  assert.ok(await page.locator('#notice').isHidden());
+  assert.deepEqual(await page.locator('.map-actions').boundingBox(),tools);
   assert.ok(restartedAfter < 2500, `the browser returns soon after the new process listens (${restartedAfter}ms)`);
   await page.waitForFunction(() => window.textworld.inspect().cells.filter(c => c.y === 32 && c.text).length >= 4, null, { timeout: 5000 });
   assert.equal(stored(), '가나다라', 'the unhandled input was replayed on the new process');

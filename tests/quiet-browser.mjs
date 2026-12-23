@@ -40,13 +40,13 @@ const control = async command=>{
 };
 try {
   const [reader,peer]=await Promise.all([visit(37.5665,126.978,'해진',8),visit(37.54,127.1,'강',5)]);
-  await reader.waitForFunction(()=>document.querySelector('#population').textContent==='주변 1명');
+  await reader.waitForFunction(()=>window.textworld.inspect().peers.some(p=>p.name==='강'));
   now+=11000;
   await wait(3500);
   assert.equal(story().length,0);
   await control('manual');
   await peer.close();
-  await reader.waitForFunction(()=>document.querySelector('#population').hidden);
+  await reader.waitForFunction(()=>!window.textworld.inspect().peers.some(p=>p.name==='강'));
   now+=16000;
   await wait(2700);
   assert.equal(story().length,0);
@@ -55,7 +55,7 @@ try {
   await reader.waitForFunction(()=>window.textworld.inspect().discovery.traces.some(t=>t.resident && !t.paired),null,{timeout:15000});
   const delay=performance.now()-start;
   assert.equal(story().length,1);
-  assert.ok(await reader.locator('#population').isHidden());
+  assert.ok(await reader.locator('#connection').isHidden());
   await snap(reader,'07-invitation');
   const at=await reader.evaluate(()=>window.textworld.inspect().cursor);
   assert.ok(!app.world.getCell(at.x,at.y)?.text);
