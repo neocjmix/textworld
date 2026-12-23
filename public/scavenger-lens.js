@@ -8,7 +8,7 @@ uniform float reveal, reach, pull, gulp, shock, echo;
 uniform vec4 pressure, strand;
 uniform vec2 wake, ripple;
 uniform vec4 motes[4]; // local position, radius and optical depth
-uniform vec3 tips[3]; // projected length vector and bend
+uniform sampler2D veins;
 uniform vec2 center, axis, food[4];
 uniform sampler2D type, neighbors;
 uniform int count;
@@ -67,32 +67,22 @@ void main(){
     for(int i=0;i<4;i++){
       vec4 m=motes[i];
       vec2 q=(d+m.w*drift)/size-m.xy;
-      if(dot(q,q)>2500.)continue;
+      float range=length(q);
+      if(range>=102.)continue;
       float root=0.;
-      if(i<3){
-        vec2 tail=tips[i].xy;
-        float lengthSq=max(.001,dot(tail,tail));
-        float h=sat(dot(q,tail)/lengthSq);
-        float across=dot(q,vec2(-tail.y,tail.x))/sqrt(lengthSq);
-        float twig=across-sin(6.1*h)*tips[i].z;
-        float taper=1.-smoothstep(.36,1.,h);
-        float fork=twig-(12.+tips[i].z)*smoothstep(.24,.85,h);
-        float spur=twig+(8.-tips[i].z)*smoothstep(.45,.92,h);
-        root=(gauss(twig/(.65+.57*taper))
-          +.82*gauss(fork/.95)*smoothstep(.24,.39,h)
-          +.73*gauss(spur/.89)*smoothstep(.45,.6,h))
-          *taper*smoothstep(.02,.16,h);
-      }
+      if(i<3)root=texture2D(veins,q/204.+.5)[i]*(1.-smoothstep(91.,102.,range));
+      float focus=1.-smoothstep(.36,.54,m.w);
       vec2 drop=q/m.z;
-      float radius=length(drop);
+      float radius=range/m.z;
       float body=1.-smoothstep(.74,1.2,radius);
-      float rim=gauss((radius-.78)/.26);
+      float rim=gauss((radius-.78)/mix(.38,.23,focus));
       float spec=gauss(length(drop+vec2(.32,.34))/.31);
       float glint=gauss((radius-.68)/.21)*sat(drop.y+drop.x);
-      vec3 dye=i==1||i==3?vec3(.91,.43,.14):vec3(.72,.11,.23);
-      vec3 tint=mix(dye,vec3(1.,.76,.54),.35*body+.24*glint);
-      tint=mix(tint,vec3(1.,.99,.85),sat(spec*1.7+glint));
-      float opacity=light*sat(.25*body+.53*rim+.48*spec+.48*root+.105*gauss(radius/1.9));
+      vec3 dye=i==1||i==3?vec3(.04,.48,.65):vec3(.12,.28,.67);
+      vec3 tint=mix(dye,vec3(.38,.92,1.),.35*body+.24*glint);
+      tint=mix(tint,vec3(.91,1.,1.),sat(spec*1.7+glint));
+      float bead=.25*body+.53*rim+.48*spec+.105*gauss(radius/1.9);
+      float opacity=light*sat(bead*mix(.6,1.,focus)+.73*root);
       float next=alpha+(1.-alpha)*opacity;
       color=mix(color,tint,opacity/max(next,.0001));
       alpha=next;
@@ -119,7 +109,7 @@ void main(){
     color=mix(color,vec3(.13,.20,.25),silk);
     alpha=max(alpha,silk*.78*reveal);
     float fleck=gauss(length(vec2((f-.68)*51.,q.y-y))/1.8)*reveal;
-    color=mix(color,vec3(.87,.57,.24),fleck);
+    color=mix(color,vec3(.19,.72,.94),fleck);
     alpha=max(alpha,fleck);
   }
   // Leave adjacent graphemes legible. Only the touched stroke catches light.
@@ -166,54 +156,178 @@ function drift(time){
   return b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
 }
 
-// Four suspended droplets. A damped spring models the surrounding fluid
-// drawing each one back into its current. Only the inclusions turn.
-function inclusions(u){
-  const home=[[-48,-10,4.9,.49],[36,28,4.3,.36],[13,-51,3.4,.52],[-20,38,3,.32]];
-  const motes=home.map(v=>new T.Vector4(...v));
-  const velocity=home.map(()=>new T.Vector2());
-  const spin=[[2.7,.93],[4.2,-.76],[2.55,1.13]];
-  const tips=spin.map(()=>new T.Vector3());
-  const previous=new T.Vector2();
-  u.motes={value:motes};u.tips={value:tips};
+// A tapered, branching skeleton, in the bead's own frame. Each fork shares
+// its parent's joint. Rest lengths stay fixed as the current bends the tips.
+function capillaries(i){
+  const V=T.Vector3;
+  let seed=714+i*153;
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  const root={point:new V(),distance:0,width:1.21},links=[];
+  function grow(parent,dir,count,radius,level){
+    const bend=new V(random()-.5,random()-.5,random()-.5).normalize();
+    let azimuth=random()*6.28;
+    for(let j=0;j<count;j++){
+      const f=(j+1)/count;
+      dir.addScaledVector(bend,.18*Math.sin(f*11+azimuth))
+        .add(new V(random()-.5,random()-.5,random()-.5).multiplyScalar(.4)).normalize();
+      const width=radius*(1-.94*Math.pow(f,1.42));
+      const node={parent,rest:dir.clone(),point:new V(),width,bend,
+        distance:parent.distance+3.3,level};
+      links.push(node);
+      parent=node;
+      if(level<2&&j>=2&&j<count-3&&(j-2)%(level?4:5)===0){
+        azimuth+=2.4+.8*random();
+        const fork=new V().crossVectors(dir,bend).normalize().applyAxisAngle(dir,azimuth);
+        fork.addScaledVector(dir,.48+random()*.7).normalize();
+        const n=Math.ceil((count-j)*(.45+.29*random()))+3;
+        grow(node,fork,n,width*.73,level+1);
+      }
+    }
+  }
+  grow(root,new V(1,.12,-.25).normalize(),[22,19,17][i],1.27,0);
+  grow(root,new V(-.26,.81,.6).normalize(),[11,14,9][i],.83,1);
+  return links;
+}
+
+// Rasterise the three skeletons into separate channels of one small texture.
+// A maximum blend joins strokes without dark seams at shared joints. The
+// paper shader then bends each channel at the same depth as its bead.
+function makeVeins(renderer,camera,trees){
+  const target=new T.WebGLRenderTarget(512,512,{depthBuffer:false});
+  const geometry=new T.InstancedBufferGeometry();
+  const plane=new T.PlaneGeometry(2,2);
+  geometry.setIndex(plane.index);
+  geometry.setAttribute('position',plane.attributes.position);
+  const count=trees.reduce((n,tree)=>n+tree.length,0);
+  geometry.instanceCount=count;
+  const attribute=(name,n)=>{
+    const attr=new T.InstancedBufferAttribute(new Float32Array(count*n),n);
+    geometry.setAttribute(name,attr);
+    return attr;
+  };
+  const start=attribute('startLink',4),end=attribute('endLink',4),channel=attribute('channel',3);
+  let k=0;
+  trees.forEach((tree,i)=>tree.forEach(()=>channel.setXYZ(k++,i===0?1:0,i===1?1:0,i===2?1:0)));
+  const material=new T.ShaderMaterial({
+    transparent:true,depthTest:false,depthWrite:false,blending:T.CustomBlending,
+    blendEquation:T.MaxEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,
+    vertexShader:`
+      attribute vec4 startLink,endLink;
+      attribute vec3 channel;
+      varying vec3 dye;
+      varying vec2 local;
+      varying float span;
+      varying vec4 profile;
+      void main(){
+        vec2 d=endLink.xy-startLink.xy;
+        span=length(d);
+        vec2 axis=span>.0001?d/span:vec2(1.,0.);
+        local=vec2(.5*span+position.x*(.5*span+4.),position.y*4.);
+        vec2 p=startLink.xy+axis*local.x+vec2(-axis.y,axis.x)*local.y;
+        gl_Position=vec4(p/102.,0.,1.);
+        profile=vec4(startLink.zw,endLink.zw);
+        dye=channel;
+      }`,
+    fragmentShader:`
+      varying vec3 dye;
+      varying vec2 local;
+      varying float span;
+      varying vec4 profile;
+      void main(){
+        float x=clamp(local.x,0.,span);
+        vec2 zw=mix(profile.xy,profile.zw,x/max(span,.001));
+        float focus=smoothstep(-65.,60.,zw.x);
+        float width=zw.y;
+        float blur=.36+.72*(1.-focus);
+        float r=length(local-vec2(x,0.));
+        float s=r/(width*.73+blur);
+        float coverage=exp(-s*s)*width/(width+.46*blur);
+        gl_FragColor=vec4(dye*coverage*(.46+.54*focus),1.);
+      }`
+  });
+  const scene=new T.Scene(),mesh=new T.Mesh(geometry,material);
+  mesh.frustumCulled=false;scene.add(mesh);
+  return {texture:target.texture,paint(){
+    let j=0;
+    for(const tree of trees)for(const node of tree){
+      const a=node.parent,b=node;
+      start.setXYZW(j,a.point.x,a.point.y,a.point.z,a.width);
+      end.setXYZW(j,b.point.x,b.point.y,b.point.z,b.width);
+      j++;
+    }
+    start.needsUpdate=end.needsUpdate=true;
+    const previous=renderer.getRenderTarget();
+    renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(previous);
+  }};
+}
+
+// Inclined orbits carry the beads. Tumble and roll are independent of the
+// orbit, with viscous lag increasing along the length of each capillary.
+function inclusions(u,trees){
+  const home=[[-48,-10,4.9,.29],[36,28,4.3,.5],[13,-51,3.4,-.61],[-20,38,3,.17]];
+  const V=T.Vector3;
+  const motes=home.map(()=>new T.Vector4());
+  const positions=home.map(()=>new V()),velocity=home.map(()=>new V());
+  const axes=[new V(.21,.92,.34),new V(-.76,.29,.58),new V(.41,-.64,-.65)];
+  const spin=[.72,-1.14,1.58];
+  const slopes=[.81,-.67,1.02,.84];
+  const previous=new T.Vector2(),delta=new V(),roll=new T.Quaternion(),turn=new T.Quaternion();
+  const rollAxis=new V(1,0,0);
+  axes.forEach(a=>a.normalize());
+  u.motes={value:motes};
   return (t,dt,reset)=>{
-    const center=u.center.value,axis=u.axis.value;
     if(!dt&&!reset)return;
-    // Retain a fraction of world-space motion. Integrate in short steps
-    // so a slow frame does not launch a drop through the edge.
+    const center=u.center.value,axis=u.axis.value;
     const steps=Math.max(1,Math.ceil(dt*90)),h=dt/steps;
     const dx=(center.x-previous.x)/steps,dy=(center.y-previous.y)/steps;
     previous.copy(center);
     for(let i=0;i<motes.length;i++){
-      const [x,y]=home[i],p=motes[i],v=velocity[i];
+      const [x,y,radius,rate]=home[i],p=positions[i],v=velocity[i];
       const inertia=.16+.045*i;
       const impulse=1+.27*u.shock.value-.17*u.gulp.value;
       const draw=16*u.reach.value*(1-1.8*u.pull.value);
       const phase=t*.69+i*7.83;
-      const flow=t*.52+.34*drift(phase*.52);
-      const c=Math.cos(flow),s=Math.sin(flow);
-      const tx=(x*c-y*s)*impulse+axis.x*draw+15*drift(phase);
-      const ty=(x*s+y*c)*impulse+axis.y*draw+14*drift(phase+3.4);
+      const flow=t*rate+.31*drift(phase*.52);
+      const c=Math.cos(flow),s=Math.sin(flow),tilt=slopes[i];
+      const tx=(x*c-y*s*Math.cos(tilt))*impulse+axis.x*draw+13*drift(phase);
+      const ty=(y*c+x*s*Math.cos(tilt))*impulse+axis.y*draw+12*drift(phase+3.4);
+      const tz=Math.hypot(x,y)*s*Math.sin(tilt)+8*drift(phase-1);
       const stiffness=36-i*4,drag=Math.exp(-(7+i*.4)*h);
-      if(reset){
-        p.x=tx;p.y=ty;v.set(0,0);
-      }
+      if(reset){p.set(tx,ty,tz);v.set(0,0,0);}
       for(let j=0;!reset&&j<steps;j++){
         v.x=(v.x+(tx-p.x)*stiffness*h)*drag;
         v.y=(v.y+(ty-p.y)*stiffness*h)*drag;
-        p.x+=v.x*h-dx*inertia;p.y+=v.y*h-dy*inertia;
+        v.z=(v.z+(tz-p.z)*stiffness*h)*drag;
+        p.x+=v.x*h-dx*inertia;p.y+=v.y*h-dy*inertia;p.z+=v.z*h;
       }
-      if(i<tips.length){
-        // Each tuft rolls separately. Viscous drag bends the ends behind
-        // the bead without turning the refraction field or central thread.
-        const [angle,speed]=spin[i];
-        const turn=angle+t*speed+.42*drift(phase-.54);
-        const length=35-4*i+3*drift(phase+.4);
-        const tip=tips[i],lag=reset?1:1-Math.exp(-dt*5);
-        const trailing=Math.min(.12,8/Math.max(1,v.length()));
-        tip.x+=(length*Math.cos(turn)-v.x*trailing-tip.x)*lag;
-        tip.y+=(length*Math.sin(turn)-v.y*trailing-tip.y)*lag;
-        tip.z+=(2.4*drift(phase-1.2)+1.4*speed-tip.z)*lag;
+      const scale=320/(320-p.z),m=motes[i];
+      m.set(p.x*scale,p.y*scale,radius*scale,.44-.002*p.z);
+      if(!trees[i])continue;
+      const angle=2.2+i*2.3+t*spin[i]+.34*drift(phase-.54);
+      const twist=t*(.58-.78*i)+.6*drift(phase*.72);
+      const trailing=Math.min(.005,.46/Math.max(1,v.length()));
+      const tree=trees[i];
+      const origin=tree[0].parent.point;
+      origin.set(0,0,0);
+      for(const node of tree){
+        const f=node.distance/72;
+        turn.setFromAxisAngle(axes[i],angle-f*.74*spin[i]);
+        roll.setFromAxisAngle(rollAxis,twist-f*.6);
+        const wave=Math.sin(phase*3.7-10*f)+.44*Math.sin(phase*5.8-17*f);
+        delta.copy(node.rest).addScaledVector(node.bend,wave*f*(.31+node.level*.14))
+          .applyQuaternion(roll).applyQuaternion(turn)
+          .addScaledVector(v,-trailing*f).setLength(3.3);
+        node.point.copy(node.parent.point).add(delta);
+      }
+      // Project after all joints are solved so a shortened branch seen
+      // end-on retains its full length when it swings back into view.
+      origin.z=p.z;
+      for(const node of tree){
+        const a=node.point;
+        a.z+=p.z;
+        const perspective=320/(320-a.z);
+        a.x=(p.x+a.x)*perspective-m.x;
+        a.y=(p.y+a.y)*perspective-m.y;
       }
     }
   };
@@ -243,7 +357,10 @@ export function makeLens(renderer,project){
   u.wake={value:new T.Vector2()};u.ripple={value:new T.Vector2()};
   u.pressure={value:new T.Vector4()};u.strand={value:new T.Vector4()};
   u.food={value:positions};u.type={value:texture};
-  const advanceMotes=inclusions(u);
+  const trees=[0,1,2].map(capillaries);
+  const veins=makeVeins(renderer,camera,trees);
+  u.veins={value:veins.texture};
+  const advanceMotes=inclusions(u,trees);
   const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthWrite:false,depthTest:false,
     vertexShader:`varying vec2 page;
@@ -292,6 +409,7 @@ export function makeLens(renderer,project){
     u.gulp.value=swallow*ease(1-Math.sqrt(swallow),0,.14);u.reach.value=reach;u.pull.value=pull;
     u.count.value=remaining.length;
     advanceMotes(t,dt,reset);
+    if(up>0&&(dt||reset))veins.paint();
     renderer.render(scene,camera);
     return {x:cx,y:cy};
   };
