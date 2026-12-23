@@ -234,8 +234,11 @@ export function createOverview({ host, state, onActive = () => {}, onTransition 
       const d = ink ? bilinear(ink, summary.cols, summary.rows, u, v) : 0;
       const f = fresh && d > .01 ? bilinear(fresh, summary.cols, summary.rows, u, v) : 0;
       const inked = smooth(.02, .55, d);
-      grid.size[k] = spacing * ((.18 + .54 * l) + inked * .53);
-      const base = .91 - .53 * l;
+      // Keep empty land at its original .42 spacing and .57 grey. Only
+      // occupied areas gain the heavier relief (4% coverage maps to d=.2).
+      const relief = l * smooth(0, .2, d);
+      grid.size[k] = spacing * (.18 + .24 * l + .30 * relief + .53 * inked);
+      const base = .91 - .34 * l - .19 * relief;
       // Pointillism: each point takes one writing colour in proportion to its bin's ink.
       let paint = NEUTRAL;
       if (inked > 0 && summary) {
