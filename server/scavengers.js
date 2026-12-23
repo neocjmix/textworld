@@ -15,6 +15,7 @@ const habits={
 const point=({x,y,width=1})=>({x,y,width});
 const ref=({x,y,width,version,sample})=>({x,y,width,version,...(sample?{sample}:{})});
 const live=a=>!a.closed && !a.draining && !a.detached && a.socket?.readyState===1;
+const active=t=>t.discovered && t.phase!=='escape' && t.phase!=='leave';
 // A pinned rehearsal must not starve a different cast or interrupt the rotation.
 const shares=(a,b)=>a.preview===b.preview && (!a.preview || (a.pinned===b.pinned && a.once===b.once));
 
@@ -36,14 +37,44 @@ export class Scavengers {
     const eye=this.eyes.get(actor);
     if (!eye) return;
     this.unwatch(eye);
+    if (eye.signs?.length && live(actor)) this.signs(eye,[]);
     this.eyes.delete(actor);
   }
-  unwatch(eye) {
+  nearby(eye,t) {
+    // Limit discovery to a few drags around the hand. No world-wide radar.
+    return shares(eye,t) && closeTo(eye.actor.peer,t.to,this.world,
+      Math.min(180,eye.rect.cols/2+64),Math.min(96,eye.rect.rows/2+32));
+  }
+  unwatch(eye,panned=false) {
     const trip=eye.trip;
     if (!trip) return;
     trip.viewers.delete(eye);
-    if (live(eye.actor)) this.send(eye.actor.socket,{type:'visit',id:trip.id,phase:'gone'});
+    if (panned && eye.seen && active(trip) && this.nearby(eye,trip)) eye.trail=trip;
+    if (live(eye.actor)) this.send(eye.actor.socket,{type:'visit',id:trip.id,phase:eye.trail?'away':'gone'});
     eye.trip=null;eye.ready=false;eye.proof=undefined;
+  }
+  signs(eye,points) {
+    const prev=eye.signs;
+    if (points.length===(prev?.length||0) && points.every((p,i)=>prev[i].x===p.x && prev[i].y===p.y)) return;
+    if (this.send(eye.actor.socket,{type:'visitor-bearings',epoch:this.world.epoch,points})!==false)
+      eye.signs=points;
+  }
+  bearings(eyes) {
+    const visible=[...this.trips].filter(active);
+    for (const e of eyes) {
+      if (e.trail && (!this.trips.has(e.trail) || !active(e.trail) || !this.nearby(e,e.trail))) {
+        if (e.once) this.send(e.actor.socket,{type:'visit',id:e.trail.id,phase:'gone'});
+        e.trail=null;
+      }
+      if (!visible.length && !e.signs?.length) continue;
+      const points=[];
+      for (const t of visible) {
+        if (e.trip===t || !this.nearby(e,t) || (e.once && (e.trip || e.trail && e.trail!==t))) continue;
+        // Never include a target string, actor, scene id or challenge.
+        points.push({x:t.to.x+(t.to.width-1)/2,y:t.to.y});
+      }
+      this.signs(e,points);
+    }
   }
   receive(actor,msg) {
     if (!actor.horizon || actor.source!=='public_ws' || !live(actor)) return;
@@ -71,7 +102,7 @@ export class Scavengers {
       eye.rect=rect;eye.until=now+5200;eye.epoch=world.epoch;
       eye.view=viewRectangle(world,actor.peer,actor.observer.view);
       eye.writing=msg.writing===true;
-      if (eye.trip && !onGlass(eye,eye.trip.to,world)) this.unwatch(eye);
+      if (eye.trip && !onGlass(eye,eye.trip.to,world)) this.unwatch(eye,true);
       return;
     }
     const trip=eye?.trip;
@@ -82,7 +113,7 @@ export class Scavengers {
       eye.ready=true;
       if (trip.phase!=='prepare') this.show(eye,trip,now);
     } else if (msg.seen===true && eye.ready && trip.phase!=='prepare' && !eye.seen) {
-      eye.seen=true;
+      eye.seen=true;trip.discovered=true;
       if (!eye.preview) {
         actor.sawAt=now;
         this.record('visitor.witness');
@@ -111,8 +142,8 @@ export class Scavengers {
     this.send(eye.actor.socket,m);
   }
   watch(eye,t,now) {
-    if (eye.trip || !shares(eye,t) || !onGlass(eye,t.to,this.world)) return;
-    eye.trip=t;eye.seen=false;eye.ready=false;
+    if (eye.trip || (eye.once && eye.trail && eye.trail!==t) || !shares(eye,t) || !onGlass(eye,t.to,this.world)) return;
+    eye.trail=null;eye.trip=t;eye.seen=false;eye.ready=false;
     t.viewers.add(eye);
     this.show(eye,t,now);
   }
@@ -178,7 +209,7 @@ export class Scavengers {
     const groups=[],bands=new Map();
     const count=Math.max(1,Math.floor(this.world.width/25));
     for (const e of eyes) {
-      if (e.trip || e.actor.visitAfter>now || (!e.preview && now-e.actor.sawAt<QUIET)) continue;
+      if (e.trip || e.trail || e.actor.visitAfter>now || (!e.preview && now-e.actor.sawAt<QUIET)) continue;
       const p=e.actor.peer,band=Math.floor(p.x*count/this.world.width);
       let first=Infinity;
       for (let dx=-1;dx<=1 && first!==0;dx++) {
@@ -322,14 +353,29 @@ export class Scavengers {
       if (eye.writing || now-a.lastInkAt<3500) writers.push(a.peer);
     }
     for (const t of this.trips) {
-      if (t.epoch!==this.world.epoch || this.world.resizeJob) { this.finish(t,now);continue; }
+      if (t.epoch!==this.world.epoch || this.world.resizeJob || now>=t.lostUntil) { this.finish(t,now);continue; }
       for (const e of eyes) {
         if (!e.trip && t.phase!=='escape' && t.phase!=='leave') this.watch(e,t,now);
-        if (e.trip===t && !onGlass(e,t.to,this.world)) this.unwatch(e);
+        if (e.trip===t && !onGlass(e,t.to,this.world)) this.unwatch(e,true);
       }
-      if (!t.viewers.size) this.finish(t,now);
-      else this.advance(t,now,writers);
+      if (!t.viewers.size) {
+        // A pan can overshoot. Stand still, withdraw the mouthful and wait
+        // only for a live reader nearby. Closing a tab grants no such grace.
+        if (!eyes.some(e=>e.trail===t && this.nearby(e,t))) this.finish(t,now);
+        else if (!t.lostUntil) {
+          t.lostUntil=Math.min(t.stop,now+10000);
+          t.from=t.to;
+          this.phase(t,'rest',now,t.lostUntil-now);
+        }
+      } else {
+        if (t.lostUntil) {
+          t.lostUntil=undefined;t.due=now+1500;
+          t.nextMeal=Math.max(t.nextMeal,t.due);
+        }
+        this.advance(t,now,writers);
+      }
     }
+    this.bearings(eyes);
     if (now>=this.next) {
       this.next=now+1000;
       if (eyes.length && !this.world.resizeJob) this.hunt(eyes,now,writers);

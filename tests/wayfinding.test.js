@@ -1,12 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { project, edgePosition, groupBearings, offscreenPeople, meetingDecay, nearScale } from '../public/wayfinding.js';
+import { project, edgePosition, groupBearings, offscreenPeople, offscreenVisitors, meetingDecay, nearScale } from '../public/wayfinding.js';
 import { horizonPackets } from '../server/horizon.js';
 import { chunkOf } from '../shared/regions.js';
 
 const world = { width: 4096, height: 2048, epoch: 42 };
 const size = { width: 390, height: 844 }, cell = { width: 9, height: 26 };
 const camera = { x: .5 - 195/9, y: .5 - 422/26 };
+
+test('visitor exclamations wrap, avoid controls, and never join the population',()=>{
+  const people=groupBearings([{dx:-360,dy:0,count:7}],size);
+  const state={world,size,cell,camera,visitors:[{x:4095,y:0},{x:4056,y:0},{x:4055,y:1}]};
+  const [left,...others]=offscreenVisitors(state,[],people);
+  assert.equal(others.length,0);
+  assert.equal(left.label,'!');
+  assert.equal(left.angle,Math.PI);
+  assert.ok(left.x-people[0].x>30 && left.x<size.width/2);
+  assert.equal(people[0].count,7);
+  assert.deepEqual(offscreenVisitors({...state,visitors:[{x:4095,y:0}]}),[]);
+  const control={left:335,right:389,top:300,bottom:500};
+  const [right]=offscreenVisitors({...state,visitors:[{x:30,y:0}]},[control]);
+  assert.ok(right.x+right.rx<=control.left && right.x>size.width/2);
+  assert.equal(right.angle,0);
+});
 
 test('screen bearings wrap diagonally, respect the character aspect and suppress visible cursors', () => {
   const near = project({ x: 4095, y: 2047 }, world, camera, cell, size);

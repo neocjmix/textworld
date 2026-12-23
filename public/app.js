@@ -302,6 +302,7 @@ function inkColor(cell) {
 }
 const visitors=createVisitors({
   send,
+  repaint:schedule,
   offerHeart: target => actionButton.offerHeart(target),
   invalidate() {thingsDirty=true;schedule();},
   read() {
@@ -726,6 +727,7 @@ function draw(cameraFrame = false) {
   }
   const labels=names.taken.map(b=>({left:b.x,top:b.y,right:b.x+b.width,bottom:b.y+b.height}));
   wayfinding.draw({ connected, world, peers, selfId, regions, camera, cell: d, size, cells: localCells, cursor, scenery: thingItems, zoom, labels,
+    visitors:visitors.bearings(),
     readyForReply: !composing && !pending.size && !$('viewport').hasAttribute('data-writing') });
   const halos = fetchHalo.sample({ world, camera, cell: d, baseCell, size, origin: dotOrigin,
     view: observedView, now: drawStarted, reduced: reducedMotion() });
@@ -1525,7 +1527,7 @@ function connect() {
     }
     const message = value;
     inputTrace?.received(message);
-    if (message.type === 'visit') return visitors.receive(message);
+    if (message.type === 'visit' || message.type === 'visitor-bearings') return visitors.receive(message);
     if (message.type === 'snapshot') {
       reconnectAttempts = 0;
       const wasConnected = connected, previousCursor = { ...cursor }, oldEpoch = world?.epoch;

@@ -9,9 +9,15 @@ const practice=options.get('burrow')==='inkafterdark';
 const pinned=practice?options.get('cast'):null;
 const once=practice && options.get('take')==='one';
 const keyOf=c=>cellKey(c.x,c.y);
-export function createVisitors({send,read,invalidate,offerHeart}) {
+export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
   let reported='',lastReport=0,lastSeen=0,stage,loading,id,scene,check,frame,seen=false,shut=false;
   let spent=false,pauseUntil=0;
+  let nearby=[],trail;
+  function clearBearings() {
+    if (nearby.length) {nearby=[];repaint();}
+    if (once && trail) spent=true;
+    trail=null;
+  }
   let hidden=new Map(),taken=[],eating=[];
   function mask() {
     const next=new Map([...taken,...eating].filter(c=>!c.sample).map(c=>[keyOf(c),c.version]));
@@ -19,10 +25,13 @@ export function createVisitors({send,read,invalidate,offerHeart}) {
     hidden=next;
     invalidate();
   }
-  function stop() {
+  function stop(away=false) {
     if (frame) cancelAnimationFrame(frame);
     if (id) offerHeart();
-    if (once && seen) spent=true;
+    if (once && seen) {
+      if (away) trail=id;
+      else spent=true;
+    }
     id=scene=frame=check=null;seen=false;taken=[];eating=[];
     stage?.hide();mask();
   }
@@ -32,7 +41,7 @@ export function createVisitors({send,read,invalidate,offerHeart}) {
     stop();report();
   }
   function glass(s) {
-    if (shut || spent || performance.now()<pauseUntil || !s.ready || !s.world || document.hidden || (!practice && !id && s.idle>30000)) return null;
+    if (shut || spent || performance.now()<pauseUntil || !s.ready || !s.world || document.hidden || (!practice && !id && !nearby.length && s.idle>30000)) return null;
     const {world,camera,cell,size}=s;
     // Exclude the controls, the visual keyboard and the overscan used for art.
     const margin=Math.min(66,size.height*.19);
@@ -48,6 +57,7 @@ export function createVisitors({send,read,invalidate,offerHeart}) {
       if (reported && s.world) send({type:'sight',epoch:s.world.epoch,rect:null});
       reported='';
       if (id) stop();
+      clearBearings();
       return;
     }
     const signature=[s.world.epoch,rect.x,rect.y,rect.cols,rect.rows,s.writing].join(':');
@@ -113,12 +123,20 @@ export function createVisitors({send,read,invalidate,offerHeart}) {
     if (id) frame=requestAnimationFrame(draw);
   }
   function receive(msg) {
-    if (msg.phase==='gone') {if (msg.id===id) stop();return;}
+    if (msg.phase==='gone' || msg.phase==='away') {
+      if (msg.id===id) stop(msg.phase==='away');
+      if (msg.id===trail && msg.phase==='gone') clearBearings();
+      return;
+    }
     const s=read();
     if (msg.epoch!==s.world?.epoch || !glass(s)) {report(true);return;}
+    if (msg.type==='visitor-bearings') {
+      nearby=msg.points;repaint();
+      return;
+    }
     if (msg.phase==='prepare') {
       if (msg.preview!==practice || msg.id===id) return;
-      stop();id=msg.id;
+      stop();id=msg.id;trail=null;
       loading??=import('./visitor-stage.js').then(m=>m.createStage());
       loading.then(value=>{
         if (id!==msg.id) return;
@@ -148,9 +166,16 @@ export function createVisitors({send,read,invalidate,offerHeart}) {
   }
   setInterval(()=>report(),500);
   document.addEventListener('visibilitychange',()=>report(true));
-  addEventListener('pagehide',()=>{if (reported) send({type:'sight',epoch:read().world.epoch,rect:null});reported='';stop();});
+  addEventListener('pagehide',()=>{if (reported) send({type:'sight',epoch:read().world.epoch,rect:null});reported='';stop();clearBearings();});
   return {
-    receive,report,reset(){reported='';stop();},
+    receive,report,reset(){reported='';stop();clearBearings();},
+    bearings() {
+      // Keep the heading in the very first frame of a pan, even before
+      // a new sight rectangle has reached the director.
+      if (!seen || !scene || ['leave','escape'].includes(scene.phase)) return nearby;
+      const p=scene.to;
+      return [...nearby,{x:p.x+(p.width-1)/2,y:p.y}];
+    },
     outline(){return seen && stage?stage.outline():[];},
     touch(event) {
       if(!id || !seen || !stage || !scene)return null;

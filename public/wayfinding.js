@@ -81,6 +81,27 @@ export function offscreenPeople({ world, peers, selfId, regions, camera, cell, s
   return groupBearings(points, size, holes);
 }
 
+// A visitor is a separate bearing, never a person in the crowd count or a
+// target for braking. On the same ray, leave space for the existing arrow.
+export function offscreenVisitors(state,holes=[],people=[]) {
+  const {world,camera,cell,size,visitors}=state;
+  if (!visitors?.length) return [];
+  const points=visitors.map(p=>project(p,world,camera,cell,size));
+  const placed=[],reserved=holes.slice();
+  const reserve=p=>{
+    const w=p.rx||13;
+    reserved.push({left:p.x-w,right:p.x+w,top:p.y-12,bottom:p.y+12});
+  };
+  people.forEach(reserve);
+  for (const ray of groupBearings(points,size,holes)) {
+    const label='!',rx=rimX({label}),edge=edgePosition(ray,size,reserved,rx,rimY);
+    if (!edge) continue;
+    const p=clearBearing({...edge,label,rx},state,reserved,rx,rimY);
+    placed.push(p);reserve(p);
+  }
+  return placed;
+}
+
 // Only shorten freely coasting motion towards the single bearing that
 // was showing at touch-down. No change to a held drag, wheel, heading or
 // cell position. A nearby player can move independently the whole time.
@@ -112,7 +133,8 @@ export function createWayfinding(host, repaint) {
   const controls = ['.map-actions', '.action-dock'].map(s => document.querySelector(s));
   const observer = new ResizeObserver(() => { dirty = true; repaint(); });
   for (const el of [...controls, host]) observer.observe(el);
-  const pool = [], traces = createTraceLayer(host,repaint);
+  const pool = [], warnings = [], traces = createTraceLayer(host,repaint);
+  let alerts=[];
   let places;
   import('./places.js').then(({ createPlaces }) => {
     places = createPlaces(host); repaint();
@@ -134,6 +156,18 @@ export function createWayfinding(host, repaint) {
     for (let i = groups.length; i < pool.length; i++) pool[i].hidden = true;
     last = groups;
   }
+  function paintVisitors(groups) {
+    for (let i=0;i<groups.length;i++) {
+      if (!warnings[i]) {
+        warnings[i]=createRim('visitor-bearing');
+        host.append(warnings[i]);
+      }
+      warnings[i].hidden=false;
+      paintRim(warnings[i],groups[i],1.18);
+    }
+    for(let i=groups.length;i<warnings.length;i++) warnings[i].hidden=true;
+    alerts=groups;
+  }
   return {
     remember:traces.remember, rested:traces.rested,
     touch:traces.touch, confirm:traces.confirm,
@@ -142,10 +176,10 @@ export function createWayfinding(host, repaint) {
     // The existing measured left dock plus half the reply target.
     writingInset: ()=>(holes[1]?.right ?? 60)+24,
     agents(regions) { return handles && new Set(handles.map(h => regions?.labels.get(h)?.id)); },
-    reset() { bins = []; handles = null; paint([]); places?.clear(); traces.clear(); },
+    reset() { bins = []; handles = null; paint([]); paintVisitors([]); places?.clear(); traces.clear(); },
     receive([, , far, local, lines]) { bins = far; handles = local; traces.receive(lines); repaint(); },
     draw(state) {
-      if (!state.connected) { if (last.length) paint([]); return; }
+      if (!state.connected) { if (last.length) paint([]); if (alerts.length) paintVisitors([]); return; }
       if (dirty) {
         dirty = false;
         const origin = host.getBoundingClientRect();
@@ -157,9 +191,11 @@ export function createWayfinding(host, repaint) {
       for (let i=0;i<people.length;i++)
         people[i]=clearBearing(people[i],state,holes,people[i].rx,rimY,people.slice(0,i));
       paint(people,state.size);
-      const marks = traces.draw({...state,agents}, people, holes);
-      places?.draw(state, marks.length ? [...people, ...marks] : people, holes);
+      paintVisitors(offscreenVisitors(state,holes,people));
+      const occupied=alerts.length?[...people,...alerts]:people;
+      const marks = traces.draw({...state,agents}, occupied, holes);
+      places?.draw(state, marks.length ? [...occupied, ...marks] : occupied, holes);
     },
-    inspect: () => ({ traces:traces.inspect(), places: places?.inspect() || [], people: last.map(({ x, y, count, approximate, angle }) => ({ x, y, count, approximate, angle })) }),
+    inspect: () => ({ traces:traces.inspect(), places: places?.inspect() || [], visitors:alerts, people: last.map(({ x, y, count, approximate, angle }) => ({ x, y, count, approximate, angle })) }),
   };
 }

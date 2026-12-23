@@ -309,6 +309,65 @@ test('a covering control can revoke a presented frame during the final fraction 
   assert.equal(f.world.ink,before);
 });
 
+test('nearby readers get a direction for a witnessed appearance but no deletion rights',t=>{
+  const f=setup(t),trip=f.start(),other=f.actor(),practice=f.actor();
+  const side={x:23,y:5,cols:32,rows:19};
+  other.peer.x=practice.peer.x=38;
+  const report=()=>{
+    f.sight(other,{rect:side});f.sight(practice,{rect:side,practice:true});
+    f.tick(80);
+  };
+  const signs=a=>f.events.filter(m=>m.socket===a.socket && m.type==='visitor-bearings');
+  report();report();
+  assert.equal(signs(other).length,1);
+  assert.deepEqual(signs(other)[0].points,[{x:trip.to.x+.5,y:trip.to.y}]);
+  assert.equal(signs(f.a).length,0);assert.equal(signs(practice).length,0);
+  f.v.heart(other,trip.id);
+  assert.equal(trip.phase,'seek');
+  f.reply({check:trip.check},other);
+  assert.equal(f.v.eyes.get(other).proof,undefined);
+  for(let i=0;i<3;i++)f.v.heart(f.a,trip.id);
+  report();
+  assert.deepEqual(signs(other).at(-1).points,[]);
+});
+
+test('panning away cancels a proven bite, shows a sign and permits returning to the same visitor',t=>{
+  const f=setup(t),trip=f.start(),ink=f.world.ink;
+  f.reply({check:trip.check});
+  const pan=ms=>{
+    f.a.peer.x=32;
+    f.sight(f.a,{rect:{x:18,y:3,cols:32,rows:20}});
+    f.tick(ms,[]);
+  };
+  pan(250);pan(3700);pan(3900);
+  assert.equal(trip.phase,'rest');assert.equal(trip.check,null);assert.equal(trip.viewers.size,0);
+  assert.equal(f.world.ink,ink);
+  const signs=()=>f.events.filter(m=>m.type==='visitor-bearings');
+  assert.equal(signs().length,1);
+  f.a.peer.x=0;
+  f.tick(80);
+  assert.equal(f.v.eyes.get(f.a).trip,trip);
+  assert.deepEqual(signs().at(-1).points,[]);
+  assert.equal(f.v.eyes.get(f.a).proof,undefined);
+  f.reply({ready:true});f.reply({seen:true});
+  f.tick(800);
+  assert.equal(trip.phase,'rest');
+  pan(100);pan(3600);pan(3600);pan(2900);
+  assert.equal(f.v.trips.size,0);
+  assert.deepEqual(signs().at(-1).points,[]);
+  assert.equal(f.world.ink,ink);
+});
+
+test('a hidden tab or a dropped watcher ends the pan grace immediately',t=>{
+  const f=setup(t),trip=f.start();
+  f.sight(f.a,{rect:{x:20,y:5,cols:36,rows:18}});
+  f.tick(100,[]);
+  assert.ok(trip.lostUntil);
+  f.sight(f.a,{rect:null});f.tick(80,[]);
+  assert.equal(f.v.trips.size,0);
+  assert.deepEqual(f.events.at(-1).points,[]);
+});
+
 test('an edit crossing a rehearsal mask is detected by the native projection, down to the half-cell',async()=>{
   const { touchesHiddenInk }=await import('../public/local-world.js');
   const w={width:128,height:64};
