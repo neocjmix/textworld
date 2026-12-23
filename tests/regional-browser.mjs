@@ -29,7 +29,7 @@ const client = async ([latitude,longitude],hash='') => {
   p.on('pageerror',e=>errors.push(e.message));
   await p.addInitScript(()=>{
     sessionStorage.setItem('textworld-intro-seen','1');
-    Object.defineProperty(navigator,'clipboard',{value:{writeText:async url=>{window.copied=url;}}});
+    Object.defineProperty(navigator,'share',{value:async ({url})=>{window.sharedURL=url;}});
   });
   await p.goto(url+hash);
   await p.waitForFunction(()=>window.textworld?.inspect().connected && !window.textworld.inspect().pending);
@@ -75,7 +75,7 @@ try {
   await a.keyboard.insertText('이 여기까지 들리나요');
   await ready(a,w.epoch);
   await a.click('#share');
-  const saved=new URL(await a.evaluate(()=>window.copied));
+  const saved=new URL(await a.evaluate(()=>window.sharedURL));
   const hint=new URLSearchParams(saved.hash.slice(1));
   assert.ok(hint.get('ink'));
   await b.click('#overview-toggle');
@@ -127,7 +127,7 @@ try {
   await c.evaluate(hash=>location.hash=hash,addressOf(first,w));
   await reached(c,first);
   await c.click('#share');
-  const left=new URL(await c.evaluate(()=>window.copied));
+  const left=new URL(await c.evaluate(()=>window.sharedURL));
   assert.ok(new URLSearchParams(left.hash.slice(1)).has('ink'));
   await d.evaluate(hash=>location.hash=hash,left.hash);
   await reached(d,first);

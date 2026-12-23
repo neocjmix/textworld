@@ -145,7 +145,7 @@ const clientUpdate = createClientUpdate({
   build: document.querySelector('meta[name="textworld-assets"]')?.content || null, wire: WIRE_VERSION,
   storage: (() => { try { return sessionStorage; } catch { return null; } })(),
   // Never interrupt composition, unconfirmed input, a gesture or the profile form.
-  isSafe: () => !composing && !pending.size && !actions.size && !drag && !pinch && !profilePending
+  isSafe: () => !composing && !pending.size && !actions.size && !drag && !pinch && !profilePending && !sharing
     && !profilePanel.contains(document.activeElement),
   isIdle: () => performance.now() - lastActivity > 60_000,
   hidden: () => document.hidden,
@@ -1323,13 +1323,37 @@ $('profile-form').onsubmit = event => {
 $('gps').onclick = event => { locate(); restorePointerTyping(event); };
 $('overview-toggle').onclick = () => overview.toggle();
 if (!overview.supported) $('overview-toggle').hidden = true;
+let sharing = false;
 $('share').onclick = async event => {
+  if (!world || sharing) return;
   stopPan();
-  if (!world) return;
-  const url = new URL(location.href); url.hash = shareAddress(cursor, world, !composing && !pending.size && cells);
-  try { await navigator.clipboard.writeText(url.href); notice('이 위치의 링크를 복사했습니다.'); }
-  catch { history.replaceState(null, '', url); notice('주소창에 위치를 담았습니다. 주소를 복사해 주세요.'); }
-  restorePointerTyping(event);
+  // Capture the current cell and any ink hint before handing off to the OS.
+  // Leave browser-only query options and the live address untouched.
+  const url = new URL('/', location.origin);
+  url.hash = shareAddress(cursor, world, !composing && !pending.size && cells);
+  const data = { url: url.href };
+  sharing = true;
+  try {
+    try {
+      if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+        await navigator.share(data);
+        return;
+      }
+    } catch (error) {
+      // Dismissing the sheet is never a request to replace the clipboard.
+      if (error.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(data.url);
+      notice('이 위치의 링크를 복사했습니다.');
+    } catch {
+      // A Home Screen web app has no address bar to copy from.
+      window.prompt('이곳 링크를 복사해 주세요.', data.url);
+    }
+  } finally {
+    sharing = false;
+    restorePointerTyping(event);
+  }
 };
 function connection(value) {
   if (!value) { stopPan(); wayfinding.reset(); }

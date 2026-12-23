@@ -77,6 +77,7 @@
     "test:shade": "node tests/call-browser.mjs --tree",
     "test:call": "node tests/call-browser.mjs",
     "test:quiet": "node tests/quiet-browser.mjs",
+    "test:share": "node tests/share-browser.mjs",
     "test:regional": "node tests/regional-browser.mjs",
     "test:overview": "node tests/overview-browser.mjs && node tests/pointer-recovery.mjs",
     "bench:scale": "node scripts/scale-bench.mjs",
