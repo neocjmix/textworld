@@ -26,7 +26,7 @@ export function makeBloom(canvas,project){
   function shadow(height,draw){
     const offset=height*pixelScale;
     c.save();
-    c.shadowColor='rgba(38,19,32,.33)';
+    c.shadowColor='rgba(38,19,32,.43)';
     c.shadowOffsetX=offset*.48;
     c.shadowOffsetY=offset;
     c.shadowBlur=offset*1.25;
@@ -67,21 +67,21 @@ export function makeBloom(canvas,project){
   function puppet(time,facing,run,shock,open,glyph){
     for(const side of [-1,1]){
       at(side*14,-41,side*(.18+run*.63));
-      shadow(3,()=>line(0,0,0,34,ink,13));line(0,0,0,34,paper,8);
+      shadow(5.5,()=>line(0,0,0,34,ink,13));line(0,0,0,34,paper,8);
       for(let i=0;i<4;i++)line(-4,i*9,4,i*9,red,4);
       at(0,36,-side*.31);c.scale(side,1);
-      paint(shoe,red,3.3,ink,4);oval(19,-13,4,1.7,paper);
+      paint(shoe,red,3.3,ink,7);oval(19,-13,4,1.7,paper);
       c.restore();c.restore();
 
       at(side*17,-79,side*(.05+.35*sin(4*time+side)-shock*.9-open*.57));
-      shadow(3,()=>line(0,0,side*25,29,ink,7));
-      disk(0,0,14,side>0?blue:pink,3,ink,3);
-      disk(side*25,30,7,gold,2,ink,2.5);
-      shadow(3,()=>line(side*25,30,side*39,42,ink,6));
-      disk(side*39,42,10,paper,3,ink,4);disk(side*32,46,5,paper,1.7);
+      shadow(5.5,()=>line(0,0,side*25,29,ink,7));
+      disk(0,0,14,side>0?blue:pink,3,ink,5);
+      disk(side*25,30,7,gold,2,ink,4.5);
+      shadow(5.5,()=>line(side*25,30,side*39,42,ink,6));
+      disk(side*39,42,10,paper,3,ink,7);disk(side*32,46,5,paper,1.7);
       c.restore();
     }
-    shadow(4,()=>paint(dress,null,9,paper));paint(dress,red,3);
+    shadow(8,()=>paint(dress,null,9,paper));paint(dress,red,3);
     c.save();c.clip(dress);
     for(let i=-3;i<=3;i++){
       at(0,-89,-i*.228);
@@ -89,8 +89,8 @@ export function makeBloom(canvas,project){
       c.fillRect(-3,0,6,76);c.restore();
     }
     c.fillStyle=checks;c.fillRect(-53,-46,106,18);c.restore();
-    paint(collar,paper,3,ink,4);
-    disk(0,-55,13,gold,2.5,ink,3);
+    paint(collar,paper,3,ink,5.5);
+    disk(0,-55,13,gold,2.5,ink,4.5);
     if(glyph){
       c.fillStyle=ink;c.font='bold 17px serif';c.textAlign='center';c.textBaseline='middle';
       c.fillText(glyph,0,-54,20);
