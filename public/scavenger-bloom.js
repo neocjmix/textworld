@@ -64,24 +64,35 @@ export function makeBloom(canvas,project){
   const checks=c.createPattern(swatch,'repeat');
   const sheets=printSheets();
 
+  // Use filled silhouettes for the limbs and skirt. A stroke alone can
+  // leave almost no shadow below the paper edge on WebKit.
+  function limb(x,y,dx,dy,width){
+    at(x,y,Math.atan2(dy,dx));
+    const r=width/2;
+    c.beginPath();
+    c.roundRect(-r,-r,Math.hypot(dx,dy)+width,width,r);
+    c.fillStyle=ink;
+    shadow(5.5,()=>c.fill());
+    c.restore();
+  }
   function puppet(time,facing,run,shock,open,glyph){
     for(const side of [-1,1]){
       at(side*14,-41,side*(.18+run*.63));
-      shadow(5.5,()=>line(0,0,0,34,ink,13));line(0,0,0,34,paper,8);
+      limb(0,0,0,34,13);line(0,0,0,34,paper,8);
       for(let i=0;i<4;i++)line(-4,i*9,4,i*9,red,4);
       at(0,36,-side*.31);c.scale(side,1);
       paint(shoe,red,3.3,ink,7);oval(19,-13,4,1.7,paper);
       c.restore();c.restore();
 
       at(side*17,-79,side*(.05+.35*sin(4*time+side)-shock*.9-open*.57));
-      shadow(5.5,()=>line(0,0,side*25,29,ink,7));
+      limb(0,0,side*25,29,7);
       disk(0,0,14,side>0?blue:pink,3,ink,5);
       disk(side*25,30,7,gold,2,ink,4.5);
-      shadow(5.5,()=>line(side*25,30,side*39,42,ink,6));
+      limb(side*25,30,side*14,12,6);
       disk(side*39,42,10,paper,3,ink,7);disk(side*32,46,5,paper,1.7);
       c.restore();
     }
-    shadow(8,()=>paint(dress,null,9,paper));paint(dress,red,3);
+    paint(dress,paper,9,paper,9);paint(dress,red,3);
     c.save();c.clip(dress);
     for(let i=-3;i<=3;i++){
       at(0,-89,-i*.228);
