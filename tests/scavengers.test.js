@@ -219,3 +219,30 @@ test('a covering control can revoke a presented frame during the final fraction 
   f.reply({withdraw:trip.check});f.tick(250);
   assert.equal(f.world.ink,before);
 });
+
+test('an edit crossing a rehearsal mask is detected by the native projection, down to the half-cell',async()=>{
+  const { touchesHiddenInk }=await import('../public/local-world.js');
+  const w={width:128,height:64};
+  const cells=new Map([
+    ['127,8',{x:127,y:8,text:'밤',width:2,version:7}],
+    ['0,8',{x:0,y:8,text:'',width:0,leadX:127,version:7}]
+  ]);
+  const covered=(op,version=7)=>touchesHiddenInk(cells,op,w,new Map([['127,8',version]]));
+  assert.ok(covered({type:'write',x:126,y:8,text:'응'}));
+  assert.ok(covered({type:'write',x:0,y:8,text:'x'}));
+  assert.ok(covered({type:'erase',x:0,y:8}));
+  assert.ok(covered({type:'write',x:1,y:8,text:'x',clear:[{x:127,y:8}]}));
+  assert.equal(covered({type:'write',x:1,y:8,text:'집'}),false);
+  assert.equal(covered({type:'write',x:0,y:8,text:'x'},6),false);
+  assert.equal(cells.size,2);assert.equal(cells.get('127,8').text,'밤');
+});
+
+test('neighbourhood indexing preserves the earliest eligible host even across a map seam',t=>{
+  const f=setup(t);let now=12;
+  const a=f.actor(),b=f.actor(),c=f.actor(),d=f.actor();
+  a.peer.x=17;b.peer.x=105;c.peer.x=126;d.peer.x=81;
+  const groups=[];
+  f.v.attempt=eyes=>groups.push(eyes.map(e=>e.actor.peer.x));
+  f.v.hunt([a,b,c,d].map(actor=>({actor,preview:false})),now,[]);
+  assert.deepEqual(groups,[[17,126],[105,81]]);
+});

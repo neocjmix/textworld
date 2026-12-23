@@ -1,6 +1,7 @@
 // The map sends a smaller, on-glass rectangle than its subscription. Rendering
 // is lazy: ordinary readers download no sculpture or shader until a visit.
 import { cellKey, wrap } from '../shared/world.js';
+import { touchesHiddenInk } from './local-world.js';
 
 const LAST='literally-last-visit';
 const options=new URLSearchParams(location.search);
@@ -10,7 +11,7 @@ const once=practice && options.get('take')==='one';
 const keyOf=c=>cellKey(c.x,c.y);
 export function createVisitors({send,read,invalidate}) {
   let reported='',lastReport=0,lastSeen=0,stage,loading,id,scene,check,frame,seen=false,shut=false;
-  let spent=false;
+  let spent=false,pauseUntil=0;
   let hidden=new Map(),taken=[],eating=[];
   function mask() {
     const next=new Map([...taken,...eating].filter(c=>!c.sample).map(c=>[keyOf(c),c.version]));
@@ -30,7 +31,7 @@ export function createVisitors({send,read,invalidate}) {
     stop();report();
   }
   function glass(s) {
-    if (shut || spent || !s.ready || !s.world || document.hidden || (!practice && !id && s.idle>30000)) return null;
+    if (shut || spent || performance.now()<pauseUntil || !s.ready || !s.world || document.hidden || (!practice && !id && s.idle>30000)) return null;
     const {world,camera,cell,size}=s;
     // Exclude the controls, the visual keyboard and the overscan used for art.
     const margin=Math.min(66,size.height*.19);
@@ -148,6 +149,16 @@ export function createVisitors({send,read,invalidate}) {
   addEventListener('pagehide',()=>{if (reported) send({type:'sight',epoch:read().world.epoch,rect:null});reported='';stop();});
   return {
     receive,report,reset(){reported='';stop();},
+    revealBeforeEdit(operation) {
+      if (!practice || !operation || !hidden.size) return false;
+      const {world,cells}=read();
+      if (!touchesHiddenInk(cells,operation,world,hidden)) return false;
+      // Rehearsal ink is still real. Reveal it before allowing the person
+      // to decide whether to repeat a write, erase or IME replacement.
+      pauseUntil=performance.now()+6500;
+      report(true);
+      return true;
+    },
     hidden(cell){return hidden.size && hidden.get(keyOf(cell))===cell.version;},
     scenery(cells) {
       if (!practice || !taken.length) return cells;

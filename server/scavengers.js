@@ -159,11 +159,30 @@ export class Scavengers {
   hunt(eyes,now,writers) {
     // One exponential clock per cluster, irrespective of how many hands
     // share it. Expired opportunities never accumulate while away.
-    const groups=[];
+    // A band is at least 25 columns wide. A leader within 24 columns
+    // must be in this band or its immediate neighbours around the torus.
+    // Keep the earliest match so that neither the groups nor dice change.
+    const groups=[],bands=new Map();
+    const count=Math.max(1,Math.floor(this.world.width/25));
     for (const e of eyes) {
       if (e.trip || e.actor.visitAfter>now || (!e.preview && now-e.actor.sawAt<QUIET)) continue;
-      const group=groups.find(g=>shares(g[0],e) && closeTo(g[0].actor.peer,e.actor.peer,this.world));
-      if (group) group.push(e); else groups.push([e]);
+      const p=e.actor.peer,band=Math.floor(p.x*count/this.world.width);
+      let first=Infinity;
+      for (let dx=-1;dx<=1 && first!==0;dx++) {
+        const keys=bands.get((band+dx+count)%count);
+        if (!keys) continue;
+        for (const i of keys) {
+          if (i>=first) break;
+          const leader=groups[i][0];
+          if (shares(leader,e) && closeTo(leader.actor.peer,p,this.world)) {first=i;break;}
+        }
+      }
+      if (first!==Infinity) groups[first].push(e);
+      else {
+        if (!bands.has(band)) bands.set(band,[]);
+        bands.get(band).push(groups.length);
+        groups.push([e]);
+      }
     }
     for (const group of groups) {
       if (this.trips.size>=32) break;

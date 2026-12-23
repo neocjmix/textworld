@@ -378,6 +378,11 @@ function perform(action, { defer = false } = {}) {
       && action.edit.start === cursorInput.native.text.length && action.edit.text ? { kind: 'type', text: action.edit.text } : false;
   let plan;
   try { plan = cursorInput.plan(action, world, localCells); } catch { return false; }
+  if (visitors.revealBeforeEdit(plan.operation)) {
+    // Native rollback emits its generic range notice synchronously.
+    queueMicrotask(()=>notice('가려진 글이 있어 입력을 멈췄어요.'));
+    return false;
+  }
   let message;
   if (defer && queuedMove && action.kind === 'move' && queuedMove.action.kind === 'move'
     && action.newOrigin === queuedMove.action.newOrigin) {

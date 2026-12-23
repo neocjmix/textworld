@@ -41,3 +41,13 @@ export function projectLocalCells(authoritative, operations, world) {
   }
   return cells;
 }
+
+// Reuse the editor's complete grapheme projection, including a native
+// replacement's clear list and the trailing half of a wide glyph.
+export function touchesHiddenInk(cells, operation, world, hidden) {
+  const after = projectLocalCells(cells, [{ ...operation, id: 'rehearsal-check' }], world);
+  for (const [key, version] of hidden) {
+    if (cells.get(key)?.version === version && after.get(key) !== cells.get(key)) return true;
+  }
+  return false;
+}
