@@ -7,7 +7,6 @@ varying vec2 page;
 uniform float clock, reveal, flight, reach, pull, gulp, shock, echo;
 uniform vec2 center, axis, food[4];
 uniform sampler2D type, neighbors;
-uniform bool mapped;
 uniform int count;
 uniform vec3 paper;
 const vec3 indigo=vec3(.066,.112,.225), pool=vec3(.04,.43,.53), amber=vec3(.88,.52,.19);
@@ -33,23 +32,31 @@ void main(){
   float size=max(.001,reveal)*(1.+.046*sin(phase)+.095*gulp-.21*shock);
   float r=length(v), a=atan(v.y,v.x+.0001);
   vec2 n=v/max(.001,r);
-  float breath=sin(phase+.7*cos(a*3.));
   float range=length(food[0]-center);
   float nose=pow(max(0.,n.x),3.)*reach;
-  float radius=(113.+8.*sin(a*3.+phase)+5.*cos(a*4.-1.73*t)+9.*n.x
-    -19.*n.y*n.y+flight*12.*cos(2.*a)+nose*(range-117.))*size;
+  float radius=(127.+8.*sin(a*3.+phase)+5.*cos(a*4.-1.73*t)+9.*n.x
+    -19.*n.y*n.y+flight*12.*cos(2.*a)+nose*(range-131.))*size;
   float edge=r-radius;
   float inside=(1.-smoothstep(-4.,4.,edge))*reveal;
   float band=gauss(edge/17.)*reveal;
   float film=gauss(edge/34.)*reveal;
   float back=r-radius*(.73+.077*cos(a*2.-phase*.61)) - 9.*sin(a*2.+t)*size;
   float inner=gauss(back/12.)*reveal;
-  float wave=gauss((r-echo*211.)/19.)*(1.-echo)*smoothstep(0.,.12,echo);
-  // The outer front displaces the dots before the envelope arrives. A second,
-  // slower membrane folds the image back on itself. A heart reverses the flow.
-  vec2 tangent=vec2(-n.y,n.x);
-  float flux=-.36*r*inside+band*36.-inner*19.+film*6.+wave*34.;
-  vec2 bent=p+basis*(n*flux+tangent*(inside*(8.+5.*breath)+film*13.-wave*12.)*smoothstep(0.,38.,r));
+  float wave=gauss((r-echo*244.)/19.)*(1.-echo)*smoothstep(0.,.12,echo);
+  // Back-trace the paper through a wide, continuous current. Magnification
+  // peaks inside the sac, while the twist carries the ends of a line around
+  // the swimmer. Keep the angular falloff smooth across the membrane.
+  float extent=max(1.,size*(130.+.46*nose*(range-130.)+flight*10.));
+  float u=r/extent;
+  float bulge=exp(-.86*u*u)*reveal;
+  float current=exp(-.47*u*u)*reveal;
+  float turn=current*(1.07+.36*sin(t*1.84)+.37*flight+.43*reach-.93*shock);
+  float radial=1.-(.61+.06*sin(phase))*bulge;
+  float ring=gauss((r-echo*244.)/46.)*echo*(1.-echo);
+  float theta=turn-1.94*ring;
+  vec2 ray=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*d;
+  vec2 bent=center+ray*(radial+.57*ring);
+  vec2 drift=bent-p;
   float right=dot(n,vec2(.58,-.81));
   float grazing=pow(abs(right),3.);
   float glitter=pow(sat(.5+.5*sin(a*7.-phase+1.6*sin(a*3.+t))),4.);
@@ -57,8 +64,8 @@ void main(){
   float alpha=0.;
   float fade=smoothstep(0.,60.,min(min(p.x,800.-p.x),min(p.y,600.-p.y)));
   // The sparse grid gets a second, displaced image only at grazing angles.
-  float dotInk=grid(bent-vec2(12.,6.),24.,1.35+.61*inside);
-  float printLayer=dotInk*(.24+inside*.32+film*.12);
+  float dotInk=grid(bent-vec2(12.,6.),24.,1.4+.21*inside);
+  float printLayer=dotInk*(.24+inside*.15+film*.18+.20*current);
   float hull=sat(film*.94+inside+wave);
   color=mix(color,vec3(.51,.80,.84),inside*(.10+.16*(1.-grazing)));
   color=mix(color,vec3(.06,.25,.43),film*(.045+.22*grazing)+inner*.16);
@@ -66,7 +73,7 @@ void main(){
   color=mix(color,vec3(1.),wave*.83+inner*.34);
   color=mix(color,mix(vec3(.42,.41,.38),indigo,hull),sat(printLayer/max(.001,hull)));
   alpha=max(hull,printLayer*fade);
-  color=mix(color,pool,wave*(.19+.48*line(r-echo*211.,1.4)));
+  color=mix(color,pool,wave*(.19+.48*line(r-echo*244.,1.4)));
   float image=grid(bent+vec2(5.,-3.)*sin(phase+a),24.,1.83);
   color=mix(color,pool,image*film*.52);
   // Broken seams on the outside and a second pair of undulating folds.
@@ -80,11 +87,17 @@ void main(){
   color=mix(color,vec3(1.),line(back-2.,1.)*crease);
   float bead=gauss(edge/3.6)*pow(sat(cos(35.*a+.7*phase)),7.)*glitter*reveal;
   color=mix(color,vec3(1.,.97,.75),bead);
+  // Refract the strokes before painting the swimmer. The background paper
+  // and text share a path, but only the selected glyph follows the intake.
+  vec2 uv=(bent-vec2(128.,160.))/vec2(512.,256.);
+  vec4 words=texture2D(neighbors,vec2(uv.x,1.-uv.y));
+  color=mix(color,words.rgb,words.a);
+  alpha=max(alpha,words.a);
   // Skip the detailed swimmer outside the membrane.
   if(edge<8. && reveal>0.){
-    vec2 q=v/max(.01,size);
-    q.y-=8.*sin(phase*.73)+.08*q.x*sin(phase);
-    q.x-=9.*sin(t*1.5)+15.*pull;
+    vec2 q=v/max(.01,.56*size);
+    q.y-=19.*sin(phase*.73)+.08*q.x*sin(phase);
+    q.x-=23.*sin(t*1.5)+25.*pull*(1.-smoothstep(.82,1.,pull));
     // Two pleated fins open on different beats. Their attachment barely moves
     // while a delayed wave travels all the way out to each tip.
     float wing=abs(q.y), side=sign(q.y);
@@ -116,14 +129,6 @@ void main(){
     color=mix(color,vec3(1.,.68,.26),inside*(1.-smoothstep(5.,6.5,pearl)));
     color=mix(color,vec3(1.),inside*(1.-smoothstep(1.,2.8,length(q-vec2(18.,-4.)))));
   }
-  // In map view the same lens briefly bends two nearby lines. The displacement
-  // is bounded independently of the suction; those lines never become food.
-  if(mapped){
-    vec2 neighborUV=(p+.24*(bent-p))/vec2(800.,600.);
-    vec4 words=texture2D(neighbors,vec2(neighborUV.x,1.-neighborUV.y));
-    color=mix(color,words.rgb,words.a);
-    alpha=max(alpha,words.a);
-  }
   // Leave adjacent graphemes legible. Only the touched stroke catches light.
   for(int i=0;i<4;i++){
     if(i>=count)break;
@@ -136,8 +141,8 @@ void main(){
       local.x+=bend*local.y*local.y*.018;
       local.x/=max(.01,(1.+1.6*bend)*(1.-pow(pull,6.)));
       local.y/=max(.01,1.-pull*pull);
-      delta=basis*local+(bent-p)*.14*reach;
-    }else delta+=(bent-p)*.032;
+      delta=basis*local+drift*(.23-.21*reach);
+    }else delta+=drift*.23;
     float stroke=glyph(i,delta);
     float touch=i==0?gauss(edge/12.)*reach:0.;
     if(i==0&&pull>=.999)stroke=0.;
@@ -161,17 +166,19 @@ export function makeLens(renderer,project){
   const pen=atlas.getContext('2d'),texture=new T.CanvasTexture(atlas);
   texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;
   const margin=document.createElement('canvas');
-  margin.width=800; margin.height=600;
+  margin.width=1024; margin.height=512;
   const lines=margin.getContext('2d');
-  lines.font='38px "Apple SD Gothic Neo",sans-serif';
-  lines.fillStyle='#32647a';lines.fillText('저기 봐',95,212);
-  lines.fillStyle='#856039';lines.fillText('어디?',436,349);
+  // The two lines occupy only the middle of the page. Keep the rest out of VRAM.
+  lines.scale(2,2);lines.translate(-128,-160);
+  lines.font='36px "Apple SD Gothic Neo",sans-serif';
+  lines.fillStyle='#306b80';lines.fillText('저기 봐, 뭔가 지나가',146,225);
+  lines.fillStyle='#956142';lines.fillText('어디? 안 보이는데',323,391);
   const neighbors=new T.CanvasTexture(margin);
-  neighbors.generateMipmaps=false;neighbors.minFilter=T.LinearFilter;
+  neighbors.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   const positions=Array.from({length:4},()=>new T.Vector2());
   const u={};
   for(const key of ['clock','reveal','flight','reach','pull','gulp','shock','echo','count'])u[key]={value:0};
-  u.mapped={value:false};u.neighbors={value:neighbors};
+  u.neighbors={value:neighbors};
   u.center={value:new T.Vector2()};u.axis={value:new T.Vector2()};
   u.paper={value:new T.Vector3()};u.food={value:positions};u.type={value:texture};
   const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
@@ -208,8 +215,8 @@ export function makeLens(renderer,project){
     u.center.value.set(cx,cy);
     u.clock.value=t;u.reveal.value=up*(1-dive);u.flight.value=lean;
     u.shock.value=flinch;u.echo.value=Math.min(1,t-(impacts.at(-1)??-10));
-    u.gulp.value=swallow;u.reach.value=reach;u.pull.value=pull;
-    u.count.value=remaining.length;u.mapped.value=map;
+    u.gulp.value=swallow*ease(1-Math.sqrt(swallow),0,.14);u.reach.value=reach;u.pull.value=pull;
+    u.count.value=remaining.length;
     if(map)u.paper.value.setScalar(1);else u.paper.value.set(251/255,250/255,247/255);
     renderer.render(scene,camera);
     return {x:cx,y:cy};
