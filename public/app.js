@@ -60,7 +60,7 @@ function loadThingRenderer() {
 Promise.all([import('./things-layer.js'),
   import('./things-store.js').then(({ openSpriteStore }) => openSpriteStore(thingAssets && thingAssets + ':' + JSON.stringify(thingStyle))).catch(() => null)])
   .then(([{ createThingLayer }, store]) => {
-  things = createThingLayer($('things'), { patch: $('things-near'), renderer: typeof thingRenderer === 'object' ? thingRenderer : null, onPending: () => schedule(), store });
+  things = createThingLayer($('things'), { overscan: true, guideCanvas: $('lattice-guide'), renderer: typeof thingRenderer === 'object' ? thingRenderer : null, onPending: () => schedule(), store });
   things.showGuide = latticeGuide;
   thingItems = null; thingsDirty = true; schedule();
 }).catch(error => console.warn('things unavailable', error));

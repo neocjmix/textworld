@@ -84,12 +84,8 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 #field:active { cursor: grabbing; }
 /* Keyword things: 3D stickers multiplied over the field, so they keep their colours on the paper and the text still shows through. No z-index, so the blend reaches the field. */
 .things { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: left top; pointer-events: none; }
-/* The things canvas runs past the view and slides while panning; the wrapper
-   keeps it in the view and holds the hole round your cursor, which the small
-   #things-near canvas fills, drawn every frame (things-layer.js). */
-.things-hole { position: absolute; inset: 0; overflow: hidden; pointer-events: none; mix-blend-mode: multiply; }
-#things { will-change: transform; }
-.things-near { position: absolute; display: none; pointer-events: none; mix-blend-mode: multiply; }
+#things { will-change: transform; mix-blend-mode: multiply; }
+#lattice-guide { position: absolute; display: none; pointer-events: none; mix-blend-mode: multiply; }
 #input {
   position: absolute;
   z-index: 1;
@@ -402,14 +398,8 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   .place span { transition: opacity .22s ease-out; }
 }
 
-/* Keep the paper continuous across the scenery cache and its small cut-out. */
-#viewport[data-writing] :is(.things-hole, .things-near) { opacity: .36; }
 #viewport[data-writing] .place,
 #viewport[data-writing]:has(#input:focus) .place { opacity: .36; }
-@media (prefers-reduced-motion: no-preference) {
-  .things-hole, .things-near { transition: opacity .7s ease-out; }
-  #viewport[data-writing] :is(.things-hole, .things-near) { transition-duration: .14s; }
-}
 
 /* The paths can scale with the paper, but their ink stays one weight.
    Reading changes the fill, never the contour or its presence. */
