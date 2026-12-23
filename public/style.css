@@ -386,6 +386,9 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .place.rim { color: #506368; }
 .visitor-bearing { color: #b83239; }
 .visitor-bearing .rim-tag small { font: 800 15px/14px system-ui, sans-serif; }
+.visitor-bearing.over-ink small {
+  text-shadow: -1px 0 #fff, 1px 0 #fff, 0 -1px #fff, 0 1px #fff;
+}
 @media (prefers-reduced-motion: no-preference) {
   .rim-sign { animation: bearing-in .16s ease-out; }
   @keyframes bearing-in { from { opacity: 0; } }

@@ -320,7 +320,7 @@ test('nearby readers get a direction for a witnessed appearance but no deletion 
   const signs=a=>f.events.filter(m=>m.socket===a.socket && m.type==='visitor-bearings');
   report();report();
   assert.equal(signs(other).length,1);
-  assert.deepEqual(signs(other)[0].points,[{x:trip.to.x+.5,y:trip.to.y}]);
+  assert.deepEqual(signs(other)[0].points,[{x:trip.to.x,y:trip.to.y,width:2}]);
   assert.equal(signs(f.a).length,0);assert.equal(signs(practice).length,0);
   f.v.heart(other,trip.id);
   assert.equal(trip.phase,'seek');

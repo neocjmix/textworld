@@ -22,6 +22,15 @@ test('visitor exclamations wrap, avoid controls, and never join the population',
   const [right]=offscreenVisitors({...state,visitors:[{x:30,y:0}]},[control]);
   assert.ok(right.x+right.rx<=control.left && right.x>size.width/2);
   assert.equal(right.angle,0);
+  const clipped={x:0,y:world.height-15};
+  assert.equal(offscreenVisitors({...state,visitors:[clipped]}).length,0);
+  const [top]=offscreenVisitors({...state,visitors:[{...clipped,clipped:true}]});
+  assert.equal(top.angle,-Math.PI/2);
+  const row=new Map();
+  for(let x=-12;x<=12;x++)row.set(((x+4096)%4096)+',2033',{width:1,text:'x'});
+  const [shifted]=offscreenVisitors({...state,cells:row,visitors:[{...clipped,clipped:true}]});
+  assert.equal(shifted.angle,top.angle);
+  assert.ok(!shifted.crowded && shifted.y>top.y && shifted.y<=top.y+42);
 });
 
 test('screen bearings wrap diagonally, respect the character aspect and suppress visible cursors', () => {

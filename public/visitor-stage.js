@@ -66,14 +66,15 @@ function mapInk(ctx,s,c,u,mouth,kind,t) {
   ctx.fillText(text,0,0);ctx.restore();
 }
 const heart=new Path2D('M0 9C-18 -4 -6 -13 0 -6C6 -13 18 -4 0 9Z');
+const flight=.30;
 // A single projectile travels *into* the visitor, then breaks on impact.
 // Little hearts drifting back out made the visitor look delighted.
 function pulse(ctx,start,tip,age,reduced) {
   if (age<0 || age>.63) return;
-  const f=ease(age,0,.30),e=ease(age,.30,.63);
+  const f=ease(age,0,flight),e=ease(age,flight,.63);
   ctx.save();
   ctx.translate(mix(start.x,tip.x,f),mix(start.y,tip.y,f)-(reduced?0:32)*sin(f*PI));
-  if (age<.30) {
+  if (age<flight) {
     const scale=reduced?1:1+.45*sin(f*PI);
     ctx.scale(scale,scale);
     ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke(heart);
@@ -108,8 +109,8 @@ export function createStage() {
   const nose=yaw=>model.projectFood({x:.78*(245*cos(yaw)+148*sin(yaw)),z:.78*(148*cos(yaw)-245*sin(yaw))});
   const left=nose(-1.94),right=nose(-.03);
   let px,py,last,phase,lastSwallow=-10000,stamp='',burst=0,side=1,oldSide=1;
-  let atHit,hitAt,hitFrom,prevShift;
-  let body=[];
+  let atHit,prevShift;
+  let body=[],shots=[];
   function pick(x,y) { return containsBody(body,x,y); }
   function fit(s) {
     const dpr=min(2,devicePixelRatio||1);
@@ -128,8 +129,8 @@ export function createStage() {
   }
   function hide() {
     root.hidden=true;delete root.dataset.phase;delete root.dataset.kind;
-    last=phase=hitAt=hitFrom=atHit=prevShift=undefined;
-    body=[];
+    last=phase=atHit=prevShift=undefined;
+    body=[];shots=[];
     stamp='';burst=0;lastSwallow=-10000;
   }
   function prepare(kind,s) {
@@ -155,7 +156,8 @@ export function createStage() {
     const {kind,travel,chew}=m;
     const age=m.age+delta,t=(m.elapsed+delta)/1000;
     const rising=m.phase==='rise',jump=m.phase==='seek'||m.phase==='roam',escape=m.phase==='escape';
-    const leaving=escape || m.phase==='leave',struck=escape||m.phase==='shock';
+    const retreat=escape?age-flight*1000:age;
+    const leaving=(escape && retreat>=0) || m.phase==='leave',struck=escape||m.phase==='shock';
     const flatKind=kind==='bloom',lens=kind==='lens';
     const from=place(s,m.from),to=place(s,m.to);
     if (phase!==m.step) {
@@ -184,12 +186,17 @@ export function createStage() {
       lean:amp*(flatKind?sin(q*3*PI):.2*sin(progress*2*PI)),
       squash:amp*(flatKind ? .14*cos(q*6*PI)*beat:.13*bell(q,0,.2)-.08*arc+.19*bell(q,.81,1))};
     const up=rising?ease(age,180,1300):1;
-    const dive=leaving?ease(age,escape?520:150,escape?1900:1690):0;
-    const open=rising?ease(age,0,500)*(1-ease(age,1030,1640)):leaving?ease(age,0,400)*(1-ease(age,1310,2000)):0;
-    const impacts=m.hits.map(hit=>t-(hit+delta)/1000).filter(hit=>t-hit<5);
-    const since=t-(impacts.at(-1)??-10)-.26;
+    // The server vetoes the bite immediately. All three rigs wait for
+    // contact before scattering, flinching or opening their escape hole.
+    const dive=leaving?ease(retreat,escape?520:150,escape?1900:1690):0;
+    const open=rising?ease(age,0,500)*(1-ease(age,1030,1640)):leaving?ease(retreat,0,400)*(1-ease(retreat,1310,2000)):0;
+    const impacts=m.hits.map(hit=>t-(hit+delta)/1000+flight).filter(hit=>hit<=t && t-hit<5);
+    const since=t-(impacts.at(-1)??-10);
     const flinch=(bell(since,0,.39)+bell(since,.32,.9)*.47)*.91;
-    const alarm=escape?(1-dive):impacts.length*.18;
+    const alarm=escape && leaving?(1-dive):impacts.length*.18;
+    for (const shot of shots) if (!shot.landed && t-shot.start>=flight) {
+      shot.landed=true;burst=13;
+    }
     const eating=m.phase==='seek' && m.targets.length>0 && m.targets.every(valid);
     const e=eating?clamp((age-travel)/chew)*1.13:0;
     const sniff=(.25+.22*sin(t*2.6))*(1-alarm)+.47*bell(e,0,1.11);
@@ -211,14 +218,16 @@ export function createStage() {
     for (const c of m.samples||[]) if (valid(c) && !m.missing.some(d=>d.x===c.x&&d.y===c.y) &&
         !(lifted&&m.targets.some(d=>d.x===c.x&&d.y===c.y))) mapInk(back,s,c,0,tip,kind,t);
     if (lifted) for (const c of m.targets) mapInk(front,s,c,u,tip,kind,t);
-    if (hitFrom) {
-      const age=(now-hitAt)/1000;
-      if (age>.63) hitFrom=null;
-      else pulse(front,hitFrom.button || place(s,hitFrom),tip,age,s.reduced);
+    if (shots.length) {
+      shots=shots.filter(shot=>t-shot.start<.63);
+      const center=mouth.body?.[0];
+      const contact=center?{x:x+k*center.x,y:y+k*center.y}:tip;
+      for (const shot of shots)
+        pulse(front,shot.button || place(s,shot.source),contact,t-shot.start,s.reduced);
     }
     root.hidden=false;
     const visible=up>.15 && dive<.92 && tip.x>0 && tip.y>0 && tip.x<s.size.width && tip.y<s.size.height;
-    body=visible && !leaving && up>.54?projectBody(mouth,x,y,k):[];
+    body=visible && !leaving && !escape && up>.54?projectBody(mouth,x,y,k):[];
     return {visible,lifted,tip,close:jump && e>=.72};
   }
   return {hide,prepare,paint,pick,
@@ -226,13 +235,13 @@ export function createStage() {
     swallow(c,s){stamp=glyph(c,s)||'';lastSwallow=performance.now();burst=10;},
     hit(m,s){
       if (m.age>600) return;
-      burst=13;
-      hitAt=performance.now()-m.age;
+      const shot={start:(m.elapsed-m.age)/1000,source:m.source};
       if (m.fromButton) {
         const button=document.getElementById('action').getBoundingClientRect();
         const origin=s.canvas.getBoundingClientRect();
-        hitFrom={button:{x:button.left+button.width/2-origin.left,y:button.top+button.height/2-origin.top}};
-      } else hitFrom=m.source;
+        shot.button={x:button.left+button.width/2-origin.left,y:button.top+button.height/2-origin.top};
+      }
+      if (shot.button || shot.source) shots.push(shot);
     }
   };
 }

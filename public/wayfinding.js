@@ -2,7 +2,7 @@ import { createRim, paintRim, rimX, rimY } from './rim-indicator.js';
 import { createTraceLayer } from './trace-marks.js';
 import { REGION, chunkColumns } from '../shared/regions.js';
 import { profileColor } from '../shared/profile-colors.js';
-import { edgePosition, project, clearBearing } from './paper-projection.js';
+import { edgePosition, project, clearBearing, clearPaper } from './paper-projection.js';
 export { edgePosition, project } from './paper-projection.js';
 
 const turn = Math.PI * 2, sectors = 24;
@@ -86,7 +86,11 @@ export function offscreenPeople({ world, peers, selfId, regions, camera, cell, s
 export function offscreenVisitors(state,holes=[],people=[]) {
   const {world,camera,cell,size,visitors}=state;
   if (!visitors?.length) return [];
-  const points=visitors.map(p=>project(p,world,camera,cell,size));
+  const points=visitors.map(p=>{
+    const ray=project(p,world,camera,cell,size);
+    if (p.clipped) ray.inside=false;
+    return ray;
+  });
   const placed=[],reserved=holes.slice();
   const reserve=p=>{
     const w=p.rx||13;
@@ -96,7 +100,18 @@ export function offscreenVisitors(state,holes=[],people=[]) {
   for (const ray of groupBearings(points,size,holes)) {
     const label='!',rx=rimX({label}),edge=edgePosition(ray,size,reserved,rx,rimY);
     if (!edge) continue;
-    const p=clearBearing({...edge,label,rx},state,reserved,rx,rimY);
+    let p=clearBearing({...edge,label,rx},state,reserved,rx,rimY);
+    if (p.crowded) {
+      // A long word can fill the entire rim. Try the next blank row on
+      // the same ray, using the tighter footprint of a single glyph.
+      const u=Math.cos(p.angle),v=Math.sin(p.angle);
+      const distance=Math.hypot(p.x-size.width/2,p.y-size.height/2);
+      for (let inset=8;inset<=42 && inset<distance/3;inset+=2) {
+        const x=p.x-u*inset,y=p.y-v*inset;
+        if (!clearPaper({x:x+u*4,y:y+v*4},6+6*Math.abs(u),8+4*Math.abs(v),state)) continue;
+        p={...p,x,y,crowded:false};break;
+      }
+    }
     placed.push(p);reserve(p);
   }
   return placed;
@@ -163,6 +178,7 @@ export function createWayfinding(host, repaint) {
         host.append(warnings[i]);
       }
       warnings[i].hidden=false;
+      warnings[i].classList.toggle('over-ink',!!groups[i].crowded);
       paintRim(warnings[i],groups[i],1.18);
     }
     for(let i=groups.length;i<warnings.length;i++) warnings[i].hidden=true;

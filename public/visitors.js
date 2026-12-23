@@ -9,6 +9,9 @@ const practice=options.get('burrow')==='inkafterdark';
 const pinned=practice?options.get('cast'):null;
 const once=practice && options.get('take')==='one';
 const keyOf=c=>cellKey(c.x,c.y);
+const inRect=(c,rect,world)=>wrap(c.x-rect.x,world.width)+(c.width||1)<=rect.cols &&
+  wrap(c.y-rect.y,world.height)<rect.rows;
+const direction=(c,clipped=false)=>({x:c.x+((c.width||1)-1)/2,y:c.y,clipped});
 export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
   let reported='',lastReport=0,lastSeen=0,stage,loading,id,scene,check,frame,seen=false,shut=false;
   let spent=false,pauseUntil=0;
@@ -27,7 +30,7 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
   }
   function stop(away=false) {
     if (frame) cancelAnimationFrame(frame);
-    if (id) offerHeart();
+    if (id) { offerHeart(); repaint(); }
     if (once && seen) {
       if (away) trail=id;
       else spent=true;
@@ -41,7 +44,7 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
     stop();report();
   }
   function glass(s) {
-    if (shut || spent || performance.now()<pauseUntil || !s.ready || !s.world || document.hidden || (!practice && !id && !nearby.length && s.idle>30000)) return null;
+    if (shut || spent || performance.now()<pauseUntil || !s.ready || !s.world || document.hidden || (!practice && !id && s.idle>30000)) return null;
     const {world,camera,cell,size}=s;
     // Exclude the controls, the visual keyboard and the overscan used for art.
     const margin=Math.min(66,size.height*.19);
@@ -92,7 +95,7 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
       const tail=s.cells.get(cellKey(wrap(c.x+1,s.world.width),c.y));
       return tail?.width===0 && tail.leadX===c.x && tail.version===c.version;
     };
-    const inside=c=>wrap(c.x-rect.x,s.world.width)+(c.width||1)<=rect.cols && wrap(c.y-rect.y,s.world.height)<rect.rows;
+    const inside=c=>inRect(c,rect,s.world);
     try {
       const dt=Math.max(0,now-scene.received);
       const result=stage.paint(scene,s,dt,valid);
@@ -170,11 +173,19 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
   return {
     receive,report,reset(){reported='';stop();clearBearings();},
     bearings() {
+      let points=nearby;
+      if (points.length) {
+        const s=read(),rect=glass(s);
+        if (!rect) return [];
+        // The renderer excludes a rim around the controls. Keep pointing
+        // until the whole target enters that smaller rectangle, too.
+        points=points.map(c=>direction(c,!inRect(c,rect,s.world)));
+        if (!id && performance.now()-lastReport>=180) report();
+      }
       // Keep the heading in the very first frame of a pan, even before
       // a new sight rectangle has reached the director.
-      if (!seen || !scene || ['leave','escape'].includes(scene.phase)) return nearby;
-      const p=scene.to;
-      return [...nearby,{x:p.x+(p.width-1)/2,y:p.y}];
+      if (!seen || !scene || ['leave','escape'].includes(scene.phase)) return points;
+      return [...points,direction(scene.to)];
     },
     outline(){return seen && stage?stage.outline():[];},
     touch(event) {

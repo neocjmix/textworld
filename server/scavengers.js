@@ -55,7 +55,8 @@ export class Scavengers {
   }
   signs(eye,points) {
     const prev=eye.signs;
-    if (points.length===(prev?.length||0) && points.every((p,i)=>prev[i].x===p.x && prev[i].y===p.y)) return;
+    if (points.length===(prev?.length||0) &&
+        points.every((p,i)=>prev[i].x===p.x && prev[i].y===p.y && prev[i].width===p.width)) return;
     if (this.send(eye.actor.socket,{type:'visitor-bearings',epoch:this.world.epoch,points})!==false)
       eye.signs=points;
   }
@@ -71,7 +72,7 @@ export class Scavengers {
       for (const t of visible) {
         if (e.trip===t || !this.nearby(e,t) || (e.once && (e.trip || e.trail && e.trail!==t))) continue;
         // Never include a target string, actor, scene id or challenge.
-        points.push({x:t.to.x+(t.to.width-1)/2,y:t.to.y});
+        points.push(point(t.to));
       }
       this.signs(e,points);
     }
