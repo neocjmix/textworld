@@ -83,12 +83,19 @@ try {
     assert.ok(box && box.width>80 && box.height>70,label);
     assert.deepEqual((await state(p)).cursor,at);
   }
-  await p.mouse.move(340,320); await p.mouse.down();
-  await p.mouse.move(242,320,{steps:8});
-  assert.ok(await p.locator('#app[data-panning]').count());
-  await p.mouse.up();
-  await p.waitForFunction(()=>!document.querySelector('#app[data-panning]'));
-  assert.equal(await p.locator('.top-controls').evaluate(el=>getComputedStyle(el).opacity),'1');
+  // Focus on the overview button used to exempt the top controls from fading.
+  await p.evaluate(()=>document.activeElement.blur());
+  const opacity=()=>p.locator('.top-controls, .action-dock').evaluateAll(
+    controls=>controls.map(el=>getComputedStyle(el).opacity));
+  for (const [from,to] of [[340,242],[242,340]]) {
+    await p.mouse.move(from,320); await p.mouse.down();
+    await p.mouse.move(to,320,{steps:8});
+    assert.ok(await p.locator('#app[data-panning]').count());
+    assert.deepEqual(await opacity(),['1','1']);
+    await p.mouse.up();
+    await p.waitForFunction(()=>!document.querySelector('#app[data-panning]'));
+    assert.deepEqual(await opacity(),['1','1']);
+  }
   assert.deepEqual(errors,[]);
-  console.log('PASS fixed cities and landmark layers, hit testing, stable position on zoom, HUD return.');
+  console.log('PASS fixed cities and landmark layers, hit testing, stable position on zoom, steady controls during consecutive pans.');
 } finally {await close();}

@@ -467,17 +467,6 @@ svg.trace-mark.sprig.fresh-reply path[fill-opacity] { fill-opacity:.66; }
 /* In a full row the tip still points to the other hand. */
 .bearing.over-ink { opacity:.56; }
 
-/* Let the outside of a line pass under the controls while reading on a drag.
-   Do not resize the target or change hit testing. */
-#app[data-panning] :is(.top-controls,.action-dock):not(:focus-within) { opacity:.32; }
-@media (prefers-reduced-motion:no-preference) {
-  .top-controls,.action-dock { transition:opacity .22s ease-out; }
-  #app[data-panning] :is(.top-controls,.action-dock) { transition-duration:.12s; }
-}
-@media (prefers-contrast:more) {
-  #app[data-panning] :is(.top-controls,.action-dock):not(:focus-within) { opacity:1; }
-}
-
 /* The little horizontal tail folds into the brace as soon as a whole
    question fits. During a drag, let that motion be seen before release. */
 #app[data-panning] svg.trace-mark:not(.edge,.paired) { opacity:.95; stroke-width:1.75; }
