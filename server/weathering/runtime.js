@@ -136,7 +136,7 @@ export class WeatheringRuntime {
       throw new WorldError('AUTOMATIC_YIELD', '사람이 쓴 글 위에는 자동 참여자가 쓰지 않습니다.');
     }
   }
-  observe(result, { author, reason }) {
+  observe(result, { author, reason, restored }) {
     if (result.duplicate || !result.cells?.length) return;
     const policy = this.policy;
     if (result.epoch !== policy.epoch) return; // the resize path rebuilds the policy
@@ -144,6 +144,24 @@ export class WeatheringRuntime {
       const started = performance.now();
       const source = this.sourceOf(author);
       const touched = policy.footprint(result.cells);
+      if (restored?.size) {
+        // This batch only retracts input. Do not count a second birth, award
+        // a new lifetime or age the surroundings for the recovered letters.
+        policy.seq = result.seq;
+        for (const glyph of policy.remove(result.cells)) this.forget(glyph);
+        const dirty = new Set();
+        for (const [cell, old] of restored) {
+          if (!cell.width || !cell.text.trim()) continue;
+          const glyph = this.glyph(cell, old?.source ?? 'legacy', old);
+          policy.place(glyph);
+          if (old?.grace) this.bindGrace(glyph, old.grace);
+          for (const window of glyph.windows ?? []) dirty.add(window);
+          this.touch(glyph);
+        }
+        // Account for newer nearby writing while the original was covered.
+        if (dirty.size) this.afterWeather(policy.weather(dirty));
+        return;
+      }
       const outcome = policy.commit(author, result.cells, { source, version: result.seq, epoch: result.epoch });
       if (outcome.ignored || outcome.blocked) {
         // The engine already accepted it; keep the policy's map faithful anyway.

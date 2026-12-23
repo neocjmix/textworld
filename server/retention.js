@@ -55,7 +55,7 @@ export function pruneRecords(world, limit = MAINTENANCE_ROWS) {
       AND seq<? ORDER BY seq,rowid LIMIT ?`).all(...(world.maintenanceHistory ?? [-1, -1]), before, limit);
     const dropHistory = db.prepare(`DELETE FROM history WHERE rowid=?
       AND NOT EXISTS (SELECT 1 FROM cells WHERE version=?)`);
-    for (const row of history) dropHistory.run(row.rowid, row.seq);
+    for (const row of history) if (!world.coveredVersions?.has(row.seq)) dropHistory.run(row.rowid, row.seq);
     more ||= history.length === limit;
 
     // A marker can cover multiple versions. Delete it only after its whole
@@ -79,7 +79,7 @@ export function pruneRecords(world, limit = MAINTENANCE_ROWS) {
       NOT EXISTS (SELECT 1 FROM cells WHERE author=?)`);
     const dropColorChanges = db.prepare('DELETE FROM author_color_changes WHERE author=?');
     for (const {author} of colors) {
-      if (dropUnused.run(author, author).changes) {
+      if (!world.coveredAuthors?.has(author) && dropUnused.run(author, author).changes) {
         if (!world.reservedAuthors.has(author)) dropColorChanges.run(author);
         removedAuthors.push(author);
       }

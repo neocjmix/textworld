@@ -38,6 +38,7 @@ import { createOverview, createPresence } from './overview.js';
 import { adaptOnline, stopResize } from './resize-online.js';
 import { localContinuity } from './local-continuity.js';
 import { translateTrail } from '../shared/relocation.js';
+import { CorrectionTrail } from './correction.js';
 import { CursorInput, remapWriting } from '../shared/cursor-input.js';
 import { profileColor, PROFILE_COLORS } from '../shared/profile-colors.js';
 import { createStaticAssets } from './static-assets.js';
@@ -365,6 +366,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         return contains(rectangle, x, y, world)
           || world.spanAt(x, y).some(cell => contains(rectangle, cell.x, cell.y, world));
       } });
+    if (source === 'public_ws') actor.policy.corrections = new CorrectionTrail(world);
     actor.observer = new Observer({ world, peer, view: acceptedView, charge: cost => actor.policy.acceptObservation(cost) });
     const readObservation=actor.observer.read.bind(actor.observer);
     actor.observer.read=(...args)=>{const started=performance.now();try{const result=readObservation(...args);measurements.record('observer.ink_density',actor.observer.density);measurements.record('observer.cells',result.cells.length);measurements.record('observer.marks',result.marks.length);measurements.record('observer.changed',Number(result.reset||result.cells.length>0||result.forget.length>0));return result;}finally{measurements.record('observer.ms',performance.now()-started);measurements.record('observer.cols',Math.min(world.width,actor.observer.view.cols));measurements.record('observer.rows',Math.min(world.height,actor.observer.view.rows));measurements.record('observer.area',Math.min(world.width,actor.observer.view.cols)*Math.min(world.height,actor.observer.view.rows));}};
@@ -389,6 +391,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     actor.closed = true; clearTimeout(actor.retry); clearTimeout(actor.detachTimer); runner.cancel(actor);
     if (actor.resume) resumable.delete(actor.resume);
     actors.delete(actor);
+    actor.policy.corrections?.reset();
     world.releaseAuthor(actor.peer.id);
     updatePopulation();
     measurements.record('activity.session_closed');

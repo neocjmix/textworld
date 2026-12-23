@@ -222,10 +222,10 @@ export class World {
     if (!previous) return null;
     const result = JSON.parse(previous.result);
     const stamp = this.statement('SELECT updatedAt FROM change_times WHERE version<=? ORDER BY version DESC LIMIT 1').get(result.seq);
-    if (stamp) for (const cell of result.cells) cell.updatedAt = stamp.updatedAt;
+    if (stamp) for (const cell of result.cells) cell.updatedAt ??= stamp.updatedAt;
     return { ...result, duplicate: true };
   }
-  applyWrite({ author, id, epoch, x, y, text, lineStartX, clear = [] }) {
+  applyWrite({ author, id, epoch, x, y, text, lineStartX, clear = [], trail, backward }) {
     const previous = this.prior(author, id);
     if (previous) return previous;
     this.assertEpoch(epoch);
@@ -260,10 +260,12 @@ export class World {
       for (const old of this.spanAt(cell.x, cell.y)) changes.set(cellKey(old.x, old.y), { x: old.x, y: old.y, text: '' });
     }
     for (const cell of plan.cells) changes.set(cellKey(cell.x, cell.y), cell);
-    return this.commit([...changes.values()], { author, id, cursor: plan.cursor, reason: 'write' });
+    const context = { author, id, cursor: plan.cursor, reason: 'write' };
+    if (trail) return trail.commit(changes.values(), context, backward);
+    return this.commit([...changes.values()], context);
   }
   spanAt(x, y) { return cellSpan((a, b) => this.getCell(a, b), x, y, this); }
-  erase({ author, id, epoch, x, y }) {
+  erase({ author, id, epoch, x, y, trail }) {
     const previous = this.prior(author, id);
     if (previous) return previous;
     this.assertEpoch(epoch);
@@ -271,9 +273,11 @@ export class World {
     x = wrap(x, this.width); y = wrap(y, this.height);
     const span = this.spanAt(x, y);
     const changes = (span.length ? span : [{ x, y }]).map(cell => ({ x: cell.x, y: cell.y, text: '' }));
-    return this.commit(changes, { author, id, cursor: { x, y }, reason: 'erase' });
+    const context = { author, id, cursor: { x, y }, reason: 'erase' };
+    if (trail) return trail.commit(changes, context, true);
+    return this.commit(changes, context);
   }
-  commit(changes, { author, id, cursor, reason }) {
+  commit(changes, { author, id, cursor, reason, restored }) {
     // Optional policy hook (server/weathering): may refuse before anything changes.
     this.guard?.(changes, { author, reason });
     const seq = this.seq + 1;
@@ -283,17 +287,20 @@ export class World {
     // interval share one marker; cells already carry the sequence reference.
     const newTime = !previousTime || time < previousTime.updatedAt || time - previousTime.updatedAt >= 5000;
     const updatedAt = newTime ? time : previousTime.updatedAt;
-    const cells = changes.map(cell => ({ ...cell, width: cell.width ?? 1, leadX: cell.leadX ?? null, version: seq, author, updatedAt, group: id }));
+    // The operation gets a new sequence. Restored ink retains its original
+    // identity for palette lookup, time fences, attribution and shared links.
+    const cells = changes.map(cell => restored?.has(cell) ? cell : ({ ...cell, width: cell.width ?? 1, leadX: cell.leadX ?? null, version: seq, author, updatedAt, group: id }));
     const result = { seq, epoch: this.epoch, cells, cursor, id, author };
     if (newTime) this.lastTime = { version: seq, updatedAt };
-    const receipt = JSON.stringify({ ...result, cells: result.cells.map(({ updatedAt, ...cell }) => cell) });
+    const receipt = JSON.stringify({ ...result, cells: result.cells.map(({ updatedAt, ...cell }) => cell.version === seq ? cell : {...cell,updatedAt}) });
     this.pendingOperations.set(author + '\u0000' + id, { ...result, cells: cells.map(cell => ({ ...cell })) });
     this.enqueue(() => {
       if (newTime) this.statement('INSERT INTO change_times VALUES (?,?)').run(seq, updatedAt);
-      const upsert = this.statement('INSERT OR REPLACE INTO cells (x,y,text,version,author,updatedAt,groupId,width,leadX) VALUES (?,?,?,?,?,?,?,?,?)');
+      const upsert = this.statement('INSERT OR REPLACE INTO cells (x,y,text,version,author,updatedAt,groupId,width,leadX,carryX,carryY) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
       const history = this.statement('INSERT INTO history (seq,x,y,text,author,updatedAt,groupId,reason,width,leadX) VALUES (?,?,?,?,?,?,?,?,?,?)');
       for (const cell of cells) {
-        upsert.run(cell.x, cell.y, cell.text, seq, author, 0, id, cell.width, cell.leadX);
+        const carry = residual.get(cell);
+        upsert.run(cell.x, cell.y, cell.text, cell.version, cell.author, 0, cell.group, cell.width, cell.leadX, carry?.x ?? null, carry?.y ?? null);
         history.run(seq, cell.x, cell.y, cell.text, author, 0, id, reason, cell.width, cell.leadX);
       }
       this.statement('INSERT INTO operations VALUES (?,?,?)').run(author, id, receipt);

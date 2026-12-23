@@ -51,7 +51,8 @@ export class Weathering {
   reset(width, height, epoch, seq) {
     this.width = width; this.height = height; this.epoch = epoch; this.seq = seq;
     this.grid = new Map();       // integer address -> glyph (both columns of a wide glyph)
-    this.glyphs = new Set();     // live glyphs in acceptance order (oldest first)
+    this.glyphs = new Set();
+    this.latestVersion = 0; this.outOfOrder = false;
     this.windows = new Map();
     this.ink = 0; this.automatic = 0;
     this.forager.clear();
@@ -116,13 +117,20 @@ export class Weathering {
   }
 
   place(glyph) {
+    if (glyph.version < this.latestVersion) this.outOfOrder = true;
+    this.latestVersion = Math.max(this.latestVersion, glyph.version);
     this.glyphs.add(glyph);
     for (let column = 0; column < glyph.width; column++) this.grid.set(this.address(glyph.x + column, glyph.y), glyph);
     if (glyph.source === 'public') {
       this.ink += glyph.width;
       glyph.sector = this.sector(glyph.x, glyph.y);
       glyph.windows = this.windowsAt(glyph.x, glyph.y);
-      for (const window of glyph.windows) window.live.add(glyph);
+      for (const window of glyph.windows) {
+        window.live.add(glyph);
+        if (glyph.version < (window.latest ?? 0)) {
+          window.live = new Set([...window.live].sort((a,b) => a.version - b.version));
+        } else window.latest = glyph.version;
+      }
     } else this.automatic += glyph.width;
   }
   drop(glyph, reason) {
@@ -325,6 +333,10 @@ export class Weathering {
       gone.push(glyph);
     }
     // Storage ceiling: the oldest whole public version goes first.
+    if (this.outOfOrder && this.ink > this.profile.limit) {
+      this.glyphs = new Set([...this.glyphs].sort((a,b) => a.version - b.version));
+      this.outOfOrder = false;
+    }
     while (this.ink > this.profile.limit) {
       let version;
       for (const glyph of this.glyphs) {

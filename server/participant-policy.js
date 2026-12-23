@@ -172,6 +172,7 @@ export class ParticipantPolicy {
     this.origins = new Set([...this.origins].map(x => x + relocation.dx));
   }
   remap(resize, oldCursor) {
+    this.corrections?.reset();
     const recent = new Map();
     for (const p of this.recent.values()) {
       const mapped = resize.mapping(p.x, p.y);
@@ -190,7 +191,11 @@ export class ParticipantPolicy {
   /** Internal, server-derived plan. Clients never supply its coordinates. */
   acceptCursorPlan(plan, id, { landing = false } = {}) {
     const { operation, next, native } = plan;
-    if (!operation) return this.acceptMove({ ...next.cursor, epoch: this.world.epoch }, { native, landing });
+    if (!operation) {
+      const result = this.acceptMove({ ...next.cursor, epoch: this.world.epoch }, { native, landing });
+      if (plan.resetTrail) this.corrections?.reset();
+      return result;
+    }
     const from = operation.type === 'write'
       ? writePlan(operation.text, operation.x, operation.y, this.world, { lineStartX: operation.lineStartX }).cursor : this.peer;
     const cost = Math.min(LIMITS.move.burst, Math.hypot(shortest(next.cursor.x - from.x, this.world.width), shortest(next.cursor.y - from.y, this.world.height)));
@@ -201,7 +206,10 @@ export class ParticipantPolicy {
     try {
       if (operation.type === 'erase') Object.assign(this.peer, next.cursor);
       const message = { ...operation, id, epoch: this.world.epoch, layout: 2 };
-      result = operation.type === 'write' ? this.acceptWrite(message, { native }) : this.acceptErase(message);
+      result = operation.type === 'write'
+        ? this.acceptWrite(message, { native, trail: this.corrections, backward: plan.backward })
+        : this.acceptErase(message, plan.backward ? this.corrections : undefined);
+      if (plan.resetTrail) this.corrections?.reset();
     } catch (error) {
       Object.assign(this.peer, saved); this.move.refund(cost); this.network?.move.refund(cost); throw error;
     }
@@ -253,7 +261,7 @@ export class ParticipantPolicy {
     this.coordinateIds.add(message.id);
     return result;
   }
-  acceptWrite(message, { native = false } = {}) {
+  acceptWrite(message, { native = false, trail, backward } = {}) {
     const prior = this.prior(message.id);
     if (prior) return prior;
     this.assertEpoch(message.epoch);
@@ -299,7 +307,7 @@ export class ParticipantPolicy {
       Math.max(1, cost / 8), plan.cursor, this.peer, [...plan.cells, ...clear]));
     let result;
     try { this.world.persistAuthor(this.peer.id); result = this.world.applyWrite({ author: this.peer.id, id: message.id, epoch: message.epoch,
-      ...origin, text, clear, lineStartX }); }
+      ...origin, text, clear, lineStartX, trail, backward }); }
     catch (error) { this.write.refund(cost); this.network?.write.refund(cost); throw error; }
     if (this.usage && !result.duplicate) this.usage.accepted(kind, count, kind === 'write' && /\S/u.test(normalized));
     this.peer.x = result.cursor.x; this.peer.y = result.cursor.y;
@@ -315,12 +323,12 @@ export class ParticipantPolicy {
     for (const cell of result.cells) {
       const key = cellKey(cell.x, cell.y);
       this.recent.delete(key);
-      if (occupiedCell(cell)) this.recent.set(key, { x: cell.x, y: cell.y });
+      if (occupiedCell(cell) && cell.version === result.seq) this.recent.set(key, { x: cell.x, y: cell.y });
     }
     while (this.recent.size > LIMITS.recentAddresses) this.recent.delete(this.recent.keys().next().value);
     return result;
   }
-  acceptErase(message) {
+  acceptErase(message, trail) {
     const prior = this.prior(message.id);
     if (prior) return prior;
     this.assertEpoch(message.epoch);
@@ -338,7 +346,7 @@ export class ParticipantPolicy {
     for (const cell of span.length ? span : [point]) this.visible(cell);
     this.charge('erase', [this.write, this.network?.write], 1, () => this.admitAction?.(1, point, this.peer, span.length ? span : [point]));
     let result;
-    try { result = this.world.erase({ author: this.peer.id, id: message.id, epoch: message.epoch, ...point }); }
+    try { result = this.world.erase({ author: this.peer.id, id: message.id, epoch: message.epoch, ...point, trail }); }
     catch (error) { this.write.refund(1); this.network?.write.refund(1); throw error; }
     if (!result.duplicate) this.usage?.accepted('erase');
     this.peer.x = point.x; this.peer.y = point.y;

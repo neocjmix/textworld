@@ -48,7 +48,7 @@ export class CursorInput {
     const next = new CursorInput(this.cursor);
     next.restore(this.snapshot());
     next.writing.trail = this.writing.trail.slice();
-    let operation = null, native = false;
+    let operation = null, native = false, backward = false;
     const canonical = p => ({ x: wrap(integer(p.x), world.width), y: wrap(integer(p.y), world.height) });
     if (action.kind === 'native') {
       integer(action.context);
@@ -62,6 +62,11 @@ export class CursorInput {
       const plan = next.native.plan({ ...edit, before, after }, next.cursor, world, { lineStartX: next.writing.lineStartX });
       if (plan.entries.length > 512) throw new Error('Native context is too large.');
       native = true;
+      // Only a shrinking suffix at the live caret retraces typing. IME
+      // substitutions (including a change of syllable) remain one edit.
+      backward = !plan.text && !edit.text && edit.start < edit.end &&
+        edit.end === before.length && next.native.selectionStart === edit.end &&
+        next.native.selectionEnd === edit.end;
       if (plan.changed && (plan.clear.length || plan.steps.some(s => s.kind === 'write'))) {
         operation = { type: 'write', x: plan.x, y: plan.y, text: plan.text, clear: plan.clear, lineStartX: next.writing.lineStartX };
       }
@@ -83,6 +88,8 @@ export class CursorInput {
         if (plan.cells.length) operation = { type: 'write', ...next.cursor, text: action.text, lineStartX: next.writing.lineStartX };
         next.writing.accept(plan); next.cursor = point(plan.cursor);
       } else if (action.kind === 'backspace') {
+        const last = next.writing.trail.at(-1);
+        backward = !!last && same(last.to, next.cursor);
         const backspace = next.writing.backspace(next.cursor, world, cells);
         next.cursor = point(backspace.cursor);
         if (backspace.erase) operation = { type: 'erase', ...next.cursor, intent: 'backspace' };
@@ -97,7 +104,9 @@ export class CursorInput {
       next.writing.trail = next.writing.trail.slice(-512);
       next.resetNative();
     }
-    return { next, operation, native, moved: !same(next.cursor, this.cursor) };
+    const resetTrail = ['move','goto','home','delete'].includes(action.kind)
+      || (native && !operation && next.native.text === this.native.text && !same(next.cursor, this.cursor));
+    return { next, operation, native, backward, resetTrail, moved: !same(next.cursor, this.cursor) };
   }
 }
 
