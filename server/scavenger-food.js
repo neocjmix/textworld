@@ -12,10 +12,10 @@ export function closeTo(a,b,world,cols=24,rows=12) {
 export const chooseKind = r => r<.45 ? 'silk' : r<.8 ? 'bloom' : 'lens';
 export function appetite(random) {
   const r = random();
-  return r < .2 ? 3+Math.floor(random()*3) : r < .85 ? 6+Math.floor(random()*5) : 11+Math.floor(random()*6);
+  return r < .2 ? 4+Math.floor(random()*4) : r < .85 ? 9+Math.floor(random()*6) : 16+Math.floor(random()*7);
 }
 export function allowance(stock,peak,used) {
-  return Math.max(0,Math.min(Math.floor(stock/4), Math.floor(peak*2/5)-used));
+  return Math.max(0,Math.min(Math.floor(stock/3), Math.floor(peak*2/5)-used));
 }
 export function chance(first,seconds=1) {
   return -Math.expm1(-seconds/(first ? 240 : 1920));

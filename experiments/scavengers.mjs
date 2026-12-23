@@ -36,7 +36,7 @@ function run(mode) {
   for(const p of arrive){sight(p);p.visitAfter=now;}
   v.attempt([...v.eyes.values()],now,[]);
   const t=[...v.trips][0];kind=t.kind;goal=t.left;
-  for(let tick=0;tick<500;tick++){
+  for(let tick=0;tick<1200;tick++){
     if(tick%30===0&&!interrupted)for(const p of arrive)sight(p);
     for(const [who,m] of events.splice(0)) {
       const ack=data=>v.receive(who,{type:'witness',id:m.id,epoch:m.epoch,...data});
@@ -59,7 +59,7 @@ function run(mode) {
   assert.ok(started && !v.trips.size);seconds=(now-opened)/1000;
   const erased=stock-w.ink/2;
   const debit=w.db.prepare('SELECT COALESCE(SUM(eaten),0) n FROM scavenger_meals').get().n;
-  assert.equal(debit,erased);assert.ok(erased<=12 && erased<=goal);
+  assert.equal(debit,erased);assert.ok(erased<=16 && erased<=goal);
   assert.ok([...w.cells.values()].filter(c=>c.text).every(c=>w.spanAt(c.x,c.y).length===2));
   if(!["ordinary","spaced"].includes(mode))assert.equal(erased,0,mode+" "+kind+" "+checks+" "+seconds);
   w.close();

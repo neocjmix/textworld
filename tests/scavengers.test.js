@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { World } from '../server/world.js';
 import { Scavengers } from '../server/scavengers.js';
-import { FeedingGrounds, allowance, chance, edible, nextBite, pantry } from '../server/scavenger-food.js';
+import { FeedingGrounds, allowance, appetite, chance, edible, nextBite, pantry } from '../server/scavenger-food.js';
 import { attachWeathering } from '../server/weathering/runtime.js';
 
 function setup(t,{preview=false,empty=false}={}) {
@@ -32,7 +32,8 @@ function setup(t,{preview=false,empty=false}={}) {
     for (const who of people) reply({ready:true},who);
     tick(80,people);assert.equal(trip().phase,'rise');
     for (const who of people) reply({seen:true},who);
-    tick(2200,people);assert.equal(trip().phase,'seek');
+    tick(2200,people);assert.equal(trip().phase,'rest');
+    tick(trip().nextMeal-now,people);assert.equal(trip().phase,'seek');
     tick(trip().due-now-250,people);
     assert.ok(trip().check);return trip();
   }
@@ -56,7 +57,7 @@ test('an unanswered request never retires a glyph, including after a stalled tic
   f.reply({check:'unrelated'});
   f.tick(700);assert.equal(f.world.ink,ink);
   assert.equal(trip.phase,'rest');
-  f.tick(1200);assert.equal(trip.phase,'seek');
+  f.tick(trip.nextMeal-f.world.now());assert.equal(trip.phase,'seek');
   f.tick(8000);assert.equal(f.world.ink,ink);
 });
 
@@ -157,6 +158,59 @@ test('the third heart in five seconds works solo, and an old heart falls out',t=
   f.v.heart(f.a);assert.equal(trip.phase,'escape');
 });
 
+test('even the smallest meal has a full visit, a first look, and a walk without bites at the end',t=>{
+  for (const [pinned,duration] of [['silk',45000],['bloom',40000],['lens',60000]]) {
+    const f=setup(t,{preview:true});
+    f.sight(f.a,{pinned});
+    const trip=f.start(),born=trip.born,now=()=>f.world.now();
+    assert.ok(now()-born>=5400);
+    assert.equal(trip.left,4);
+    let lastBite,walked=false,leave;
+    while(f.v.trips.size && now()-born<duration+1000) {
+      if (trip.check) f.reply({check:trip.check});
+      if (trip.phase==='seek') lastBite=now();
+      if (trip.phase==='leave') leave??=now();
+      if (trip.phase==='roam') {
+        assert.equal(trip.check,null);
+        assert.deepEqual(trip.targets,[]);
+        assert.notDeepEqual(trip.from,trip.to);
+        if (!trip.left) walked=true;
+      }
+      f.tick(80);
+    }
+    assert.equal(trip.left,0);
+    assert.equal(trip.missing.length,4);
+    assert.ok(walked);
+    assert.ok(leave-lastBite>=6600);
+    assert.ok(now()-born>=duration && now()-born<=duration+160);
+    assert.equal(f.v.trips.size,0);
+  }
+});
+
+test('an empty pantry does not end the encounter or prevent late rescue',t=>{
+  const f=setup(t),trip=f.start(),ink=f.world.ink;
+  trip.choices=[];
+  for (let i=0;i<200;i++) f.tick(100);
+  assert.ok(['rest','roam'].includes(trip.phase));
+  assert.equal(f.world.ink,ink);
+  for (let i=0;i<3;i++) { f.v.heart(f.a,trip.id); f.tick(900); }
+  assert.equal(trip.phase,'escape');
+  f.tick(1600);
+  assert.equal(f.v.trips.size,0);
+});
+
+test('meal sizes can be bolder where stock allows, with the same daily ceiling',()=>{
+  const roll=(r,v)=>{const dice=[r,v];return appetite(()=>dice.shift());};
+  const ranges=[[0,4,7],[.2,9,14],[.85,16,22]];
+  for (const [r,min,max] of ranges) {
+    assert.equal(roll(r,0),min);
+    assert.equal(roll(r,.9999),max);
+  }
+  assert.equal(allowance(48,48,0),16);
+  assert.equal(allowance(32,48,16),3);
+  assert.equal(allowance(29,48,19),0);
+});
+
 test('rehearsal exercises the same receipts but cannot affect any glyph or participate in a real meal',t=>{
   const f=setup(t,{preview:true}),t1=f.start(),seq=f.world.seq;
   const ordinary=f.actor();
@@ -216,7 +270,7 @@ test('a pulse uses the agreed independent time hazard and never exceeds either c
     let eaten=0;
     for(let i=0;i<30;i++) {
       const a=allowance(start-eaten,start,eaten);
-      assert.ok(a>=0 && a*4<=start-eaten && a+eaten<=.4*start);
+      assert.ok(a>=0 && a*3<=start-eaten && a+eaten<=.4*start);
       if(a<3)break;
       eaten+=a;
     }

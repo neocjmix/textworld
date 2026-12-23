@@ -1,9 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { wrap } from '../shared/world.js';
 import { viewRectangle } from './visibility.js';
 import { FeedingGrounds, closeTo, chance, chooseKind, appetite, onGlass, pantry, sampleLetters, nextBite, edible, blankPair } from './scavenger-food.js';
 
 const KINDS=['silk','bloom','lens'];
 const QUIET=45*60000;
+// Seconds from surfacing to disappearing, including the final dive. Give
+// each creature its own walking rhythm, independent of its appetite.
+const habits={
+  silk: {min:45,max:75,step:800,mouthful:1},
+  bloom:{min:40,max:65,step:1080,mouthful:2.6},
+  lens: {min:60,max:90,step:2100,mouthful:1.8}
+};
 const point=({x,y,width=1})=>({x,y,width});
 const ref=({x,y,width,version,sample})=>({x,y,width,version,...(sample?{sample}:{})});
 const live=a=>!a.closed && !a.draining && !a.detached && a.socket?.readyState===1;
@@ -143,13 +151,13 @@ export class Scavengers {
     if (!site || [...this.trips].some(t=>shares(t,first) &&
         closeTo(t.center,site.center,world,47,23))) return;
     const {choices,stock,limit}=pantry(world,site,group,writers,now);
-    if ((!preview && limit<3) || ((!preview || first.once) && choices.length<3)) return;
+    if ((!preview && (stock<12 || limit<3)) || ((!preview || first.once) && choices.length<3)) return;
     const samples=preview && choices.length<3 ? sampleLetters(world,first) : [];
     choices.push(...samples);
     if (!choices.length) return;
     const last=first.actor.lastRehearsal;
     const kind=first.pinned || (preview ? KINDS[(KINDS.indexOf(last)+1)%3] : chooseKind(this.random()));
-    const left=Math.min(choices.length,preview?8:Math.min(limit,appetite(this.random)));
+    const left=Math.min(choices.length,preview?Infinity:limit,appetite(this.random));
     const t={kind,preview,pinned:first.pinned,once:first.once,id:randomUUID(),epoch:world.epoch,phase:'prepare',start:now,due:now+15000,
       center:site.center,stock,choices,left,samples:samples.map(ref),missing:[],hits:[],viewers:new Set(),
       to:p,step:0,targets:[]};
@@ -219,6 +227,30 @@ export class Scavengers {
       this.send(eye.actor.socket,{type:'visit',id:t.id,phase:'ate',targets:t.targets.map(ref),step:t.step,epoch:t.epoch});
     return true;
   }
+  rest(t,now) {
+    const pause=1550+this.random()*2500;
+    this.phase(t,'rest',now,Math.min(t.stop-now,t.nextMeal-now,pause));
+  }
+  stroll(t,now) {
+    // Pick a non-feeding destination inside the shared patch of paper.
+    // Never split an audience just to fill time between bites.
+    const w=this.world,viewers=[...t.viewers].filter(e=>e.ready);
+    const travel=habits[t.kind].step*(.85+this.random()*.45);
+    if (!viewers.length || Math.min(t.stop,t.nextMeal)-now<travel+850) return false;
+    const heading=this.random()*Math.PI*2;
+    for(let i=0;i<8;i++) {
+      const angle=heading+i*2.4, stride=4+this.random()*5;
+      const p={x:wrap(t.to.x+Math.round(Math.cos(angle)*stride),w.width),
+        y:wrap(t.to.y+Math.round(Math.sin(angle)*stride/2.6),w.height),width:1};
+      if (!closeTo(p,t.center,w) || !viewers.every(e=>onGlass(e,p,w) &&
+          wrap(p.x-e.rect.x,w.width)>=3 && wrap(p.x-e.rect.x,w.width)<e.rect.cols-3 &&
+          wrap(p.y-e.rect.y,w.height)>=2 && wrap(p.y-e.rect.y,w.height)<e.rect.rows-2)) continue;
+      t.from=t.to;t.to=p;t.travel=travel;t.chew=0;
+      this.phase(t,'roam',now,travel);
+      return true;
+    }
+    return false;
+  }
   advance(t,now,writers) {
     if (t.phase==='prepare') {
       if (![...t.viewers].some(e=>e.ready)) {
@@ -234,10 +266,11 @@ export class Scavengers {
         t.row=this.grounds.open(t.id,t.center,t.stock,now);
         this.record('visitor.appear');
       }
-      const [min,max]={silk:[12000,22000],bloom:[10000,18000],lens:[18000,30000]}[t.kind];
-      const bites=t.left/(t.kind==='silk'?1:t.kind==='lens'?2:3);
-      t.beat=Math.min(4700,Math.max(1120,(max-4500)/Math.max(1,bites)));
-      t.linger=now+min-2100;t.stop=now+max-2100;
+      const {min,max,mouthful}=habits[t.kind];
+      t.mouthful=mouthful;
+      t.stop=now+1000*(min+(max-min)*this.random())-2100;
+      t.eatBy=t.stop-7000-this.random()*4000;
+      t.nextMeal=now+4000+this.random()*1400;
       this.phase(t,'rise',now,2200);
       return;
     }
@@ -248,28 +281,37 @@ export class Scavengers {
     }
     if (now<t.due) return;
     if (t.phase==='leave' || t.phase==='escape') return this.finish(t,now);
+    if (now>=t.stop) return this.phase(t,'leave',now,2100);
     if (t.phase==='seek') {
       if (now<t.due+300 && ![...t.viewers].some(e=>t.check && e.proof?.check===t.check)) return;
       const ate=this.bite(t,now,writers);
       if (!ate && !t.preview) this.record('visitor.skipped');
       t.choices=t.choices.filter(c=>!t.targets.includes(c));
-      const pause=Math.max(180,t.beat-(t.travel+t.chew));
-      this.phase(t,'rest',now,Math.min(pause,Math.max(0,t.stop-now),1100));
+      // Re-estimate from what fitted in the last mouthful. A strip of
+      // contiguous writing and a few scattered letters need different pauses.
+      t.mouthful=.55*t.mouthful+.45*t.targets.length;
+      const count=Math.ceil(t.left/t.mouthful);
+      const gap=(t.eatBy-now)/Math.max(count,1)-(t.kind==='lens'?3040:1960);
+      t.nextMeal=count && t.choices.length ? now+Math.max(330,gap*(.62+.53*this.random())) : Infinity;
+      this.rest(t,now);
       return;
     }
-    if (now<t.stop-(t.kind==='lens'?2850:t.kind==='bloom'?1800:1200) && t.left>0) {
+    if (t.phase==='shock') t.nextMeal=Math.max(t.nextMeal,now+1400);
+    if (now>=t.nextMeal && t.left>0 && now<t.eatBy-(t.kind==='lens'?2860:t.kind==='bloom'?1830:1220)) {
       const group=nextBite(this.world,t,[...t.viewers].filter(e=>e.ready),writers,now,this.random);
       if (group.length) {
         t.targets=group;t.from=t.to;t.to=point(group[0]);
-        const fast=t.kind==='silk' && t.beat<1750;
+        const fast=t.kind==='silk' && (t.eatBy-now)/t.left<2300;
         t.travel=t.kind==='lens'?1300:fast?450:740;
         t.chew=t.kind==='lens'?1560:fast?770:1090;
         this.phase(t,'seek',now,t.travel+t.chew);
         return;
       }
+      t.nextMeal=now+4500;
     }
-    if (t.left===0 && now<t.linger && t.phase!=='quiet') this.phase(t,'quiet',now,t.linger-now);
-    else this.phase(t,'leave',now,2100);
+    if (t.nextMeal<=now) t.nextMeal=Infinity;
+    if (t.phase==='rest' && this.stroll(t,now)) return;
+    this.rest(t,now);
   }
   tick() {
     const now=this.world.now(),eyes=[],writers=[];

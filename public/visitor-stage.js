@@ -154,7 +154,7 @@ export function createStage() {
     last=now;
     const {kind,travel,chew}=m;
     const age=m.age+delta,t=(m.elapsed+delta)/1000;
-    const rising=m.phase==='rise',jump=m.phase==='seek',escape=m.phase==='escape';
+    const rising=m.phase==='rise',jump=m.phase==='seek'||m.phase==='roam',escape=m.phase==='escape';
     const leaving=escape || m.phase==='leave',struck=escape||m.phase==='shock';
     const flatKind=kind==='bloom',lens=kind==='lens';
     const from=place(s,m.from),to=place(s,m.to);
@@ -190,7 +190,7 @@ export function createStage() {
     const since=t-(impacts.at(-1)??-10)-.26;
     const flinch=(bell(since,0,.39)+bell(since,.32,.9)*.47)*.91;
     const alarm=escape?(1-dive):impacts.length*.18;
-    const eating=jump && m.targets.every(valid);
+    const eating=m.phase==='seek' && m.targets.length>0 && m.targets.every(valid);
     const e=eating?clamp((age-travel)/chew)*1.13:0;
     const sniff=(.25+.22*sin(t*2.6))*(1-alarm)+.47*bell(e,0,1.11);
     const bite=ease(e,.31,.73)*(1-ease(e,1,1.13));
