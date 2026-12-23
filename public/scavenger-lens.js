@@ -4,7 +4,7 @@ import * as T from 'three';
 
 const fragmentShader=`
 varying vec2 page;
-uniform float reveal, reach, pull, gulp, shock, echo;
+uniform float reveal, reach, pull, gulp, shock, echo, dispersion;
 uniform vec4 pressure, strand;
 uniform vec2 wake, ripple;
 uniform vec4 motes[4]; // local position, radius and optical depth
@@ -71,7 +71,7 @@ void main(){
   drift+=axis*(sip*45.);
   drift*=1.045;
   vec2 bent=p+drift;
-  vec2 split=drift*(.0112+.007*rim);
+  vec2 split=drift*(.0112+.007*rim)*dispersion;
 
   // Most of the outline is empty. Only the dots become denser at the fold.
   float fade=smoothstep(0.,60.,min(min(p.x,800.-p.x),min(p.y,600.-p.y)));
@@ -132,6 +132,8 @@ void main(){
   vec4 green=texture2D(neighbors,uv);
   vec4 blue=texture2D(neighbors,uv+deltaUV);
   vec4 words=disperse(vec3(red.a,green.a,blue.a),vec3(red.r,green.g,blue.b));
+  // Keep a trace of the original ink where the three images separate.
+  if(dispersion>1.)words.rgb=mix(words.rgb,green.rgb,.35*green.a);
   color=mix(color,words.rgb,words.a);
   alpha=max(alpha,words.a);
 
@@ -586,7 +588,7 @@ export function makeLens(renderer,project){
   neighbors.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   const positions=Array.from({length:4},()=>new T.Vector2());
   const u={};
-  for(const key of ['reveal','reach','pull','gulp','shock','echo','count'])u[key]={value:0};
+  for(const key of ['reveal','reach','pull','gulp','shock','echo','count','dispersion'])u[key]={value:0};
   u.neighbors={value:neighbors};
   u.center={value:new T.Vector2()};u.axis={value:new T.Vector2()};
   u.wake={value:new T.Vector2()};u.ripple={value:new T.Vector2()};
@@ -610,6 +612,7 @@ export function makeLens(renderer,project){
   let last;
   return ({t,dt=0,up,dive,mealTime:e,swallow,motion,flinch,impacts,field})=>{
     const {food,remaining,first,map}=field;
+    u.dispersion.value=map?5:1;
     const key=JSON.stringify([map,first,remaining]);
     if(key!==last){
       pen.clearRect(0,0,512,128);pen.textAlign='center';pen.textBaseline='middle';
