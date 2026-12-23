@@ -70,6 +70,12 @@ function movement(){
   const u=clamp((s-.19)/flight),after=s-.19-flight;
   const anticip=bell(s,0,.19), land=bell(after,-.025,.14);
   const bounce=clamp((after-.08)/.19);
+  if(kind==='lens'){
+    const glide=ease(s,.035,flight+.435);
+    const drift=sin(PI*glide);
+    return {x:mix(at.x,to.x,glide)+drift*35*cos(to.yaw),z:mix(at.z,to.z,glide),
+      yaw:mix(at.yaw,to.yaw,ease(s,0,.58)),lift:49*drift,squash:0,lean:drift};
+  }
   if(kind==='fold'){
     const glide=ease(s,.04,flight+.30);
     const ripple=sin(PI*glide);
@@ -234,6 +240,7 @@ function paintHearts(){
 }
 function lettering(suck,wind){
   ink.clearRect(0,0,800,600);
+  if(kind==='lens')return;
   const font=map?40:42;
   ink.textAlign='center';ink.textBaseline='middle';
   ink.font='600 '+font+'px "AppleMyungjo","Nanum Myeongjo",serif';
@@ -312,6 +319,7 @@ function paint(dt=0){
   const sucking=!eat?0:kind==='fold'?ease(age,.64,.39):kind==='bloom'?ease(age,.77,.115):kind==='eclipse'?ease(age,.16,.94):
     kind==='som'?ease(age,.52,.57):clamp((age-.77)/.34)**2;
   mouth=model.render({kind,dt,t,mealTime:eat?age:0,target:food[destination()],up,dive,open,alarm,flinch,sniff,bite,impacts,leaving,
+    field:kind==='lens'?{food,remaining,first:destination(),map}:null,
     swallow:glint*glint,glyph:swallow,motion:movement(),burst});
   burst=0;
   lettering(sucking,bite);paintHearts();
@@ -346,6 +354,7 @@ const actions={
   silk:{...base,label:'검은 실로 뒤엉킨 먹실이 글자 사이를 뛰며 글자를 먹습니다'},
   fold:{...base,label:'접힌 옷자락을 펼쳐 글자를 감싸는 자락',jump:'살금살금',rise:'주름을 펴는 중',eat:'한 글자씩 쏙',escape:'잔뜩 웅크린 자락'},
   bloom:{...base,label:'꽃잎을 벌려 글자를 덥석 무는 와작',jump:'깡충깡충',rise:'꽃봉오리가 열리는 중',eat:'한입에 와작',escape:'팽그르르',rest:'꼭꼭 씹는 중'},
+  lens:{label:'주변 점과 글자의 획을 굴절시키는 아른',rise:'점 사이로 스미는 중',jump:'일렁이는 중',eat:'한 획씩 접히는 중',rest:'잔물결',escape:'흩어지는 중',hide:'여백 속으로'},
   som:{...base,label:'귀를 펄럭이는 보송이 눈을 하나 더 뜨고 글자를 먹습니다',escape:'눈을 가리고 숨는 중'},
   eclipse:{label:'궤도를 펼친 그믐이 글자를 별빛으로 바꿉니다',escape:'어둠 속으로',rise:'어둠이 열리는 중',jump:'글자 곁으로',eat:'별빛을 모으는 중',rest:'고요한 그믐',hide:'어둠 속으로'}
 };
@@ -358,6 +367,7 @@ function select(){
   $('model').hidden=flat;$('illustration').hidden=!flat;
   $(flat?'illustration':'model').setAttribute('aria-label',actions[kind].label);
   frame.dataset.kind=kind;
+  document.body.classList.toggle('lens',kind==='lens');
   start();
   if(paused)setPhase('watch');
   setPause(paused);

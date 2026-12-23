@@ -1,6 +1,7 @@
 // A single animated textile sculpture. Units are local to the miniature,
 // +Y is up, the page is y=0, the viewer looks slightly down from +Z.
 import * as T from 'three';
+import { makeLens } from './scavenger-lens.js';
 import { makeFold } from './scavenger-fold.js';
 import { makeBloom } from './scavenger-bloom.js';
 import { makeSom } from './scavenger-som.js';
@@ -400,7 +401,7 @@ export function makeScavenger(canvas,illustration){
   }
   const tip=new V(),anchor=new V();
   const eclipse=makeEclipse(illustration,project);
-  let som,fold,bloom;
+  let som,fold,bloom,lens;
   return {
     resize(width,height){
       renderer.setSize(width,height,false);
@@ -408,6 +409,10 @@ export function makeScavenger(canvas,illustration){
     },
     projectFood({x,z}){return project(new V(x,19,z));},
     render(state){
+      if(state.kind==='lens'){
+        lens??=makeLens(renderer,project);
+        return lens(state);
+      }
       if(state.kind==='fold'){
         fold??=makeFold(renderer,camera,project,paper);
         return fold(state);

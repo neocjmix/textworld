@@ -20,6 +20,9 @@ try {
     executablePath:process.env.CHROMIUM_PATH,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const page=await browser.newPage({...devices['iPhone 13'],deviceScaleFactor:2,reducedMotion:'no-preference'});
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',msg=>{
+    if(msg.type()==='error'&&/shader|webglprogram/i.test(msg.text()))errors.push(msg.text());
+  });
   page.on('websocket',ws=>errors.push(ws.url()));
   page.on('request',req=>{
     const path=new URL(req.url()).pathname;
@@ -52,12 +55,17 @@ try {
   await page.tap('#heart');await page.tap('#heart');
   await phase('escape');await phase('under');
   await phase('rise');await phase('watch');
-  for(const kind of ['fold','bloom','som','eclipse']){
+  for(const kind of ['fold','bloom','lens','som','eclipse']){
     await page.tap('#pause');
     await page.tap('#cast a[href="#'+kind+'"]');
     await page.waitForSelector('#cast a[href="#'+kind+'"][aria-current="true"]');
     const flat=kind==='eclipse'||kind==='bloom';
     assert.equal(await page.isVisible('#illustration'),flat);
+    assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('lens')),kind==='lens');
+    if(kind==='lens'){
+      await page.tap('#map');await page.tap('#large');
+      assert.equal(await page.getAttribute('#pause','aria-pressed'),'true');
+    }
     assert.equal(await page.isVisible('#model'),!flat);
     assert.equal(await page.inputValue('#word'),'산책');
     assert.equal(await page.getAttribute('#pause','aria-pressed'),'true');
@@ -71,5 +79,5 @@ try {
   await page.tap('#cast a[href="#silk"]');await phase('rise');
   assert.ok(await page.isVisible('#model'));
   assert.deepEqual(errors,[]);
-  console.log('PASS all five isolated previews, size, pause, two jumps, custom text, cleared paper, heart recoil, retreat, return');
+  console.log('PASS all six isolated previews, size, pause, two jumps, custom text, cleared paper, heart recoil, retreat, return');
 } finally { await browser?.close();await app?.close(); }
