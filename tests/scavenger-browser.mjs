@@ -35,25 +35,23 @@ try {
   assert.ok(await page.isHidden('#paper'));
   await page.fill('#word','산책');
   await page.tap('#feed');
+  await phase('jump');await phase('eat');
+  await phase('jump');
+  assert.equal(await page.getAttribute('#frame','data-swallowed'),'산');
   await phase('eat');await phase('rest');
   await page.tap('#pause');
-  // The only remaining ink is now on the belly.
-  const pixels=await page.evaluate(()=>{
+  assert.equal(await page.getAttribute('#frame','data-swallowed'),'책');
+  // The last glyph is now a texture on the 3D mesh. The paper is empty.
+  assert.ok(await page.evaluate(()=>{
     const c=document.querySelector('#ink'),g=c.getContext('2d');
-    const bytes=g.getImageData(0,0,c.width,c.height).data;
-    let inside=0,outside=0;
-    for(let i=3;i<bytes.length;i+=4)if(bytes[i]>100){
-      if((i>>2)%c.width < c.width*.64)inside++;else outside++;
-    }
-    return {inside,outside};
-  });
-  assert.ok(pixels.inside>10 && !pixels.outside, JSON.stringify(pixels));
-  await page.tap('#restart');await phase('rise');await phase('watch');
+    return !g.getImageData(0,0,c.width,c.height).data.some(byte=>byte);
+  }));
+  await page.tap('#restart');await phase('rise');await phase('jump');
   await page.tap('#heart');
   await page.waitForFunction(()=>document.getElementById('state').textContent.includes('하트'));
   await page.tap('#heart');await page.tap('#heart');
   await phase('escape');await phase('under');
   await phase('rise');await phase('watch');
   assert.deepEqual(errors,[]);
-  console.log('PASS isolated preview, size, pause, custom text, amber, heart recoil, retreat, return');
+  console.log('PASS isolated preview, size, pause, two jumps, custom text, cleared paper, heart recoil, retreat, return');
 } finally { await browser?.close();await app?.close(); }

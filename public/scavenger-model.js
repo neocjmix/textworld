@@ -22,6 +22,7 @@ void main(){
 // Model the sheen of a silk warp with long grazing highlights, fine raised
 // selvedges and a few cool dyed filaments between the black ones.
 const common = `
+uniform sampler2D letter;
 varying vec3 N,P,L;
 varying vec2 st;
 
@@ -62,7 +63,7 @@ const silk = `
   c=vec3(.046,.043,.061)+vec3(.115,.111,.123)*diffuse*(.3+.7*seed)
     +color*(sheen+fres*.16+edge*(.045+.21*sheen))*(1.+.24*fiber+.34*weave)
     +.018*fiber+.018*weave;
-  c*=.52+.48*smoothstep(-38.,60.,P.z);
+  c*=.58+.42*smoothstep(-65.,90.,L.y);
 `;
 const bone = `
   float v=st.x;
@@ -86,6 +87,8 @@ const glass = `
   c=mix(vec3(.25,.10,.03),vec3(.93,.595,.20),center);
   c+=vec3(.21,.24,.145)*exp(-6.*dot(q+vec2(.0,.31),q+vec2(.0,.31)));
   c*=.61+.39*smoothstep(.0,.9,1.-q.y);
+  vec2 tc=(q-vec2(0.,-.06))*vec2(.99,.72)+.5;
+  c=mix(c,vec3(.116,.051,.021),texture2D(letter,clamp(tc,0.,1.)).a);
   c+=.075*g+vec3(.16,.1,.02)*smoothstep(.77,.93,r);
   c+=vec3(.98,.94,.89)*.86*exp(-55.*dot((q-vec2(.42,.46))*vec2(.55,1.4),(q-vec2(.42,.46))*vec2(.55,1.4)));
   c+=.45*beam(n,vec3(-.7,.02,.79),80.)+.24*beam(n,vec3(-.28,-.69,.68),95.);
@@ -103,17 +106,18 @@ function cloth(parent) {
     const base=points.map(p=>new V(...p));
     const path=new T.CatmullRomCurve3(base.map(p=>p.clone()),false,'catmullrom',.49);
     data.push({base,path,w,loose,phase,rate:.74+rand()*1.15,bend:rand()*2-1,
-      spin:1.4+rand()*3.4,twist:rand()*2-1});
+      spin:1.4+rand()*3.4,twist:rand()*2-1,
+      nodes:loose>.8 ? base.map(()=>({p:new V(),v:new V()})) : null});
   };
   // Slanted loops over a soft oval. Cross the grain in both directions.
-  for(let i=0;i<34;i++){
+  for(let i=0;i<40;i++){
     const b=i*.824, a=rand()*.38-.14, rad=.97+rand()*.072;
     const skew=.2+.67*rand(),dir=i%2?-1:1;
     const pts=[];
     for(let j=0;j<=12;j++){
-      const t=j/12, ang=-.44+t*3.96, az=b+dir*skew*ang+.24*sin(ang*2.4+i);
+      const t=j/12, ang=-1.58+t*6.31, az=b+dir*skew*ang+.24*sin(ang*2.4+i);
       const x=cos(ang)*cos(az), y=sin(ang), z=cos(ang)*sin(az);
-      const r=rad+.043*sin(ang*3.6+b);
+      const r=rad+.035*sin(ang*3.6+b);
       pts.push([x*128*r+33*y,49+y*99*r+12*a,z*98*r]);
     }
     add(pts,19+rand()*17,0);
@@ -156,6 +160,17 @@ function cloth(parent) {
     const arc=loops[i%loops.length];
     add(arc.map(([x,y,z])=>[x+rand()*17-9,y+rand()*21-11,z+rand()*11-3]),.7+rand()*1.6,1.17);
   }
+  // The second flank and the underside are visible on turns and in flight.
+  for(let i=0;i<bands.length;i+=2) add(bands[i].map(([x,y,z])=>[x,y,-z]),23,.22);
+  for(let i=0;i<loops.length;i+=2) add(loops[i].map(([x,y,z])=>[x,y,-z]),i<5?4:10,1);
+  for(let i=0;i<7;i++){
+    const a=i*tau/7,pts=[];
+    for(let j=0;j<=10;j++){
+      const u=j/10,r=103+30*sin(u*5)-22*u,theta=a+u*1.26;
+      pts.push([r*cos(theta)-14,46-112*sin(2.5*u)+17*sin(8*u),r*sin(theta)]);
+    }
+    add(pts,15+rand()*7,.91);
+  }
   const geometry=new T.BufferGeometry(), count=data.length*(steps+1)*(across+1);
   const pos=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
   const normals=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
@@ -168,10 +183,24 @@ function cloth(parent) {
   const mesh=new T.Mesh(geometry,surface(silk));mesh.frustumCulled=false;parent.add(mesh);
   const edge=new V(),normal=new V(),dir=new V();
   const points=Array.from({length:steps+1},()=>new V());
-  return (t,flinch,alarm,dive,up,impact)=>{
+  const target=new V(), mat=new T.Matrix4(), inv=new T.Matrix4(), delta=new V();
+  let initialized=false;
+  return (t,flinch,alarm,dive,up,impact,dt,airborne)=>{
+    // Simulate in world space. Inertia acts in the old direction when
+    // the body turns. Keep the roots pinned; the tips have more slack.
+    parent.updateWorldMatrix(true,false);
+    mat.copy(parent.matrixWorld);
+    inv.copy(mat).invert();
+    const reset=!initialized || up<.18 || dive>.38;
+    initialized=true;
+    const stepsDt=Math.max(1,Math.ceil(dt*120));
+    const h=dt/stepsDt;
     let k=0;
-    for(const {base,path,w,loose,phase,rate,bend,spin,twist} of data){
-      const clock=t*rate+phase, wind=clock*.75+sin(t*1.7+phase);
+    for(const {base,path,w,loose,phase,rate,bend,spin,twist,nodes} of data){
+      // A different flutter rhythm per strip, with occasional fast ripples.
+      const beat=sin(2.35*t+phase)+.42*sin(5.19*t+spin);
+      const clock=t*(rate*1.71+.6)+phase+.71*beat+.19*sin(8*t*rate+phase);
+      const wind=clock*.81+sin(t*2.1+phase)+airborne*1.7;
       for(let j=0;j<base.length;j++){
         const p=base[j], f=j/(base.length-1), u=clock-f*5.8;
         const tip=loose*(.22+f*.96);
@@ -179,7 +208,7 @@ function cloth(parent) {
         // with its own inertia and settles after the snout has recoiled.
         const lag=impact-.16*f-.077*abs(bend);
         const whip=lag>0 && lag<1.4 ? sin(lag*14)*Math.exp(-lag*3.3) : 0;
-        const m=tip*(.91+alarm*.38)+.074;
+        const m=tip*(.86+alarm*.33+.14*beat)+.095;
         const x=p.x+m*(16*sin(u)+8*cos(.54*u+phase)+6*bend*sin(2.4*u))
           -flinch*tip*(10+14*sin(f*4+phase));
         const lift=flinch*tip*14+tip*alarm*17+tip*whip*47;
@@ -195,6 +224,29 @@ function cloth(parent) {
         const rise=loose>.8?max(0,1-up*2)*f:0;
         path.points[j].set((x+sin(phase+f*4+8*dive)*pull*50)*reach*(1-.38*follow)+coil*cos(curl+phase+f*6),
           y+coil*1.84+pull*34*sin(f*4+phase)+rise*63*abs(bend),z*reach+coil*sin(curl+phase+f*6));
+        if(nodes){
+          const {p:point,v}=nodes[j];
+          target.copy(path.points[j]).applyMatrix4(mat);
+          const soft=smooth(f)*(.85+.15*bend);
+          const omega=42-30*soft;
+          if(reset||!j){
+            point.copy(target);v.set(0,0,0);
+          }else for(let sub=0;sub<stepsDt;sub++){
+            delta.subVectors(target,point);
+            v.addScaledVector(delta,omega*omega*h);
+            v.y-=h*soft*950;
+            v.multiplyScalar(Math.exp(-h*omega*1.25));
+            point.addScaledVector(v,h);
+            // Bound extension as a strip pays out. A loose end may bounce
+            // once off the paper instead of passing through its surface.
+            delta.subVectors(point,target).clampLength(0,3+73*soft);
+            point.copy(target).add(delta);
+            if(point.y<2 && up>.96 && dive===0){
+              point.y=2;v.y=abs(v.y)*.22;v.x*=.81;v.z*=.81;
+            }
+          }
+          path.points[j].copy(point).applyMatrix4(inv);
+        }
       }
       for(let j=0;j<=steps;j++) path.getPoint(j/steps,points[j]);
       for(let j=0;j<=steps;j++){
@@ -244,14 +296,14 @@ function trumpet(parent){
   const end=new V(),start=new V(101,107,73);
   const path=new T.CubicBezierCurve3(start,new V(),new V(),end);
   const tangent=new V(),axis=new V(),other=new V(),vertical=new V(0,1,0),center=new V();
-  return (t,sniff,bite,flinch,alarm,swallow,up,dive)=>{
+  return (t,sniff,bite,flinch,alarm,swallow,up,dive,turn)=>{
     const fold=alarm+dive*.45;
     const recoil=flinch+fold, lift=1-up;
-    end.set(239 + 8*sin(t*1.8)+8*sniff+10*bite-57*recoil-48*lift,
-      83+8*sin(1.46*t)+6*sin(t*2.64)-10*sniff-8*bite+78*flinch+81*alarm+31*swallow+89*lift,
+    end.set(227 + 7*sin(t*1.8)+8*sniff+30*bite-57*recoil-48*lift,
+      72+8*sin(1.46*t)+6*sin(t*2.64)-20*sniff-49*bite+78*flinch+81*alarm+31*swallow+89*lift,
       151+13*cos(t*1.53)+9*flinch);
     path.v1.set(148,109+17*sin(t*1.2)+18*swallow+40*recoil,91);
-    path.v2.set(end.x-38+21*recoil,end.y+14+21*sniff-52*recoil-20*swallow,end.z-39-23*sniff);
+    path.v2.set(end.x-38-20*turn+21*recoil,end.y+11+13*sniff-52*recoil-20*swallow,end.z-39-19*sniff+34*turn);
     let k=0;
     for(const {along,r} of profile){
       path.getPoint(along,center);
@@ -285,11 +337,14 @@ function paper(parent,kind){
 
 export function makeScavenger(canvas){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'low-power'});
-  const scene=new T.Scene(),camera=new T.OrthographicCamera(-400,400,225,-225,1,1800);
-  camera.position.set(0,300,1250);
-  camera.lookAt(0,100,0);camera.updateMatrixWorld();
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(18,4/3,300,3600);
+  const distance=1860, tilt=.39;
+  camera.position.set(0,114+distance*sin(tilt),distance*cos(tilt));
+  camera.lookAt(0,114,0);camera.updateMatrixWorld();
   const body=new T.Group();
-  scene.add(body);
+  const mass=new T.Group();
+  scene.add(mass);mass.add(body);
+  body.position.y=-50;
   // The last coil comes out first and unspools after the rest is gone.
   const tail=new T.Mesh(new T.PlaneGeometry(1,1,4,72),surface(silk));
   tail.frustumCulled=false;scene.add(tail);
@@ -301,7 +356,7 @@ export function makeScavenger(canvas){
     const a=tail.geometry.attributes;
     for(let j=0;j<=72;j++){
       const f=j/72, angle=f*6+progress*5;
-      const r=active*(10+37*f)*length, x=-52+cos(angle)*r;
+      const r=active*(10+37*f)*length, x=cos(angle)*r;
       const y=(f*(1.07+.19*sin(angle-1.2))*150*length-12)*active;
       const z=sin(angle)*r+10;
       for(let k=0;k<5;k++){
@@ -320,41 +375,105 @@ export function makeScavenger(canvas){
   const dark='c=vec3(.041,.036,.05)+.068*max(0.,n.y)+.06*fres;';
   oval(9,50,-3,125,94,92,dark);
   const ribbons=cloth(body),horn=trumpet(body);
-  const port=oval(48,88,110,34,26,15,dark);
-  oval(48,88,116,29,21.5,14,'c=vec3(.17,.11,.067)*(.58+n.y*.42)+.31*beam(n,vec3(.15,.9,.42),11.);');
-  oval(48,88,122,25,18.5,14,glass);
   oval(101,107,72,24,23,22,dark);
+  // A letter seen through the amber follows the surface even in profile.
+  const stamp=document.createElement('canvas');
+  stamp.width=stamp.height=128;
+  const pen=stamp.getContext('2d'),label=new T.CanvasTexture(stamp);
+  let stamped=null;
+  for(const [x,z,a] of [[33,124,.16],[135,-46,1.96]]){
+    function pane(offset,w,h,code){
+      const mesh=oval(x+sin(a)*offset,85,z+cos(a)*offset,w,h,15,code);
+      mesh.rotation.y=a;
+      return mesh.material;
+    }
+    pane(0,37,29,dark);
+    pane(6,32,25,'c=vec3(.17,.11,.067)*(.58+n.y*.42)+.31*beam(n,vec3(.15,.9,.42),11.);');
+    pane(12,28,22,glass).uniforms.letter={value:label};
+  }
+
+  const puff=inkDrops(scene);
+  camera.fov=2*Math.atan(300/distance)*180/PI;
+  camera.updateProjectionMatrix();
   const point=new V();
-  const project=(v,local=true)=>{
-    point.copy(v); if(local)point.applyMatrix4(body.matrixWorld);
-    point.project(camera);
-    return {x:(1+point.x)*400,y:(1-point.y)*225};
-  };
-  const food=new V(235,10,140);
+  function project(v){
+    point.copy(v).project(camera);
+    return {x:(1+point.x)*400,y:(1-point.y)*300};
+  }
+  const tip=new V();
   return {
     resize(width,height){renderer.setSize(width,height,false);},
-    render({t,up,dive,alarm,flinch,sniff,bite,swallow,open,impact}){
+    projectFood({x,z}){return project(new V(x,19,z));},
+    render({dt,t,up,dive,alarm,flinch,sniff,bite,swallow,open,impact,glyph,motion,burst}){
+      if(glyph!==stamped){
+        stamped=glyph;
+        pen.clearRect(0,0,128,128);
+        pen.font='bold 92px serif';pen.textAlign='center';pen.textBaseline='middle';
+        pen.fillText(glyph,64,68,106);label.needsUpdate=true;
+      }
+      const {x,z,yaw,lift,squash,lean}=motion;
       const slow=.6*sin(t*2.57)+.4*cos(t*1.74);
-      const stretch=sin(t*1.24)*.024;
       const depth=1-up;
-      const bend=1-.14*depth-.42*dive;
-      body.position.set(-52+slow*4-24*flinch-14*alarm+13*bite,
-        3+2*slow-240*depth-248*dive+8*flinch,0);
-      body.rotation.set(.023*sin(t*2.1),.047*sin(t*1.3)-.034*sniff,
-        .026*sin(t*1.7)-.04*sniff+.16*flinch+.17*alarm-.23*dive);
-      body.scale.set((1-stretch-.09*alarm-.08*flinch)*bend,(1+stretch+swallow*.06+.13*alarm+.09*flinch)*bend,bend);
-      if(up && dive<1)ribbons(t,flinch,alarm,dive,up,impact);
-      const nose=horn(t,sniff,bite,flinch,alarm,swallow,up,dive);
+      const bend=.78*(1-.14*depth-.42*dive);
+      const height=1+.026*sin(t*3.24)+swallow*.065+.1*alarm+.08*flinch-squash;
+      const width=1/Math.sqrt(height);
+      const reach=slow*4-24*flinch-14*alarm+9*bite;
+      mass.position.set(x+cos(yaw)*reach,109*bend*height+lift-218*depth-220*dive,z-sin(yaw)*reach);
+      mass.rotation.set(.037*sin(t*2.1)-.48*lean,yaw+.056*sin(t*1.7)-.034*sniff,
+        .031*sin(t*1.7)-.04*sniff+.16*flinch+.17*alarm-.23*dive+lean,'YXZ');
+      mass.scale.set(width*bend,height*bend,width*bend);
+      if(up && dive<1)ribbons(t,flinch,alarm,dive,up,impact,dt,lift/120);
+      const nose=horn(t,sniff,bite,flinch,alarm,swallow,up,dive,smooth(-yaw*.56));
+      body.updateWorldMatrix(true,false);
+      tip.copy(nose).applyMatrix4(body.matrixWorld);
       tailPose(dive||up,!dive);
-      hole.scale.set(379*open,136*open,1);hole.position.set(-54,.12,4);
-      shade.scale.set(645*open,395*open,1);shade.position.set(-50,.1,16);
-      tipShade.scale.set(127*up*(1-dive),80*up*(1-dive),1);
-      tipShade.position.set(body.position.x+nose.x-8,.16,nose.z);
-      tipShade.material.uniforms.amount.value=.11*max(0,1-flinch-alarm-dive);
+      tail.position.set(x,0,z);
+      hole.scale.set(310*open,191*open,1);hole.position.set(x,.12,z);
+      const spread=1+lift*.002;
+      shade.scale.set(488*spread,352*spread,1);shade.position.set(x,.1,z);
+      shade.material.uniforms.amount.value=up*(1-dive)/(1+lift*.015);
+      tipShade.scale.set(119,84,1);
+      tipShade.position.set(tip.x,.16,tip.z);
+      tipShade.material.uniforms.amount.value=.18*max(0,1-tip.y/180);
       tipShade.visible=up>.91 && dive<.09;
       body.visible=up>0 && dive<1;
+      puff(dt,mass.position,up,dive,burst,lift);
       renderer.render(scene,camera);
-      return {mouth:project(nose),port:project(port.position),glyph:project(food,false)};
+      return project(tip);
     }
+  };
+}
+
+// Ink shed in flight stays in the scene as the creature bounds past it.
+function inkDrops(scene){
+  const rand=randomStream(431),dots=[],matrix=new T.Matrix4();
+  const mesh=new T.InstancedMesh(new T.SphereGeometry(1,12,8),
+    new T.MeshBasicMaterial({color:0x131118}),96);
+  scene.add(mesh);mesh.frustumCulled=false;
+  let credit=0;
+  return (dt,center,up,dive,burst,lift)=>{
+    if(up===0){dots.length=0;credit=0;}
+    if(up>.75 && dive<.3)credit+=dt*(36+lift*.11);
+    const n=Math.floor(credit);credit-=n;
+    for(let i=0;i<n+burst && dots.length<96;i++){
+      const a=tau*rand(),floor=i<burst && burst>=13;
+      const r=floor?65:108+rand()*28, v=55+rand()*(floor?287:121);
+      dots.push({x:center.x+r*cos(a),z:center.z+r*sin(a)-(floor?0:45),
+        y:floor?6:Math.max(8,center.y+rand()*144-64),
+        vx:cos(a)*v,vz:sin(a)*v,vy:109+rand()*(floor?190:207),
+        size:2.3+rand()**2*7.3,age:0,life:.43+.54*rand()});
+    }
+    let count=0;
+    for(let i=dots.length-1;i>=0;i--){
+      const p=dots[i];
+      p.age+=dt;
+      if(p.age>=p.life){dots.splice(i,1);continue;}
+      p.vy-=610*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+      const r=p.size*smooth(p.age/.09)*smooth((p.life-p.age)/.33);
+      if(p.y<r){p.y=r;p.vy=abs(p.vy)*.39;p.vx*=.71;p.vz*=.71;}
+      matrix.makeScale(r,r,r).setPosition(p.x,p.y,p.z);
+      mesh.setMatrixAt(count++,matrix);
+    }
+    mesh.count=count;mesh.instanceMatrix.needsUpdate=true;
   };
 }

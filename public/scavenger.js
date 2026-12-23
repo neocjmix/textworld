@@ -22,14 +22,13 @@ catch(e){ $('failed').hidden=false; document.querySelector('footer').hidden=true
 let map=false,rect,scale=1;
 function size(){
   const main=document.querySelector('main');
-  const width=Math.round(map?min(356,innerWidth*(1.04-.022*(meal.length-1)),main.clientHeight*1.76):
-    min(1250,innerWidth*(1.19-.05*(meal.length-1)),main.clientHeight*2.05));
-  const height=Math.round(width*450/800);
+  const width=Math.round(min(map?356:1250,innerWidth,main.clientHeight*1.43));
+  const height=Math.round(width*600/800);
   frame.style.width=width+'px';
   const dpr=min(2.6,max(1.4,devicePixelRatio),1690/width);
   const w=Math.round(width*dpr),h=Math.round(height*dpr);
   model.resize(w,h);ink.canvas.width=w;ink.canvas.height=h;
-  ink.setTransform(w/800,0,0,h/450,0,0);
+  ink.setTransform(w/800,0,0,h/600,0,0);
   air.canvas.width=innerWidth*dpr;air.canvas.height=innerHeight*dpr;
   air.setTransform(dpr,0,0,dpr,0,0);
   rect=frame.getBoundingClientRect();scale=width/800;
@@ -43,7 +42,54 @@ function setMap(value){
   size();paint();
 }
 const time=()=>performance.now()/1000;
-let t=1.1, phase='watch', age=0, flock=[], impacts=[], swallow='', meal=['꿈'], remaining=['꿈'];
+const home={x:-65,z:-29,yaw:.03};
+const stops=[
+  {x:100,z:-130,yaw:-.08},{x:-102,z:16,yaw:-1.89},
+  {x:83,z:127,yaw:-.27},{x:-156,z:-254,yaw:-1.92}
+];
+const food=stops.map(({x,z,yaw})=>model.projectFood({
+  x:x+(.78*245*cos(yaw)+.78*148*sin(yaw)),
+  z:z+(.78*148*cos(yaw)-.78*245*sin(yaw))
+}));
+let t=0, phase='rise', age=0, flock=[], impacts=[], swallow='', meal=letters(word.value), remaining=[];
+let at=home, trip=null, burst=0, first=0;
+const destination=()=> (first+meal.length-remaining.length)%stops.length;
+
+// Anticipate the turn, then conserve horizontal velocity until touchdown.
+// A shorter second arc and a damped wobble absorb the impact.
+function launch(){
+  const to=stops[destination()];
+  const distance=Math.hypot(to.x-at.x,to.z-at.z);
+  trip={to,elapsed:0,flight:min(.625,.41+distance*.00071)};
+  setPhase('jump');
+}
+function movement(){
+  if(!trip)return {...at,lift:0,squash:0,lean:0};
+  const {elapsed:s,flight,to}=trip;
+  const u=clamp((s-.19)/flight),after=s-.19-flight;
+  const anticip=bell(s,0,.19), land=bell(after,-.025,.14);
+  const bounce=clamp((after-.08)/.19);
+  const slide=u+.035*bell(after,0,.29);
+  const turn=ease(s,.03,flight+.08)+.04*bell(after,-.09,.33);
+  return {
+    x:mix(at.x,to.x,slide),z:mix(at.z,to.z,slide),yaw:mix(at.yaw,to.yaw,turn),
+    lift:4*u*(1-u)*flight**2*327+4*bounce*(1-bounce)*13,
+    squash:.23*anticip-.123*sin(PI*u)+.275*land-.052*sin(PI*bounce)+.067*bell(after,.24,.12),
+    lean:.22*sin(2*PI*u)-.11*anticip-.14*land+.061*sin(PI*bounce)
+  };
+}
+function travel(dt){
+  if(!trip)return;
+  const contact=.19+trip.flight;
+  const prev=trip.elapsed;
+  trip.elapsed+=dt;
+  if(prev<.19 && trip.elapsed>=.19)burst=14;
+  if(prev<contact && trip.elapsed>=contact)burst=22;
+  if(trip.elapsed>=contact+.36){
+    at=trip.to;trip=null;
+    if(phase==='jump')setPhase('eat');
+  }
+}
 let paused=matchMedia('(prefers-reduced-motion: reduce)').matches, last=time();
 let exitStart=0, lastImpact=-10, stress=0, held=0, glint=0, mouth, drawAgain=false;
 function setPhase(name){
@@ -64,6 +110,7 @@ function start(instant=false){
   word.value=meal.join('');
   remaining=meal.slice();swallow='';glint=0;
   impacts=[];flock=[];stress=0;held=0;lastImpact=-10;
+  at=home;trip=null;first=0;burst=0;
   drawAgain=instant;setPhase('rise');size();
 }
 function feed(){
@@ -72,6 +119,7 @@ function feed(){
   if(['under','hide','escape'].includes(phase))start(true);
   else{
     remaining=meal.slice();swallow='';drawAgain=true;
+    first=(trip?.to??at)===stops[0]?1:0;
     held=0;if(phase!=='rise')setPhase('watch');
   }
   size();setPause(false);
@@ -90,14 +138,14 @@ function react(){
   impacts=impacts.filter(u=>t-u<4);
   impacts.push(t);
   lastImpact=t;
-  held=1.04;
+  held=1.04;burst=11;
   if(impacts.length>=3){
     exitStart=stress;
     setPhase('escape');
   }
 }
 function advance(dt){
-  t+=dt;
+  t+=dt;travel(dt);
   impacts=impacts.filter(u=>t-u<4);
   for(const h of flock)if(!h.hit && t>=h.at){
     h.hit=true;h.tx=rect.left+mouth.x*scale;h.ty=rect.top+mouth.y*scale;
@@ -109,18 +157,18 @@ function advance(dt){
   stress=mix(stress,fleeing?1:impacts.length*.18,1-Math.exp(-dt*6));
   held=max(0,held-dt);
   const canEat=held===0&&!heartWaiting;
-  if(!['watch','eat','rest'].includes(phase)||canEat)age+=dt;
+  if(!trip && (!['watch','eat','rest'].includes(phase)||canEat))age+=dt;
   glint=max(0,glint-dt);
   switch(phase){
     case 'under':
-      if(age>1.35){remaining=meal.slice();drawAgain=false;setPhase('rise');}
+      if(age>1.35){remaining=meal.slice();at=home;first=0;drawAgain=false;setPhase('rise');}
       break;
     case 'rise': if(age>=1.65)setPhase('watch');break;
-    case 'watch': if(age>(drawAgain ? .4 : 4.9)&&canEat)setPhase('eat');break;
+    case 'watch': if(age>(drawAgain ? .26 : 1.26)&&canEat)launch();break;
     case 'eat':
       if(age>=1.13&&canEat){
-        swallow=remaining.shift();glint=1;
-        setPhase(remaining.length?'eat':'rest');
+        swallow=remaining.shift();glint=1;burst=9;drawAgain=true;
+        setPhase(remaining.length?'watch':'rest');
       }
       break;
     case 'rest': if(age>2.9&&canEat)setPhase('hide');break;
@@ -152,8 +200,8 @@ function paintHearts(){
     }
   }
 }
-function lettering({glyph,port},suck,up,dive){
-  ink.clearRect(0,0,800,450);
+function lettering(suck){
+  ink.clearRect(0,0,800,600);
   const draw=(text,x,y,pt,a=1,angle=0,color='#544d46')=>{
     if(!text||a<=0||pt<.5)return;
     ink.save();ink.translate(x,y);ink.rotate(angle);ink.globalAlpha=clamp(a);
@@ -161,49 +209,43 @@ function lettering({glyph,port},suck,up,dive){
     ink.textAlign='center';ink.textBaseline='middle';ink.fillStyle=color;
     ink.fillText(text,0,0,pt*1.13);ink.restore();
   };
-  const font=map?40:42, start=glyph.x-6;
+  const font=map?40:42;
   for(let i=remaining.length-1;i>=0;i--){
     const u=i===0?suck:0;
-    const base=start+i*font-min(1,i)*font*suck;
-    const dx=mix(base,mouth.x,u)+sin(u*PI)*12,dy=mix(glyph.y,mouth.y,u)-sin(u*PI)*9;
+    const glyph=food[(destination()+i)%food.length],base=glyph.x;
+    const dx=mix(base,mouth.x,u)+sin(u*PI)*14,dy=mix(glyph.y,mouth.y,u)-sin(u*PI)*17;
     const height=font*(1-u**2);
     draw(remaining[i],dx,dy,height,1-u**5,-.41*u);
     if(i===0 && u>0){
       ink.fillStyle='#655238';
       for(let j=0;j<24;j++){
         const q=(u+j*.618)%1, r=sin(PI*u)*(.85+j%4*.66);
-        const x=mix(start,mouth.x,q)+sin(j*217+q*4)*21*(1-q);
+        const x=mix(base,mouth.x,q)+sin(j*217+q*4)*21*(1-q);
         const y=mix(glyph.y,mouth.y,q)-sin(PI*q)*22+cos(j*47+u*4)*12*(1-q);
         ink.fillRect(x,y,r,r);
       }
     }
   }
-  if(swallow&&up>.9&&dive<.42){
-    ink.save();ink.translate(port.x,port.y);
-    if(glint>0){
-      const sun=ink.createRadialGradient(0,0,0,0,0,49);
-      sun.addColorStop(0,'rgba(255,209,60,'+glint*.64+')');
-      sun.addColorStop(1,'rgba(255,166,37,0)');ink.fillStyle=sun;ink.fillRect(-50,-50,100,100);
-    }
-    draw(swallow,0,1,21+4*glint,1-dive*2.4,sin(glint*8)*glint*.45,'#382212');ink.restore();
-  }
 }
-function paint(){
+function paint(dt=0){
   const rising=phase==='rise',eat=phase==='eat',escaping=phase==='escape',leaving=escaping||phase==='hide';
   const up=phase==='under'?0:rising?ease(age,.18,1.12):1;
   const dive=leaving?ease(age,escaping ? .52 : .15,escaping ? 1.38 : 1.54):0;
-  const open=phase==='under'?0:rising?ease(age,0,.62):leaving?1-ease(age,1.31,.69):1;
+  const open=phase==='under'?0:rising?ease(age,0,.5)*(1-ease(age,1.03,.61)):
+    leaving&&!trip?ease(age,0,.4)*(1-ease(age,1.31,.69)):0;
   const delay=t-lastImpact;
   const flinch=impacts.length?(bell(delay,0,.39)+bell(delay,.32,.58)*.47)*.91:0;
   const alarm=escaping?mix(exitStart,1,ease(age,0,.3))*(1-dive):stress;
   const sniff=(.25+.22*sin(t*2.6))*(1-alarm)+(eat ? .47*bell(age,0,1.11) : 0);
   const bite=eat?bell(age,.19,1.1):0;
-  const sucking=eat?ease(age,.34,.77):0;
-  const pose=model.render({t,up,dive,open,alarm,flinch,sniff,bite,impact:delay,swallow:glint*glint});
-  mouth=pose.mouth;
-  lettering(pose,sucking,up,dive);paintHearts();
+  const sucking=eat?ease(age,.27,.84):0;
+  mouth=model.render({dt,t,up,dive,open,alarm,flinch,sniff,bite,impact:delay,
+    swallow:glint*glint,glyph:swallow,motion:movement(),burst});
+  burst=0;
+  lettering(sucking);paintHearts();
+  if(frame.dataset.swallowed!==swallow)frame.dataset.swallowed=swallow;
   status(paused?'일시 정지':escaping?'깜짝 놀라 도망가는 중':phase==='under'?'땅속에 숨은 먹실':
-    held>0?'하트에 깜짝 놀란 먹실':rising?'땅을 뚫고 나오는 중':eat?'글자를 먹는 중':
+    held>0?'하트에 깜짝 놀란 먹실':rising?'땅을 뚫고 나오는 중':trip?'글자를 향해 폴짝':eat?'글자를 먹는 중':
     phase==='rest'?'오물오물':leaving?'땅속으로 돌아가는 중':'글자를 살피는 중');
   const away=leaving||phase==='under';
   if($('heart').disabled!==away)$('heart').disabled=away;
@@ -211,7 +253,7 @@ function paint(){
 function run(){
   const now=time();
   if(!paused&&!document.hidden){
-    advance(min(.08,now-last));paint();
+    const dt=min(.08,now-last);advance(dt);paint(dt);
   }
   last=now;requestAnimationFrame(run);
 }
@@ -225,4 +267,4 @@ pause.onclick=()=>setPause(!paused);
 $('restart').onclick=()=>{word.blur();start();setPause(false);};
 window.onresize=()=>{size();paint();};
 document.addEventListener('visibilitychange',()=>{last=time();});
-setPhase('watch');size();setPause(paused);requestAnimationFrame(run);
+start();setPause(paused);requestAnimationFrame(run);

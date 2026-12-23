@@ -21,15 +21,15 @@ svg{display:block;flex-shrink:0;width:20px;height:20px;fill:none;stroke:currentC
 .views button{height:33px;border-radius:20px;padding:0 17px;color:#736e64;font-size:14px}
 .views button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 5px #38290316,0 0 1px #463d2b22}
 main{position:relative;flex:1;min-height:0}
-#frame,#paper{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%)}
-#frame{aspect-ratio:800/450;pointer-events:none}
+#frame,#paper{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+#frame{aspect-ratio:800/600;pointer-events:none}
 canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #air{z-index:3;position:fixed}
 #failed{position:absolute;top:44%;width:100%;padding:0 20px;text-align:center}
 #paper{width:1px;height:1px}
 .text{position:absolute;white-space:nowrap;font:18px/26px "Apple SD Gothic Neo",sans-serif;letter-spacing:.35px;color:#2d498d}
 #stem{position:absolute;left:-22px;top:13px;width:1px;height:1px;overflow:visible;stroke-width:1.2;opacity:.84}
-.text:nth-child(1){top:95px;left:-64px}
+.text:nth-child(1){top:124px;left:-64px}
 .text:nth-child(2){right:30px;top:-214px;color:#931b48}
 .text:nth-child(3){left:207px;top:-95px;color:#872195}
 .text:nth-child(4){right:244px;top:62px;color:#306453}
@@ -69,7 +69,7 @@ p{margin:0;font-size:14px;letter-spacing:-.35px;color:#77746d;text-align:center;
   p{font-size:12px}#state{font-size:14px}
 }
 @media(max-width:355px){.brand span,.brand h1,label{display:none}#heart{padding:0 11px}}
-@media(max-height:725px){.text:nth-child(1){top:83px}.text:nth-child(2){top:-166px}.text{font-size:15px;line-height:21px}#paper,#frame{top:47%}#stem{transform:scale(.81);top:10px}}
+@media(max-height:725px){.text:nth-child(1){top:106px}.text:nth-child(2){top:-166px}.text{font-size:15px;line-height:21px}#paper,#frame{top:47%}#stem{transform:scale(.81);top:10px}}
 @media(max-height:610px){header{padding:8px 18px 0}footer{padding-bottom:12px;gap:3px}.tools{max-width:375px}form,#heart{height:49px}#feed{font-size:14px}#hint,.text{display:none}#state{font-size:13px}.player button{height:34px}}
 @media(max-height:420px){.player{position:fixed;bottom:15px;left:10px;gap:0}#state{display:none}.views button{height:27px}footer{padding-bottom:max(8px,env(safe-area-inset-bottom))}.tools{max-width:315px}#heart{padding:0 13px}}
 #heart:disabled{opacity:.5;cursor:default;transform:none}

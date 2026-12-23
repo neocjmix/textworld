@@ -25,7 +25,7 @@
       <div class="text">반쯤 읽은 책</div>
     </div>
     <div id="frame">
-      <canvas id="model" aria-label="검은 실로 뒤엉킨 먹실이 땅에서 올라와 글자를 먹습니다"></canvas>
+      <canvas id="model" aria-label="검은 실로 뒤엉킨 먹실이 땅에서 튀어나와 여러 글자 사이를 뛰며 글자를 먹습니다"></canvas>
       <canvas id="ink" aria-hidden="true"></canvas>
     </div>
     <div id="failed" role="alert" hidden>3D 화면을 열 수 없어요. WebGL 2를 지원하는 브라우저에서 열어 주세요.</div>
@@ -44,7 +44,7 @@
     <div class="tools">
       <form id="meal" autocomplete="off">
         <label for="word"><svg viewBox="0 0 24 24"><path d="m4 20 1.2-5L16.8 3.4a2 2 0 0 1 2.8 0l1 1a2 2 0 0 1 0 2.8L9 18.8ZM14.5 5.7l3.8 3.8"/></svg></label>
-        <input id="word" aria-label="먹일 글자, 최대 네 글자" value="꿈" placeholder="글자 입력" enterkeyhint="go" maxlength="64" spellcheck="false">
+        <input id="word" aria-label="먹일 글자, 최대 네 글자" value="별사탕" placeholder="글자 입력" enterkeyhint="go" maxlength="64" spellcheck="false">
         <button id="feed" type="submit">먹이 주기</button>
       </form>
       <button id="heart" aria-label="하트 보내기">
