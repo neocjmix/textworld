@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { wrap } from '../shared/world.js';
 import { viewRectangle } from './visibility.js';
+import { ScavengerSummons } from './scavenger-summons.js';
 import { FeedingGrounds, closeTo, chance, chooseKind, appetite, onGlass, pantry, sampleLetters, nextBite, edible, blankPair } from './scavenger-food.js';
 
 const KINDS=['silk','bloom','lens'];
@@ -31,6 +32,7 @@ export class Scavengers {
     this.grounds=new FeedingGrounds(world);
     this.eyes=new Map();
     this.trips=new Set();
+    this.summons=new ScavengerSummons(this);
     this.next=0;
   }
   drop(actor) {
@@ -159,6 +161,7 @@ export class Scavengers {
       this.unwatch(eye);
     }
     this.trips.delete(t);
+    this.summons.finish(t);
   }
   heart(actor,visitor) {
     const eye=this.eyes.get(actor), t=eye?.trip, now=this.world.now();
@@ -176,30 +179,40 @@ export class Scavengers {
     // Discard the interrupted instruction and its outstanding challenge.
     this.phase(t,flee?'escape':'shock',now,flee?2350:1130);
   }
-  attempt(group,now,writers) {
+  attempt(group,now,writers,call) {
     const first=group[0],{preview}=first;
-    const p=point(first.actor.peer),world=this.world;
-    const site=preview?{center:p,used:0,peak:0}:this.grounds.site(p,now);
-    if (!site || [...this.trips].some(t=>shares(t,first) &&
-        closeTo(t.center,site.center,world,47,23))) return;
-    const {choices,stock,limit}=pantry(world,site,group,writers,now);
-    if ((!preview && (stock<12 || limit<3)) || ((!preview || first.once) && choices.length<3)) return;
+    const p=call?.origin??point(first.actor.peer),world=this.world;
+    // Operators can choose a time and a place. They cannot override the
+    // neighbourhood's rest, food budget, protected writing or frame proofs.
+    let walkReason=call && !call.feed?'walk':undefined;
+    const site=preview?{center:p,used:0,peak:0}:walkReason?null:this.grounds.site(p,now);
+    if(!site && !call)return;
+    if(!site)walkReason??='rest';
+    const center=site?.center??p;
+    if ([...this.trips].some(t=>shares(t,first) && (closeTo(t.center,center,world,47,23) ||
+        call && closeTo(t.center,p,world,47,23)))) return;
+    const {choices,stock,limit}=site?pantry(world,site,group,writers,now):{choices:[],stock:0,limit:0};
+    if ((!preview && (stock<12 || limit<3)) || ((!preview || first.once) && choices.length<3)) {
+      if (!call) return;
+      walkReason??=stock>=12 && limit<3?'budget':'food';
+    }
     const samples=preview && choices.length<3 ? sampleLetters(world,first) : [];
     choices.push(...samples);
-    if (!choices.length) return;
+    if (!choices.length && !call) return;
     const last=first.actor.lastRehearsal;
-    const kind=first.pinned || (preview ? KINDS[(KINDS.indexOf(last)+1)%3] : chooseKind(this.random()));
-    const left=Math.min(choices.length,preview?Infinity:limit,appetite(this.random));
+    const kind=call?.kind || first.pinned || (preview ? KINDS[(KINDS.indexOf(last)+1)%3] : chooseKind(this.random()));
+    const left=walkReason?0:Math.min(choices.length,preview?Infinity:limit,appetite(this.random));
     const t={kind,preview,pinned:first.pinned,once:first.once,id:randomUUID(),epoch:world.epoch,phase:'prepare',start:now,due:now+15000,
-      center:site.center,stock,choices,left,samples:samples.map(ref),missing:[],hits:[],viewers:new Set(),
+      center,stock,choices,left,walkReason,samples:samples.map(ref),missing:[],hits:[],viewers:new Set(),
       to:p,step:0,targets:[]};
     // Begin beside food that someone can see. There is no countdown and
     // neither the menu nor the text of a future bite goes over the wire.
-    const [start]=nextBite(world,t,group,writers,now,this.random);
+    const start=call?p:nextBite(world,t,group,writers,now,this.random)[0];
     if (!start) return;
     t.to=t.from=point(start);
     this.trips.add(t);
     for (const eye of group) this.watch(eye,t,now);
+    return t;
   }
   hunt(eyes,now,writers) {
     // One exponential clock per cluster, irrespective of how many hands
@@ -295,14 +308,14 @@ export class Scavengers {
       t.born=now;
       if (t.preview) for (const eye of t.viewers) eye.actor.lastRehearsal=t.kind;
       else {
-        t.row=this.grounds.open(t.id,t.center,t.stock,now);
+        if (t.left) t.row=this.grounds.open(t.id,t.center,t.stock,now);
         this.record('visitor.appear');
       }
       const {min,max,mouthful}=habits[t.kind];
       t.mouthful=mouthful;
       t.stop=now+1000*(min+(max-min)*this.random())-2100;
       t.eatBy=t.stop-7000-this.random()*4000;
-      t.nextMeal=now+4000+this.random()*1400;
+      t.nextMeal=t.left?now+4000+this.random()*1400:Infinity;
       this.phase(t,'rise',now,2200);
       return;
     }
@@ -377,6 +390,7 @@ export class Scavengers {
       }
     }
     this.bearings(eyes);
+    this.summons.tick(eyes,now,writers);
     if (now>=this.next) {
       this.next=now+1000;
       if (eyes.length && !this.world.resizeJob) this.hunt(eyes,now,writers);

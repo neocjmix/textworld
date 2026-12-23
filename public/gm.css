@@ -9,3 +9,46 @@ select { flex: 1; min-width: 120px; border: 1px solid #c7ced5; border-radius: 10
 .file-button { display: inline-flex; align-items: center; margin: 0; padding: 10px 14px; background: #edf0f4; border-radius: 10px; font-size: 14px; cursor: pointer; }
 .file-button input { width: 1px; height: 1px; opacity: 0; position: absolute; }
 #message { white-space: pre-wrap; position: sticky; bottom: 8px; background: #fff; }
+#panel>* { min-width:0 }
+#panel nav { display:flex; padding:4px; border-radius:14px; background:#e6eaf0 }
+#panel nav a { flex:1; text-align:center; padding:11px 3px; text-decoration:none; color:#57667a; font-size:15px }
+#panel nav [aria-current] { color:#24354b; background:white; border-radius:11px; box-shadow:0 1px 4px #17263c16 }
+#message:empty { display:none }
+#call-options { margin:0; padding:0; border:none; min-width:0; width:100% }
+#summon-panel { color:#223448; word-break:keep-all }
+#summon-panel legend { font-size:18px; font-weight:800; padding:0; margin:0 0 14px }
+#summon-panel label { font-size:15px }
+.cast { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:0 0 24px }
+.cast label { position:relative; margin:0; cursor:pointer; -webkit-tap-highlight-color:transparent }
+.cast input { appearance:none; position:absolute; inset:0; cursor:inherit; border:none; margin:0; padding:0; width:100%; height:100%; min-width:0; opacity:0 }
+.cast span { display:grid; justify-items:center; gap:6px; padding:12px 0 10px; color:#4e5c6e; border:1px solid #d4dae3; border-radius:12px; font-size:13px }
+.cast svg { width:36px; height:36px; fill:none; stroke-linejoin:round }
+.cast :checked+span { color:#203951; background:#eef5fb; border-color:#375879; box-shadow:inset 0 0 0 1px #375879 }
+.cast :focus-visible+span { outline:3px solid #719cca; outline-offset:2px }
+#call-place,#call-address,#summon { width:100%; min-height:46px; color:inherit }
+#call-address { margin-top:8px }
+#summon { background:#273c55; color:white; margin-top:22px; min-height:50px; font-size:16px; border-radius:12px }
+.feed-option { display:flex; align-items:center; gap:9px; cursor:pointer; padding-top:19px; border-top:1px solid #e4e9ee }
+#feed { flex:none; width:20px; height:20px; padding:0; margin:0; min-width:0; accent-color:#9b4326 }
+.call-note { font-size:13px; color:#5f6f82; margin:7px 0 0 }
+#call-options:has(:checked#feed) #feed-note { color:#913813 }
+#call-options:has(:checked#feed) #summon { background:#994125 }
+#call-status:not([hidden]) + form:not([hidden]) { padding-top:20px; margin-top:20px; border-top:1px solid #e4e9ee }
+.call-title,#call-status .row { display:flex; align-items:center; gap:8px; justify-content:space-between }
+#call-state { font-size:18px }
+#call-time { font-size:14px; color:#4e647a; font-variant-numeric:tabular-nums }
+#call-detail { font-size:14px; margin:10px 0; line-height:1.6; white-space:pre-line }
+#call-map { font-size:15px; padding:12px 0 }
+@media (max-width:540px) {
+  main { padding:24px 16px 42px }
+  header { margin-bottom:20px }
+  header p { font-size:14px; margin:8px 0 }
+  h1 { font-size:30px }
+  #summon-panel { padding:20px 16px }
+  #panel { gap:14px }
+}
+@media (max-width:360px) {
+  .cast { gap:5px }
+  #call-place { padding:10px 5px }
+  #login { padding:14px }
+}

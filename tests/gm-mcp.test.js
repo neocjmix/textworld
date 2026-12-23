@@ -68,7 +68,7 @@ test('only an operator grant can edit the resident GM through the private ChatGP
   assert.equal((await request('/mcp',{...json({}),headers:{authorization:'Bearer '+renewed.json().access_token}})).status,401);
   const testClient=await connect('/mcp',agentTestToken);
   try {
-    const list=await client.listTools();assert.equal(list.tools.length,8);
+    const list=await client.listTools();assert.equal(list.tools.length,10);
     assert.ok(list.tools.every(tool=>tool.name.startsWith('gm_')));
     for (const name of ['gm_validate','gm_apply']) {
       const advertised=JSON.stringify(list.tools.find(t=>t.name===name).inputSchema);
@@ -77,6 +77,24 @@ test('only an operator grant can edit the resident GM through the private ChatGP
     assert.ok((await testClient.listTools()).tools.every(tool=>!tool.name.startsWith('gm_')));
     const tool=(name,args={})=>client.callTool({name,arguments:args});
     const current=(await tool('gm_read')).structuredContent;
+    assert.equal(current.scavenger.state,'idle');
+    for (const name of ['gm_summon','gm_dismiss']) {
+      const action=list.tools.find(t=>t.name===name);
+      assert.equal(action.annotations.readOnlyHint,false);
+      assert.equal(action.annotations.openWorldHint,true);
+    }
+    const call=(await tool('gm_summon',{kind:'lens',place:'seoul'})).structuredContent.scavenger;
+    assert.equal(call.state,'waiting');
+    assert.equal(call.kind,'lens');
+    assert.equal(call.feed,false);
+    assert.match(call.map,/^\/#x=\d+&y=\d+&at=/);
+    assert.equal((await tool('gm_summon')).isError,true);
+    const ongoing=(await tool('gm_read')).structuredContent;
+    assert.equal(ongoing.scavenger.id,call.id);
+    assert.equal(ongoing.mode,current.mode);
+    assert.equal(ongoing.revision,current.revision);
+    assert.equal((await tool('gm_dismiss',{id:call.id})).structuredContent.scavenger.state,'cancelled');
+    assert.equal((await tool('gm_summon',{place:'-1,-1'})).isError,true);
     const revision=current.revision, creatures=structuredClone(current.config.creatures);
     const trail={characters:['·','界','⁺'],selection:'sequence',every:[1,1]};
     creatures.glider={...creatures.glider,frames:[{rows:['#'],anchor:[0,0]}],frameMs:200,

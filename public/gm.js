@@ -3,9 +3,12 @@ import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirro
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { json } from '@codemirror/lang-json';
 import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
+import { scavengerPanel } from './gm-scavenger.js';
 
 const $ = id => document.getElementById(id);
 let key = '', pending = false, revision = 0, editor, appliedText = '';
+let timer, pollId=0;
+const calls=scavengerPanel(request,poll);
 async function request(command, extra = {}, stateOnly = false) {
   const response = await fetch('/api/gm' + (stateOnly ? '?state=1' : ''), {
     method: command ? 'POST' : 'GET', cache: 'no-store',
@@ -79,7 +82,9 @@ async function run(command, extra) {
   } catch (error) { $('message').textContent = error.message; }
   finally { if (command !== 'cancel') pending = false; }
 }
+$('key').onkeydown=event=>{if (event.key==='Enter' && !event.isComposing) $('connect').click();};
 $('connect').onclick = async () => {
+  $('connect').disabled=true;
   key = $('key').value; $('message').textContent = '';
   try {
     const state = await request();
@@ -89,7 +94,10 @@ $('connect').onclick = async () => {
       EditorView.lineWrapping, EditorView.updateListener.of(update => { if (update.docChanged) showRevision(); }),
     ] }) });
     load(state); $('key').value = ''; $('login').hidden = true; $('panel').hidden = false;
+    calls.update(state.scavenger,calls.version);
+    timer=setTimeout(poll,1000);
   } catch (error) { key = ''; $('message').textContent = error.message || '운영자 키를 확인해 주세요.'; }
+  finally { $('connect').disabled=false; }
 };
 document.querySelectorAll('[data-command]').forEach(button => button.onclick = () => run(button.dataset.command));
 document.querySelectorAll('[data-move]').forEach(button => button.onclick = () => {
@@ -110,7 +118,13 @@ $('apply').onclick = async () => {
   catch (error) { $('message').textContent = error.message; }
 };
 $('reload').onclick = async () => {
-  try { load(await request()); $('message').textContent = '적용된 설정을 열었습니다.'; }
+  const original=editor.state.doc;
+  try {
+    const state=await request();
+    if (editor.state.doc!==original) return;
+    load(state);
+    $('message').textContent = '적용된 설정을 열었습니다.';
+  }
   catch (error) { $('message').textContent = error.message; }
 };
 $('rollback').onclick = async () => {
@@ -128,12 +142,18 @@ $('import').onchange = async event => {
   event.target.value = '';
 };
 async function poll() {
+  if (!key || !editor) return;
+  clearTimeout(timer);
+  const id=++pollId,at=calls.version;
   let delay = 5000;
-  if (key && editor) try {
+  try {
     const state=await request(null,{},true);
+    if(id!==pollId)return;
+    calls.update(state.scavenger,at);
+    if ($('message').textContent==='연결을 확인해 주세요.') $('message').textContent='';
     render(state);
-    if (state.busy || state.observation?.state==='running') delay=700;
-  } catch { $('message').textContent='연결을 확인해 주세요.'; }
-  setTimeout(poll,delay);
+    if (calls.observing || state.busy || state.observation?.state==='running') delay=800;
+  } catch { if(id===pollId)$('message').textContent='연결을 확인해 주세요.'; }
+  if(id===pollId)timer=setTimeout(poll,delay);
 }
-setTimeout(poll,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});

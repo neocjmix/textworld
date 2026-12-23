@@ -414,7 +414,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     return () => listeners.delete(actor);
   } });
   const gm = gmToken ? createGMBot({ token: gmToken, random: gmRandom, world, runner, publish, territory: KOREA,
-    peers: actor => spatial.peersFor(actor), removeActor, presence,
+    peers: actor => spatial.peersFor(actor), removeActor, presence, summons:scavengers?.summons,
     visitors: () => [...clients.values()].filter(a=>a.horizon && !a.detached && !a.closed && !a.draining),
     onInvitation: () => measurements.record('activity.invitation'),
     createActor: (name, position) => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },

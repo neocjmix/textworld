@@ -39,7 +39,7 @@ async function form(req) {
 const consent = client => `<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Literally GM 연결</title>
 <style>html{font:16px system-ui;color:#242424}main{max-width:25rem;margin:12vh auto;padding:1.5rem}h1{font-size:1.5rem}p{line-height:1.6}input,button{display:block;width:100%;box-sizing:border-box;font:inherit;margin:.6rem 0 1.2rem;padding:.75rem;border:1px solid #aaa;border-radius:.65rem}button{background:#222;color:white}</style>
-<main><h1>${client}에 GM 연결</h1><p>${client === 'Claude Code' ? '이 컴퓨터에서 실행 중인 Claude Code가 연결을 요청했습니다. ' : ''}이 연결로 bot-0001의 행동 설정을 읽고 바꾸거나, 공개 월드에서 행동을 실행할 수 있습니다.</p>
+<main><h1>${client}에 GM 연결</h1><p>${client === 'Claude Code' ? '이 컴퓨터에서 실행 중인 Claude Code가 연결을 요청했습니다. ' : ''}이 연결로 bot-0001의 행동을 편집하고 실행하거나 공개 지도에 스캐빈저를 부르고 돌려보낼 수 있습니다. 식사를 허용하면 실제 글자가 사라질 수 있습니다.</p>
 <form method="post"><label>Literally 운영자 키<input name="key" type="password" required autocomplete="current-password"></label>
 <button>연결 허용</button></form></main></html>`;
 

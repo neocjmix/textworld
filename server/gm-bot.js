@@ -14,7 +14,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const problem = (message, status = 400) => Object.assign(new Error(message), { status });
 const shortest = (delta, size) => ((delta % size) + size + size / 2) % size - size / 2;
 
-export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null, visitors, onInvitation }) {
+export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null, visitors, onInvitation, summons }) {
   const spacing = !!territory && process.env.TEXTWORLD_AMBIENT_SPACE !== 'off';
   const invitations = visitors && territory && process.env.TEXTWORLD_INVITATIONS !== 'off' ? new Invitations(world,random) : null;
   const store = createGMConfigStore(world.db);
@@ -62,6 +62,7 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
     return result.status === 'completed';
   };
   const status = () => ({ online: !!actor && !actor.closed, mode, busy: active, activity: last,
+    scavenger:summons?.status()??{state:'off'},
     cursor: actor && { x: actor.peer.x, y: actor.peer.y }, world: { width: world.width, height: world.height },
     territory: territory && { ...territory, cells: area().bounds, pace: territoryPace(territory, world), inside: !!actor && area().has(actor.peer) },
     name: current.config.identity.name, identity: current.config.identity.id, revision: current.revision,
@@ -384,6 +385,10 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
   const inspect = () => ({ ...status(), config: current.config, versions: store.versions() });
   async function executeCommand(body) {
     try {
+      if(body?.command==='summon' || body?.command==='dismiss'){
+        if(closed || !summons)throw problem('스캐빈저 활동이 꺼져 있습니다.',503);
+        return {scavenger:summons.command(body,actor && !actor.closed?actor.peer:null)};
+      }
       if (!body || typeof body !== 'object' || Array.isArray(body)
         || Object.keys(body).some(key => !['command', 'text', 'dx', 'dy', 'config', 'revision', 'version', 'action','design','count','gapMs'].includes(key))) throw problem('잘못된 명령입니다.');
       const { command } = body;

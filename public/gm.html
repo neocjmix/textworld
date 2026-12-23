@@ -9,13 +9,51 @@
 </head>
 <body>
 <main>
-  <header><p class="eyebrow">Literally · GM</p><h1>GM 조종실</h1><p>공개 세계에서 움직임과 내용을 조정합니다.</p></header>
+  <header><p class="eyebrow">Literally · GM</p><h1 id="heading">GM 조종실</h1><p id="intro">공개 세계에서 움직임과 내용을 조정합니다.</p></header>
   <section id="login">
     <label for="key">운영자 키</label>
     <div class="row"><input type="password" id="key" autocomplete="off" placeholder="운영자 키 입력"><button id="connect">연결</button></div>
   </section>
   <div id="panel" hidden>
-    <section>
+    <nav aria-label="운영 도구">
+      <a href="#resident" id="resident-tab">상주 GM</a>
+      <a href="#scavenger" id="scavenger-tab">스캐빈저 호출</a>
+    </nav>
+    <section id="summon-panel" hidden>
+      <div id="call-status" hidden>
+        <div class="call-title"><strong id="call-state" role="status"></strong><span id="call-time"></span></div>
+        <p id="call-detail"></p>
+        <div class="row">
+          <a id="call-map" target="_blank" rel="noopener noreferrer" hidden>지도에서 보기 ↗</a>
+          <button id="dismiss" class="secondary" hidden>호출 취소</button>
+        </div>
+      </div>
+      <form id="call-form" autocomplete="off">
+        <fieldset id="call-options">
+          <legend>누구를 부를까요?</legend>
+          <div class="cast">
+            <label><input type="radio" name="kind" value="random" checked><span><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="5" width="22" height="22" rx="6" transform="rotate(-12 16 16)" fill="#fff" stroke="#405571" stroke-width="1.8"/><path d="M11 13Q10 9 15 9C20 8 21 13 18 15Q16 17 17 18M18 22v.2" stroke="#405571" stroke-width="2.8" stroke-linecap="round"/></svg>무작위</span></label>
+            <label><input type="radio" name="kind" value="silk"><span><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M4 18Q1 4 14 8C29 11 22 28 10 25S1 10 17 5T15 26Q2 26 8 14T20 23M10 12Q0 19 13 24T20 10Q3 2 6 20M20 16Q28 12 28 20M26 21L30 19" stroke="#272334" stroke-width="2.5"/><circle cx="15" cy="16" r="4" fill="#e7a53b"/></svg>먹실</span></label>
+            <label><input type="radio" name="kind" value="bloom"><span><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M16 2Q21 2 21 7Q31 3 26 14Q35 20 24 22Q26 32 16 26Q7 33 8 22Q-2 23 5 14Q1 5 11 7Q12 2 16 2" fill="#fc466c" stroke="#201427"/><circle cx="16" cy="16" r="9" fill="#ffda28" stroke="#201427"/><path d="M8 16Q16 5 24 16Q16 27 8 16" fill="white" stroke="#201427"/><circle cx="16" cy="16" r="4" fill="#322254"/></svg>와작</span></label>
+            <label><input type="radio" name="kind" value="lens"><span><svg aria-hidden="true" viewBox="0 0 32 32"><g fill="#798589"><circle cx="5" cy="11" r="1.2"/><circle cx="13" cy="6" r="1.5"/><circle cx="23" cy="7" r="1.3"/><circle cx="28" cy="21" r="1.2"/><circle cx="18" cy="26" r="1.5"/><circle cx="8" cy="24" r="1.3"/></g><path d="M3 18C10 26 11 5 20 15Q25 20 30 13" stroke="#283e4c" stroke-width="1.8" fill="none"/><circle cx="21" cy="16" r="1.7" fill="#db9945"/></svg>아른</span></label>
+          </div>
+          <label for="call-place">나타날 곳</label>
+          <select id="call-place">
+            <option value="last" disabled>이 기기에서 마지막으로 본 곳</option>
+            <option value="seoul" selected>서울 시청</option>
+            <option value="custom">지도 공유 주소 또는 좌표</option>
+            <option value="audience">누군가 보고 있는 곳</option>
+            <option value="gm">상주 GM의 현재 위치</option>
+          </select>
+          <input id="call-address" aria-label="지도 공유 주소 또는 좌표" placeholder="공유 주소 또는 3519,397" maxlength="2048" spellcheck="false" autocapitalize="none" hidden>
+          <p class="call-note" id="call-place-note"></p>
+          <label class="feed-option"><input id="feed" type="checkbox" aria-describedby="feed-note">실제 글자 먹기 허용</label>
+          <p class="call-note" id="feed-note"></p>
+          <button id="summon" type="submit">한 마리 부르기</button>
+        </fieldset>
+      </form>
+    </section>
+    <section data-resident>
       <div class="status"><span id="dot">●</span><strong id="activity">연결 중</strong><span id="position"></span></div>
       <div class="row"><button data-command="auto">자동 활동</button><button data-command="manual">직접 조종</button><button data-command="cancel" class="secondary">행동 중단</button></div>
       <p id="mode"></p>
@@ -34,7 +72,7 @@
       <div class="arrows"><button data-move="0,-4">↑</button><div><button data-move="-4,0">←</button><button data-move="0,4">↓</button><button data-move="4,0">→</button></div></div>
       <a id="visit" href="/">현재 위치의 지도 열기 ↗</a>
     </section>
-    <section>
+    <section data-resident>
       <h2>행동 설정</h2>
       <p id="revision"></p>
       <p class="hint">시간은 밀리초, 이동은 현재 위치에서의 칸 수입니다. 편집 내용은 적용하기 전까지 초안입니다.</p>
