@@ -9,8 +9,8 @@ uniform vec4 pressure, strand;
 uniform vec2 wake, ripple;
 uniform vec4 motes[4]; // local position, radius and optical depth
 uniform sampler2D veins;
-uniform sampler2D chair;
-uniform vec4 seat; // position, projected diameter and depth
+uniform sampler2D chair, tie;
+uniform vec4 seat, silkTile; // position, projected diameter and depth
 uniform vec2 center, axis, food[4];
 uniform sampler2D type, neighbors;
 uniform int count;
@@ -27,6 +27,18 @@ float grid(vec2 p,float pitch,float radius){
 vec4 disperse(vec3 coverage,vec3 ink){
   float a=max(coverage.r,max(coverage.g,coverage.b));
   return vec4(1.-(1.-ink)*coverage/max(a,.0001),a);
+}
+void miniature(sampler2D tile,vec4 pose,vec2 d,vec2 drift,float size,float light,
+               inout vec3 color,inout float alpha){
+  if(pose.z<=0.)return;
+  vec2 st=((d+pose.w*drift)/size-pose.xy)/pose.z;
+  // Keep mip gradients continuous across the edge of the transparent tile.
+  vec4 texel=texture2D(tile,st*vec2(1.,-1.)+.5);
+  float mask=1.-smoothstep(.45,.5,max(abs(st.x),abs(st.y)));
+  float opacity=texel.a*light*mask*(1.03-.86*pose.w);
+  float next=alpha+(1.-alpha)*opacity;
+  color=mix(color,texel.rgb/max(.001,texel.a),opacity/max(.0001,next));
+  alpha=next;
 }
 float glyph(int i,vec2 point){
   vec2 uv=point/64.+.5;
@@ -80,16 +92,8 @@ void main(){
     float veil=alpha+(1.-alpha)*dust;
     color=mix(color,vec3(.10,.32,.58),dust/max(veil,.0001));
     alpha=veil;
-    if(seat.z>0.){
-      vec2 st=((d+seat.w*drift)/size-seat.xy)/seat.z;
-      // Keep mip gradients continuous across the edge of the transparent tile.
-      vec4 sampleSeat=texture2D(chair,st*vec2(1.,-1.)+.5);
-      float mask=1.-smoothstep(.45,.5,max(abs(st.x),abs(st.y)));
-      float opacity=sampleSeat.a*light*mask*(1.03-.86*seat.w);
-      float next=alpha+(1.-alpha)*opacity;
-      color=mix(color,sampleSeat.rgb/max(.001,sampleSeat.a),opacity/max(.0001,next));
-      alpha=next;
-    }
+    miniature(chair,seat,d,drift,size,light,color,alpha);
+    miniature(tie,silkTile,d,drift,size,light,color,alpha);
     // Blend the ray offset along each arm. At the joint all three masks
     // must sample exactly the same ray, even during the gulp.
     vec2 joint=(d+motes[3].w*drift)/size-motes[3].xy;
@@ -424,15 +428,25 @@ function inclusions(u,trees){
   };
 }
 
-// A single empty plastic chair. Render it offscreen so it can pass behind
-// individual fibres and bend through the same moving field as the paper.
+// Render the two objects offscreen so they can pass behind individual
+// fibres and bend through the same moving field as the paper.
+function miniature(renderer,scene,camera,texture,resolution){
+  const target=new T.WebGLRenderTarget(resolution,resolution,{
+    generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
+  });
+  texture.value=target.texture;
+  return ()=>{
+    const previous=renderer.getRenderTarget();
+    renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(previous);
+  };
+}
+
 function makeChair(renderer,u){
   const seat=new T.Vector4(0,0,0,0);
   u.seat={value:seat};u.chair={value:null};
   if(new URLSearchParams(location.search).get('chair')==='0')return ()=>{};
-  const target=new T.WebGLRenderTarget(96,96,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
-  u.chair.value=target.texture;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(30,1,.1,20);
+  const paint=miniature(renderer,scene,camera,u.chair,96);
   camera.position.z=6;
   const chair=new T.Group();
   scene.add(chair);
@@ -477,8 +491,78 @@ function makeChair(renderer,u){
       +5*drift(.9*t),32+5*depth,.4-.1*depth);
     chair.rotation.set(.28+.19*Math.sin(.91*t),-.62+.75*Math.sin(.48*t+2.5),
       .4*Math.sin(.88*t+.4)+.24*drift(.6*t),'ZXY');
-    const previous=renderer.getRenderTarget();
-    renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(previous);
+    paint();
+  };
+}
+
+function makeTie(renderer,u){
+  const pose=new T.Vector4(0,0,0,0);
+  u.silkTile={value:pose};u.tie={value:null};
+  if(new URLSearchParams(location.search).get('tie')==='0')return ()=>{};
+  const scene=new T.Scene(),camera=new T.OrthographicCamera(-22,22,22,-22,.1,90);
+  camera.position.z=44;
+  const paint=miniature(renderer,scene,camera,u.tie,128);
+  const fabric=new T.ShaderMaterial({
+    side:T.DoubleSide,
+    vertexShader:`
+      varying vec2 weave;
+      varying vec3 N;
+      void main(){
+        weave=uv;
+        N=normalMatrix*normal;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 weave;
+      varying vec3 N;
+      void main(){
+        vec3 n=normalize(N);
+        float light=abs(dot(n,normalize(vec3(-.46,.45,1.))));
+        float stripe=smoothstep(.62,.75,cos(24.*weave.y-3.6*weave.x));
+        vec3 silk=mix(vec3(.045,.066,.16),vec3(1.,.73,.35),stripe);
+        gl_FragColor=vec4(silk*(.63+.37*light)+.14*pow(light,9.),1.);
+      }`
+  });
+  const rows=32,cols=6;
+  const blade=new T.PlaneGeometry(1,1,cols,rows);
+  const ribbon=new T.Mesh(blade,fabric);
+  ribbon.frustumCulled=false;scene.add(ribbon);
+  const knotShape=new T.CylinderGeometry(4.2,2.1,4.9,4);
+  // Only a sliver of the striped fabric wraps around the knot.
+  const uv=knotShape.attributes.uv;
+  for(let i=0;i<uv.count;i++)uv.setY(i,.12+.135*uv.getY(i));
+  const knot=new T.Mesh(knotShape,fabric);
+  knot.rotation.y=Math.PI/4;knot.scale.z=.56;
+  knot.position.set(0,12.6,0);scene.add(knot);
+  const vertices=blade.attributes.position;
+  return t=>{
+    const depth=Math.sin(.74*t+2.1);
+    pose.set(-44+19*Math.sin(.65*t-1.1)+6*drift(.6*t),16+13*Math.sin(.83*t+.8),
+      45+6*depth,.38-.105*depth);
+    scene.rotation.z=.58*Math.sin(.76*t+.25)+.31*drift(t*.54);
+    // Integrate a unit tangent down the cloth so a passing bend doesn't
+    // stretch the silk. The free end trails and twists behind the knot.
+    let x=0,y=10.7,z=0;
+    for(let j=0;j<=rows;j++){
+      const f=j/rows,phase=2.1*t-5.6*f;
+      const bend=(.18+.51*f)*Math.sin(phase)+.26*drift(t*.89-f);
+      const pitch=.42*Math.sin(phase+.8),twist=.88*Math.sin(t*1.52-3.4*f);
+      const c=Math.cos(bend),s=Math.sin(bend);
+      if(j){
+        x+=24/rows*s*Math.cos(pitch);
+        y-=24/rows*c*Math.cos(pitch);
+        z+=24/rows*Math.sin(pitch);
+      }
+      const width=(1.34+3.05*f)*(1-ease(f,.85,1));
+      for(let k=0;k<=cols;k++){
+        const lateral=(2*k/cols-1)*width;
+        const across=lateral*Math.cos(twist);
+        vertices.setXYZ(j*(cols+1)+k,x+c*across,y+s*across,
+          z+lateral*Math.sin(twist)-.08*lateral*lateral);
+      }
+    }
+    vertices.needsUpdate=true;blade.computeVertexNormals();
+    paint();
   };
 }
 
@@ -511,6 +595,7 @@ export function makeLens(renderer,project){
   u.veins={value:veins.texture};
   const advanceMotes=inclusions(u,trees);
   const paintChair=makeChair(renderer,u);
+  const paintTie=makeTie(renderer,u);
   const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthWrite:false,depthTest:false,
     vertexShader:`varying vec2 page;
@@ -562,6 +647,7 @@ export function makeLens(renderer,project){
     if(up>0&&(dt||reset)){
       veins.paint(t);
       paintChair(t);
+      paintTie(t);
     }
     renderer.render(scene,camera);
     return {x:cx,y:cy};
