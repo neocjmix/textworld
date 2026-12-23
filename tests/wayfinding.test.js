@@ -112,7 +112,7 @@ test('a single matching release may lose momentum without targeting another hand
   s.agents.clear();s.peers.set('two',{id:'two',x:3,y:4});assert.equal(coast(),220);
 });
 
-test('the rim fits the whole tag and keeps the nib the same distance from each outline', async () => {
+test('a solo arrow stays centered and other arrows clear the caption, controls and screen edge', async () => {
   const {rimWidth, rimX, rimY, rimCaption, tipDistance} = await import('../public/rim-indicator.js');
   assert.deepEqual([1,2,9,10,99,100,1000].map(count=>rimCaption({count})), ['', '2', '9', '10', '99', '99+', '99+']);
   const subjects = [{count:1}, {count:2}, {count:23}, {count:104}, {label:'서울'}, {label:'남산서울타워'}];
@@ -122,8 +122,8 @@ test('the rim fits the whole tag and keeps the nib the same distance from each o
     const {x,y,angle}=edgePosition({dx:Math.cos(theta),dy:Math.sin(theta)},size,holes,rimX(subject),rimY);
     const width=rimWidth(subject), distance=tipDistance(width,angle);
     const dx=Math.cos(angle)*distance, dy=Math.sin(angle)*distance;
-    const normal=Math.hypot(Math.max(0, Math.abs(dx)-(width-20)/2), dy);
-    assert.ok(Math.abs(normal-15)<.001);
+    if (subject.count===1) assert.equal(distance,0);
+    else assert.ok(Math.abs(Math.max(Math.abs(dx)-width/2, Math.abs(dy)-7)-6)<.001);
     assert.ok(x+dx>=6 && y+dy>=6 && x+dx<=size.width-6 && y+dy<=size.height-6);
     assert.ok(x+dx<=322 || y+dy>=217);
   }

@@ -60,15 +60,16 @@ try {
   assert.ok(first.people.some(p => p.count === 1 && p.y < 40));
   await reader.locator('.place.rim .rim-tag').first().waitFor({ state:'visible', timeout:4000 });
   const tags = await reader.evaluate(() => [...document.querySelectorAll('.rim-sign:not([hidden]) .rim-tag')].map(tag => {
-    const r = tag.getBoundingClientRect(), icon = tag.querySelector('b').getBoundingClientRect();
+    const r = tag.getBoundingClientRect(), style = getComputedStyle(tag);
     return { person:tag.parentElement.classList.contains('bearing'), text:tag.textContent,
-      height:r.height, hasIcon:icon.width>0 && icon.height>0,
+      plain:!tag.querySelector('b') && style.backgroundColor==='rgba(0, 0, 0, 0)' && style.boxShadow==='none',
+      fits:tag.lastChild.scrollWidth<=tag.lastChild.clientWidth,
       passes:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.id === 'field',
       arrow:getComputedStyle(tag.querySelector('i'),'::after').borderTopWidth };
   }));
   assert.deepEqual(tags.filter(t=>t.person).map(t=>t.text).sort(),['','2']);
   assert.ok(tags.some(t=>!t.person && t.text));
-  assert.ok(tags.every(t=>t.height===20 && t.hasIcon && t.passes && t.arrow===tags[0].arrow));
+  assert.ok(tags.every(t=>t.plain && t.fits && t.passes && t.arrow===tags[0].arrow));
   await take(reader, '01-bearings');
   await reader.locator('#overview-toggle').click();
   await reader.waitForFunction(() => window.textworld.inspect().overview.progress > .95);

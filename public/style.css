@@ -388,24 +388,18 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .profile-toggle input:checked::after { transform: translateX(16px); }
 .profile-toggle input:focus-visible { outline: 2px solid #202020; outline-offset: 2px; }
 
-/* The rim uses one paper tag. Keep the hand beside the number, even when
-   several people share a direction. All marks pass taps through to the map. */
+/* Edge directions pass taps through to the map. */
 #wayfinding { position: absolute; inset: 0; overflow: hidden; pointer-events: none; user-select: none; }
 .rim-sign { position: absolute; top: 0; left: 0; opacity: .92; }
-.rim-tag { position: absolute; top: -10px; height: 20px; border-radius: 10px;
-  display: flex; align-items: center; justify-content: center; gap: 5px;
-  background: var(--paper); background: color-mix(in srgb, currentColor 5%, var(--paper));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent); }
-.rim-tag b { flex: none; width: 5px; height: 10px; border-radius: 1px; background: currentColor; }
-.rim-tag small { display: block; max-width: 98px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+.rim-tag { position: absolute; top: -7px; height: 14px; text-align: center; }
+.rim-tag small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font: 600 11px/14px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .rim-tag small:empty { display: none; }
 .rim-tag i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
-.rim-tag i::after { content: ""; position: absolute; box-sizing: border-box; width: 6px; height: 6px; left: -4.5px; top: -3px;
+.rim-tag i::after { content: ""; position: absolute; box-sizing: border-box; width: 7px; height: 7px; left: -5px; top: -3.5px;
   transform: rotate(45deg); border-top: 1.5px solid; border-right: 1.5px solid; }
 .bearing.distant, .place.rim { opacity: .84; }
 .place.rim { color: #506368; }
-.place.rim b { width: 7px; height: 7px; border: 1px solid; border-radius: 0; background: transparent; }
 @media (prefers-reduced-motion: no-preference) {
   .rim-sign { animation: bearing-in .16s ease-out; }
   @keyframes bearing-in { from { opacity: 0; } }
@@ -472,8 +466,6 @@ svg.trace-mark.sprig.fresh-reply path[fill-opacity] { fill-opacity:.66; }
 
 /* In a full row the tip still points to the other hand. */
 .bearing.over-ink { opacity:.56; }
-.bearing.over-ink .rim-tag { background: transparent; box-shadow: none; }
-.bearing.over-ink b { width: 3px; height: 7px; }
 
 /* Let the outside of a line pass under the controls while reading on a drag.
    Do not resize the target or change hit testing. */
