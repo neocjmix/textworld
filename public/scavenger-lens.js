@@ -9,6 +9,8 @@ uniform vec4 pressure, strand;
 uniform vec2 wake, ripple;
 uniform vec4 motes[4]; // local position, radius and optical depth
 uniform sampler2D veins;
+uniform sampler2D chair;
+uniform vec4 seat; // position, projected diameter and depth
 uniform vec2 center, axis, food[4];
 uniform sampler2D type, neighbors;
 uniform int count;
@@ -19,6 +21,12 @@ float grid(vec2 p,float pitch,float radius){
   vec2 d=mod(p+pitch*.5,pitch)-pitch*.5;
   float aa=clamp(.58*length(fwidth(p)),.36,1.45);
   return 1.-smoothstep(radius-aa,radius+aa,length(d));
+}
+// A white paper background shows a different ink coverage in each channel.
+// Recombine into a single transparent layer so bare paper stays transparent.
+vec4 disperse(vec3 coverage,vec3 ink){
+  float a=max(coverage.r,max(coverage.g,coverage.b));
+  return vec4(1.-(1.-ink)*coverage/max(a,.0001),a);
 }
 float glyph(int i,vec2 point){
   vec2 uv=point/64.+.5;
@@ -49,16 +57,19 @@ void main(){
   vec2 throat=d-axis*(range*(.81-.49*pull));
   float sip=exp(-dot(throat,throat)/5400.)*reach;
   drift+=axis*(sip*45.);
+  drift*=1.045;
   vec2 bent=p+drift;
+  vec2 split=drift*(.008+.005*rim);
 
   // Most of the outline is empty. Only the dots become denser at the fold.
   float fade=smoothstep(0.,60.,min(min(p.x,800.-p.x),min(p.y,600.-p.y)));
-  float dotInk=grid(bent-vec2(12.,6.),24.,1.44);
+  vec2 paper=bent-vec2(12.,6.);
+  vec3 dotInk=vec3(grid(paper-.58*split,24.,1.44),grid(paper,24.,1.44),grid(paper+.58*split,24.,1.44));
   float density=sat(.26+.25*wide+.32*rim+.44*wave);
-  float coverage=dotInk*density*fade;
   float sheen=.043*gauss(edge/7.)*reveal*sat(n.y-n.x+pressure.z*.044);
-  vec3 color=mix(vec3(.38,.38,.36),vec3(.17,.22,.27),wide);
-  float alpha=max(sheen,coverage);
+  vec4 dots=disperse(max(vec3(sheen),dotInk*density*fade),mix(vec3(.38,.38,.36),vec3(.17,.22,.27),wide));
+  vec3 color=dots.rgb;
+  float alpha=dots.a;
 
   // Sample each inclusion in the same bent coordinates as the paper, at
   // its own depth. This refracts the edges and threads as well as the centre.
@@ -67,8 +78,18 @@ void main(){
     vec2 suspended=(d+.44*drift)/size;
     float dust=texture2D(veins,suspended/256.+.5).a*light;
     float veil=alpha+(1.-alpha)*dust;
-    color=mix(color,vec3(.17,.43,.66),dust/max(veil,.0001));
+    color=mix(color,vec3(.10,.32,.58),dust/max(veil,.0001));
     alpha=veil;
+    if(seat.z>0.){
+      vec2 st=((d+seat.w*drift)/size-seat.xy)/seat.z;
+      // Keep mip gradients continuous across the edge of the transparent tile.
+      vec4 sampleSeat=texture2D(chair,st*vec2(1.,-1.)+.5);
+      float mask=1.-smoothstep(.45,.5,max(abs(st.x),abs(st.y)));
+      float opacity=sampleSeat.a*light*mask*(1.03-.86*seat.w);
+      float next=alpha+(1.-alpha)*opacity;
+      color=mix(color,sampleSeat.rgb/max(.001,sampleSeat.a),opacity/max(.0001,next));
+      alpha=next;
+    }
     // Blend the ray offset along each arm. At the joint all three masks
     // must sample exactly the same ray, even during the gulp.
     vec2 joint=(d+motes[3].w*drift)/size-motes[3].xy;
@@ -101,8 +122,12 @@ void main(){
   }
 
   // Background strokes and dots move together, even at the crest.
-  vec2 uv=(bent-vec2(128.,160.))/vec2(512.,256.);
-  vec4 words=texture2D(neighbors,vec2(uv.x,1.-uv.y));
+  vec2 uv=(bent-vec2(128.,416.))/vec2(512.,-256.);
+  vec2 deltaUV=split/vec2(512.,-256.);
+  vec4 red=texture2D(neighbors,uv-deltaUV);
+  vec4 green=texture2D(neighbors,uv);
+  vec4 blue=texture2D(neighbors,uv+deltaUV);
+  vec4 words=disperse(vec3(red.a,green.a,blue.a),vec3(red.r,green.g,blue.b));
   color=mix(color,words.rgb,words.a);
   alpha=max(alpha,words.a);
 
@@ -219,10 +244,10 @@ function makeVeins(renderer,camera,trees){
   const strokes=trees.map(({links,stem})=>links.concat(stem));
   // Use the spare alpha channel for dust in the same refraction pass.
   // Incline several rings and stagger their phases around a common axis.
-  const dust=Array.from({length:23},(_,i)=>({
+  const dust=Array.from({length:29},(_,i)=>({
     phase:i*2.4,rate:.46+.19*Math.sin(i*4.3),radius:28+(i*37)%64,
     tilt:.87+.38*Math.sin(i*2.1),height:21*Math.cos(i*1.3),
-    width:.65+.23*Math.sin(i*2.9)
+    width:.34+1.18*Math.pow(.5+.5*Math.sin(i*2.9),1.65)
   }));
   const count=strokes.reduce((n,tree)=>n+tree.length,dust.length);
   geometry.instanceCount=count;
@@ -270,7 +295,7 @@ function makeVeins(renderer,camera,trees){
         float s=r/(.69*(width*.73+blur));
         float coverage=exp(-s*s)*width/(width+.46*blur);
         float grain=r/(width+.38);
-        float opacity=exp(-grain*grain)*(.16+.53*focus);
+        float opacity=exp(-grain*grain)*(.26+.62*focus);
         gl_FragColor=vec4(dye.rgb*coverage*(.46+.54*focus),dye.a*opacity);
       }`
   });
@@ -399,6 +424,64 @@ function inclusions(u,trees){
   };
 }
 
+// A single empty plastic chair. Render it offscreen so it can pass behind
+// individual fibres and bend through the same moving field as the paper.
+function makeChair(renderer,u){
+  const seat=new T.Vector4(0,0,0,0);
+  u.seat={value:seat};u.chair={value:null};
+  if(new URLSearchParams(location.search).get('chair')==='0')return ()=>{};
+  const target=new T.WebGLRenderTarget(96,96,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
+  u.chair.value=target.texture;
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(30,1,.1,20);
+  camera.position.z=6;
+  const chair=new T.Group();
+  scene.add(chair);
+  const plastic=new T.ShaderMaterial({
+    vertexShader:`
+      varying vec3 N;
+      void main(){
+        N=normalMatrix*normal;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 N;
+      void main(){
+        vec3 n=normalize(N);
+        float light=max(0.,dot(n,normalize(vec3(-.45,.82,.53))));
+        float gloss=pow(max(0.,dot(n,normalize(vec3(-.29,.41,1.)))),18.);
+        vec3 red=mix(vec3(.55,.036,.047),vec3(1.,.22,.125),light);
+        gl_FragColor=vec4(red+.38*gloss,1.);
+      }`
+  });
+  function panel(width,height,depth,x,y,z){
+    const mesh=new T.Mesh(new T.BoxGeometry(width,height,depth),plastic);
+    mesh.position.set(x,y,z);chair.add(mesh);
+    return mesh;
+  }
+  panel(1.16,.13,1.04,0,-.045,0);
+  for(const x of [-1,1]){
+    for(const z of [-1,1]){
+      const leg=panel(.13,1.02,.14,.515*x,-.56,.455*z);
+      leg.rotation.set(-.11*z,0,.11*x);
+    }
+    panel(.135,1.12,.12,.51*x,.48,-.50).rotation.x=-.13;
+    panel(.105,.38,.12,.51*x,.18,.27).rotation.x=-.12;
+    panel(.14,.105,.86,.51*x,.37,-.105).rotation.x=.055;
+    panel(.105,.62,.08,.185*x,.59,-.515).rotation.x=-.13;
+  }
+  panel(1.14,.21,.12,0,.96,-.565).rotation.x=-.13;
+  panel(1.10,.12,.095,0,.30,-.48).rotation.x=-.13;
+  return t=>{
+    const depth=Math.sin(.68*t-.3);
+    seat.set(41*Math.cos(.46*t-.18)+7*drift(.53*t),-38+15*Math.sin(.56*t+3)
+      +5*drift(.9*t),32+5*depth,.4-.1*depth);
+    chair.rotation.set(.28+.19*Math.sin(.91*t),-.62+.75*Math.sin(.48*t+2.5),
+      .4*Math.sin(.88*t+.4)+.24*drift(.6*t),'ZXY');
+    const previous=renderer.getRenderTarget();
+    renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(previous);
+  };
+}
+
 export function makeLens(renderer,project){
   const scene=new T.Scene(),camera=new T.Camera();
   const atlas=document.createElement('canvas');
@@ -427,6 +510,7 @@ export function makeLens(renderer,project){
   const veins=makeVeins(renderer,camera,trees);
   u.veins={value:veins.texture};
   const advanceMotes=inclusions(u,trees);
+  const paintChair=makeChair(renderer,u);
   const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthWrite:false,depthTest:false,
     vertexShader:`varying vec2 page;
@@ -475,7 +559,10 @@ export function makeLens(renderer,project){
     u.gulp.value=swallow*ease(1-Math.sqrt(swallow),0,.14);u.reach.value=reach;u.pull.value=pull;
     u.count.value=remaining.length;
     advanceMotes(t,dt,reset);
-    if(up>0&&(dt||reset))veins.paint(t);
+    if(up>0&&(dt||reset)){
+      veins.paint(t);
+      paintChair(t);
+    }
     renderer.render(scene,camera);
     return {x:cx,y:cy};
   };
