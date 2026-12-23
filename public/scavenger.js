@@ -70,6 +70,18 @@ function movement(){
   const u=clamp((s-.19)/flight),after=s-.19-flight;
   const anticip=bell(s,0,.19), land=bell(after,-.025,.14);
   const bounce=clamp((after-.08)/.19);
+  if(kind==='fold'){
+    const glide=ease(s,.04,flight+.30);
+    const ripple=sin(PI*glide);
+    return {x:mix(at.x,to.x,glide),z:mix(at.z,to.z,glide),yaw:mix(at.yaw,to.yaw,ease(s,0,.53)),
+      lift:16*ripple,squash:.11*anticip-.086*ripple+.12*bell(after,.04,.30),lean:ripple};
+  }
+  if(kind==='bloom'){
+    const step=ease(s,.08,flight+.32);
+    const beat=sin(step*PI*3);
+    return {x:mix(at.x,to.x,step),z:mix(at.z,to.z,step),yaw:mix(at.yaw,to.yaw,step),
+      lift:beat**2*39,squash:.14*cos(step*PI*6)*sin(step*PI),lean:beat};
+  }
   if(kind==='eclipse'){
     const drift=ease(s,.05,flight+.3);
     return {x:mix(at.x,to.x,drift),z:mix(at.z,to.z,drift),yaw:mix(at.yaw,to.yaw,drift),
@@ -228,6 +240,20 @@ function lettering(suck,wind){
   for(let i=remaining.length-1;i>=0;i--){
     const glyph=food[(destination()+i)%food.length];
     const force=i===0?wind:0,u=i===0?suck:0;
+    if(kind==='fold'||kind==='bloom'){
+      // Both creatures physically reach the food. The letter stays put
+      // until the hem catches its corner, or the jaws snap shut.
+      const pinch=kind==='fold'?u:ease(force,.61,.39);
+      ink.save();
+      ink.translate(mix(glyph.x,mouth.x,pinch),mix(glyph.y,mouth.y,pinch));
+      ink.rotate(.58*pinch);ink.scale(1-.7*u,1-u);
+      if(kind==='bloom'&&pinch>.08){
+        ink.lineWidth=5;ink.strokeStyle='#1e0d28';ink.strokeText(remaining[i],0,0);
+        ink.fillStyle='#fff6d8';
+      }else ink.fillStyle='#544d46';
+      ink.fillText(remaining[i],0,0);
+      ink.restore();continue;
+    }
     const vx=mouth.x-glyph.x,vy=mouth.y-glyph.y;
     const angle=Math.atan2(vy,vx);
     const length=Math.hypot(vx,vy);
@@ -283,18 +309,17 @@ function paint(dt=0){
   const alarm=escaping?mix(exitStart,1,ease(age,0,.3))*(1-dive):stress;
   const sniff=(.25+.22*sin(t*2.6))*(1-alarm)+(eat ? .47*bell(age,0,1.11) : 0);
   const bite=eat?ease(age,.31,.42)*(1-ease(age,1,.13)):0;
-  const sucking=!eat?0:kind==='eclipse'?ease(age,.16,.94):
+  const sucking=!eat?0:kind==='fold'?ease(age,.64,.39):kind==='bloom'?ease(age,.77,.115):kind==='eclipse'?ease(age,.16,.94):
     kind==='som'?ease(age,.52,.57):clamp((age-.77)/.34)**2;
-  mouth=model.render({kind,dt,t,up,dive,open,alarm,flinch,sniff,bite,impacts,leaving,
+  mouth=model.render({kind,dt,t,mealTime:eat?age:0,target:food[destination()],up,dive,open,alarm,flinch,sniff,bite,impacts,leaving,
     swallow:glint*glint,glyph:swallow,motion:movement(),burst});
   burst=0;
   lettering(sucking,bite);paintHearts();
   if(frame.dataset.swallowed!==swallow)frame.dataset.swallowed=swallow;
-  status(paused?'일시 정지':escaping?(kind==='eclipse'?'어둠 속으로':kind==='som'?'눈을 가리고 숨는 중':'깜짝 놀라 도망가는 중'):phase==='under'?'잠시 숨은 '+name:
-    held>0?'하트에 깜짝 놀란 '+name:kind==='eclipse'?
-      (rising?'어둠이 열리는 중':trip?'글자 곁으로':eat?'별빛을 모으는 중':phase==='rest'?'고요한 그믐':leaving?'어둠 속으로':'글자를 살피는 중'):
-    rising?'땅을 뚫고 나오는 중':trip?'글자를 향해 폴짝':eat?'글자를 먹는 중':
-    phase==='rest'?'오물오물':leaving?'땅속으로 돌아가는 중':'글자를 살피는 중');
+  const mood=actions[kind]??actions.silk;
+  status(paused?'일시 정지':escaping?mood.escape:phase==='under'?'잠시 숨은 '+name:
+    held>0?'하트에 깜짝 놀란 '+name:rising?mood.rise:trip?mood.jump:eat?mood.eat:
+    phase==='rest'?mood.rest:leaving?mood.hide:'글자를 살피는 중');
   const away=leaving||phase==='under';
   if($('heart').disabled!==away)$('heart').disabled=away;
 }
@@ -315,14 +340,24 @@ pause.onclick=()=>setPause(!paused);
 $('restart').onclick=()=>{word.blur();start();setPause(false);};
 window.onresize=()=>{size();paint();};
 document.addEventListener('visibilitychange',()=>{last=time();});
+const base={escape:'깜짝 놀라 도망가는 중',rise:'땅을 뚫고 나오는 중',jump:'글자를 향해 폴짝',
+  eat:'글자를 먹는 중',rest:'오물오물',hide:'땅속으로 돌아가는 중'};
+const actions={
+  silk:{...base,label:'검은 실로 뒤엉킨 먹실이 글자 사이를 뛰며 글자를 먹습니다'},
+  fold:{...base,label:'접힌 옷자락을 펼쳐 글자를 감싸는 자락',jump:'살금살금',rise:'주름을 펴는 중',eat:'한 글자씩 쏙',escape:'잔뜩 웅크린 자락'},
+  bloom:{...base,label:'꽃잎을 벌려 글자를 덥석 무는 와작',jump:'깡충깡충',rise:'꽃봉오리가 열리는 중',eat:'한입에 와작',escape:'팽그르르',rest:'꼭꼭 씹는 중'},
+  som:{...base,label:'귀를 펄럭이는 보송이 눈을 하나 더 뜨고 글자를 먹습니다',escape:'눈을 가리고 숨는 중'},
+  eclipse:{label:'궤도를 펼친 그믐이 글자를 별빛으로 바꿉니다',escape:'어둠 속으로',rise:'어둠이 열리는 중',jump:'글자 곁으로',eat:'별빛을 모으는 중',rest:'고요한 그믐',hide:'어둠 속으로'}
+};
 function select(){
   const choice=choices.find(a=>a.hash===location.hash)??choices[0];
   for(const a of choices)a.setAttribute('aria-current',a===choice?'true':'false');
   kind=choice.hash.slice(1);name=choice.textContent.trim();
   document.title=name+' · 스캐빈저 관찰실';
-  $('model').hidden=kind==='eclipse';$('illustration').hidden=kind!=='eclipse';
-  $('model').setAttribute('aria-label',kind==='som'?'귀를 펄럭이는 보송이 눈을 하나 더 뜨고 글자를 먹습니다':
-    '검은 실로 뒤엉킨 먹실이 땅에서 튀어나와 여러 글자 사이를 뛰며 글자를 먹습니다');
+  const flat=kind==='eclipse'||kind==='bloom';
+  $('model').hidden=flat;$('illustration').hidden=!flat;
+  $(flat?'illustration':'model').setAttribute('aria-label',actions[kind].label);
+  frame.dataset.kind=kind;
   start();
   if(paused)setPhase('watch');
   setPause(paused);

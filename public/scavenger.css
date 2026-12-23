@@ -94,3 +94,13 @@ p{margin:0;font-size:14px;letter-spacing:-.35px;color:#77746d;text-align:center;
   #cast svg{width:21px;height:21px}
 }
 @media(max-height:490px) and (max-width:530px){.brand,#cast svg{display:none}header{padding-inline:6px}}
+#frame[data-kind=fold] #model{z-index:1}
+@media(min-width:931px) and (max-width:1110px){#cast a{padding:6px 8px;gap:3px}#cast{left:54%}}
+@media(max-width:510px){
+  #cast a{padding:4px 0;gap:1px;flex-direction:column;width:min(17vw,68px);border-radius:16px;font-size:13px}
+  #cast svg{width:26px;height:26px}
+}
+@media(max-height:490px) and (max-width:760px){
+  .brand,#cast svg{display:none}
+  #cast a{min-width:0;width:auto;padding:5px 6px}
+}
