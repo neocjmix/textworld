@@ -202,7 +202,7 @@ export function createStage() {
     if (hitFrom) pulse(front,place(s,hitFrom),tip,(now-hitAt)/1000);
     root.hidden=false;
     const visible=up>.15 && dive<.92 && tip.x>0 && tip.y>0 && tip.x<s.size.width && tip.y<s.size.height;
-    return {visible,lifted,close:jump && e>=.72};
+    return {visible,lifted,tip,close:jump && e>=.72};
   }
   return {hide,prepare,paint,
     swallow(c,s){stamp=glyph(c,s)||'';lastSwallow=performance.now();burst=10;},

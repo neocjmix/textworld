@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { viewRectangle } from './visibility.js';
-import { FeedingGrounds, closeTo, chance, chooseKind, appetite, onGlass, pantry, sampleLetters, nextBite, edible } from './scavenger-food.js';
+import { FeedingGrounds, closeTo, chance, chooseKind, appetite, onGlass, pantry, sampleLetters, nextBite, edible, blankPair } from './scavenger-food.js';
 
 const KINDS=['silk','bloom','lens'];
 const QUIET=45*60000;
 const point=({x,y,width=1})=>({x,y,width});
 const ref=({x,y,width,version,sample})=>({x,y,width,version,...(sample?{sample}:{})});
 const live=a=>!a.closed && !a.draining && !a.detached && a.socket?.readyState===1;
-const hears=(eye,trip)=>eye.preview===trip.preview && (!eye.pinned || eye.pinned===trip.kind);
+// A pinned rehearsal must not starve a different cast or interrupt the rotation.
+const shares=(a,b)=>a.preview===b.preview && (!a.preview || (a.pinned===b.pinned && a.once===b.once));
 
 // One authoritative choreography per neighbourhood. Browsers report only
 // what's on glass and whether a requested frame was actually drawn. A fast
@@ -52,9 +53,10 @@ export class Scavengers {
         // An optical rehearsal has its own audience. It cannot be promoted
         // into an ordinary session by replaying a packet.
         const preview=(actor.rehearsal??=msg.practice===true);
-        eye={actor,preview,pinned:preview && KINDS.includes(msg.pinned)?msg.pinned:null};
+        const once=preview && msg.once===true;
+        eye={actor,preview,once,pinned:preview && KINDS.includes(msg.pinned)?msg.pinned:null};
         this.eyes.set(actor,eye);
-        actor.visitAfter??=now+(preview?1600:15000);
+        actor.visitAfter??=now+(once?9000:preview?1600:15000);
       }
       if (!eye.preview && Number.isSafeInteger(msg.since) && msg.since>=0)
         actor.sawAt=Math.max(actor.sawAt??-Infinity,now-msg.since);
@@ -66,7 +68,9 @@ export class Scavengers {
     }
     const trip=eye?.trip;
     if (!trip || msg.id!==trip.id || trip.epoch!==world.epoch || eye.until<=now) return;
-    if (msg.ready===true && !eye.ready) {
+    if (msg.withdraw && msg.withdraw===eye.proof?.check) {
+      eye.proof=undefined;
+    } else if (msg.ready===true && !eye.ready) {
       eye.ready=true;
       if (trip.phase!=='prepare') this.show(eye,trip,now);
     } else if (msg.seen===true && eye.ready && trip.phase!=='prepare' && !eye.seen) {
@@ -98,7 +102,7 @@ export class Scavengers {
     this.send(eye.actor.socket,m);
   }
   watch(eye,t,now) {
-    if (eye.trip || !hears(eye,t) || !onGlass(eye,t.to,this.world)) return;
+    if (eye.trip || !shares(eye,t) || !onGlass(eye,t.to,this.world)) return;
     eye.trip=t;eye.seen=false;eye.ready=false;
     t.viewers.add(eye);
     this.show(eye,t,now);
@@ -131,17 +135,17 @@ export class Scavengers {
     const first=group[0],{preview}=first;
     const p=point(first.actor.peer),world=this.world;
     const site=preview?{center:p,used:0,peak:0}:this.grounds.site(p,now);
-    if (!site || [...this.trips].some(t=>t.preview===preview &&
+    if (!site || [...this.trips].some(t=>shares(t,first) &&
         closeTo(t.center,site.center,world,47,23))) return;
     const {choices,stock,limit}=pantry(world,site,group,writers,now);
-    if (!preview && (limit<3 || choices.length<3)) return;
+    if ((!preview && limit<3) || ((!preview || first.once) && choices.length<3)) return;
     const samples=preview && choices.length<3 ? sampleLetters(world,first) : [];
     choices.push(...samples);
     if (!choices.length) return;
     const last=first.actor.lastRehearsal;
     const kind=first.pinned || (preview ? KINDS[(KINDS.indexOf(last)+1)%3] : chooseKind(this.random()));
     const left=Math.min(choices.length,preview?8:Math.min(limit,appetite(this.random)));
-    const t={kind,preview,id:randomUUID(),epoch:world.epoch,phase:'prepare',start:now,due:now+15000,
+    const t={kind,preview,pinned:first.pinned,once:first.once,id:randomUUID(),epoch:world.epoch,phase:'prepare',start:now,due:now+15000,
       center:site.center,stock,choices,left,samples:samples.map(ref),missing:[],hits:[],viewers:new Set(),
       to:p,step:0,targets:[]};
     // Begin beside food that someone can see. There is no countdown and
@@ -158,7 +162,7 @@ export class Scavengers {
     const groups=[];
     for (const e of eyes) {
       if (e.trip || e.actor.visitAfter>now || (!e.preview && now-e.actor.sawAt<QUIET)) continue;
-      const group=groups.find(g=>g[0].preview===e.preview && closeTo(g[0].actor.peer,e.actor.peer,this.world));
+      const group=groups.find(g=>shares(g[0],e) && closeTo(g[0].actor.peer,e.actor.peer,this.world));
       if (group) group.push(e); else groups.push([e]);
     }
     for (const group of groups) {
@@ -175,8 +179,7 @@ export class Scavengers {
     if (!confirmed || t.epoch!==world.epoch) return false;
     // Revalidate every glyph in the mouthful, including both halves of
     // wide characters. Never transfer permission to a replacement letter.
-    if (!t.targets.every(c=>c.sample ? t.preview && !world.getCell(c.x,c.y)?.text &&
-       !world.getCell(c.x+1,c.y)?.text : edible(world,c,now,writers))) return false;
+    if (!t.targets.every(c=>c.sample ? t.preview && blankPair(world,c.x,c.y) : edible(world,c,now,writers))) return false;
     if (t.preview) t.missing.push(...t.targets.map(ref));
     else {
       if (!t.row || t.targets.length>t.left || world.resizeJob || world.flushFailures) return false;

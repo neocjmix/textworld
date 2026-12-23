@@ -187,3 +187,35 @@ test('a pulse uses the agreed independent time hazard and never exceeds either c
     }
   }
 });
+
+test('separate casts can rehearse on the same patch and a matching pair shares one scene',t=>{
+  const f=setup(t,{preview:true}), pair=f.actor(),lens=f.actor(),rotation=f.actor();
+  f.sight(f.a,{pinned:'bloom'});f.sight(pair,{pinned:'bloom'});
+  f.sight(lens,{pinned:'lens'});f.sight(rotation);
+  f.tick(2000,[f.a,pair,lens,rotation]);
+  const scene=a=>f.v.eyes.get(a).trip;
+  assert.equal(f.v.trips.size,3);
+  assert.equal(scene(f.a),scene(pair));
+  assert.equal(scene(lens).kind,'lens');
+  assert.equal(scene(rotation).kind,'silk');
+  assert.equal(scene(f.a).viewers.size,2);
+});
+
+test('one-shot observation waits for genuine ink and does not share a loop',t=>{
+  const f=setup(t,{preview:true,empty:true}),loop=f.actor();
+  f.sight(f.a,{once:true});f.sight(loop);
+  f.tick(2000,[f.a,loop]);
+  assert.ok(f.v.eyes.get(loop).trip);assert.ok(!f.v.eyes.get(f.a).trip);
+  f.tick(9000);assert.equal(f.v.trips.size,0);
+  f.write(126,10,'갈가마귀');f.tick(70000);
+  assert.equal(f.trip().samples.length,0);assert.equal(f.trip().once,true);
+});
+
+test('a covering control can revoke a presented frame during the final fraction of a bite',t=>{
+  const f=setup(t),trip=f.start(),before=f.world.ink;
+  f.reply({check:trip.check});
+  f.reply({withdraw:'another'});
+  assert.equal(f.v.eyes.get(f.a).proof.check,trip.check);
+  f.reply({withdraw:trip.check});f.tick(250);
+  assert.equal(f.world.ink,before);
+});

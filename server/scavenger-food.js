@@ -114,6 +114,11 @@ export function pantry(world,site,eyes,writers,time) {
   return {stock,choices,limit:allowance(stock,Math.max(stock,site.peak),site.used)};
 }
 
+export function blankPair(world,x,y) {
+  const a=world.getCell(x,y),b=world.getCell(x+1,y);
+  return !a?.text && a?.width!==0 && !b?.text && b?.width!==0;
+}
+
 // When the rehearsal link opens over an empty sea, give it temporary paper
 // letters. These are never World cells, never saved or offered to real visits.
 export function sampleLetters(world,eye) {
@@ -123,7 +128,7 @@ export function sampleLetters(world,eye) {
     const y=wrap(rect.y+Math.floor(rect.rows*row),world.height);
     for (const [i,text] of [...word].slice(0,w).entries()) {
       const x=wrap(rect.x+Math.floor(rect.cols/2)-w+2*i,world.width);
-      if (world.getCell(x,y)?.text || world.getCell(x,y)?.width===0 || world.getCell(x+1,y)?.text || world.getCell(x+1,y)?.width===0) continue;
+      if (!blankPair(world,x,y)) continue;
       samples.push({x,y,width:2,version:0,sample:text,weight:1});
     }
   }
@@ -134,7 +139,7 @@ export function nextBite(world,trip,eyes,writers,now,random) {
   let best,score=Infinity;
   const available=new Map();
   for (const ref of choices) {
-    if (ref.sample ? !trip.preview || world.getCell(ref.x,ref.y)?.text || world.getCell(ref.x+1,ref.y)?.text
+    if (ref.sample ? !trip.preview || !blankPair(world,ref.x,ref.y)
         : !edible(world,ref,now,writers)) continue;
     const seen=visibleTo(eyes,ref,world);
     if (!seen.length) continue;

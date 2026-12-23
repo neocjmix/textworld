@@ -6,9 +6,11 @@ const LAST='literally-last-visit';
 const options=new URLSearchParams(location.search);
 const practice=options.get('burrow')==='inkafterdark';
 const pinned=practice?options.get('cast'):null;
+const once=practice && options.get('take')==='one';
 const keyOf=c=>cellKey(c.x,c.y);
 export function createVisitors({send,read,invalidate}) {
   let reported='',lastReport=0,lastSeen=0,stage,loading,id,scene,check,frame,seen=false,shut=false;
+  let spent=false;
   let hidden=new Map(),taken=[],eating=[];
   function mask() {
     const next=new Map([...taken,...eating].filter(c=>!c.sample).map(c=>[keyOf(c),c.version]));
@@ -18,6 +20,7 @@ export function createVisitors({send,read,invalidate}) {
   }
   function stop() {
     if (frame) cancelAnimationFrame(frame);
+    if (once && seen) spent=true;
     id=scene=frame=check=null;seen=false;taken=[];eating=[];
     stage?.hide();mask();
   }
@@ -27,7 +30,7 @@ export function createVisitors({send,read,invalidate}) {
     stop();report();
   }
   function glass(s) {
-    if (shut || !s.ready || !s.world || document.hidden || (!practice && !id && s.idle>30000)) return null;
+    if (shut || spent || !s.ready || !s.world || document.hidden || (!practice && !id && s.idle>30000)) return null;
     const {world,camera,cell,size}=s;
     // Exclude the controls, the visual keyboard and the overscan used for art.
     const margin=Math.min(66,size.height*.19);
@@ -49,13 +52,21 @@ export function createVisitors({send,read,invalidate}) {
     const now=performance.now();
     if (!force && reported && now-lastReport<(signature===reported?2400:180)) return;
     try { lastSeen=Math.max(lastSeen,Number(localStorage.getItem(LAST))||0); } catch {}
-    if (send({type:'sight',epoch:s.world.epoch,rect,practice,pinned,writing:s.writing,
+    if (send({type:'sight',epoch:s.world.epoch,rect,practice,pinned,once,writing:s.writing,
       ...(lastSeen?{since:Math.max(0,Date.now()-lastSeen)}:{})})) {
       reported=signature;lastReport=now;
     }
   }
   function witness(extra) {
     return send({type:'witness',id,epoch:read().world.epoch,...extra});
+  }
+  // The viewport rectangle alone cannot exclude a floating toolbar, an
+  // expanded menu or another interactive surface on top of the mouth.
+  function unobstructed(s,tip,targets) {
+    const {left,top}=s.canvas.getBoundingClientRect();
+    const clear=p=>document.elementFromPoint(left+p.x,top+p.y)===s.canvas;
+    return clear(tip) && targets.every(c=>clear(s.project(c.x,c.y)) &&
+      (c.width!==2 || clear(s.project(c.x+1,c.y))));
   }
   function draw(now) {
     frame=null;
@@ -82,16 +93,19 @@ export function createVisitors({send,read,invalidate}) {
           try { localStorage.setItem(LAST,String(lastSeen)); } catch {}
         }
       }
-      if (check && seen && shown && result.close && !s.writingHere(scene.targets) &&
-          scene.targets.every(c=>inside(c)&&valid(c))) {
-        // Require two presented frames of the current mouthful before a
-        // receipt, not just a downloaded model or a server subscription.
-        if (scene.presented) {
+      const visible=shown && scene.targets.every(c=>inside(c)&&valid(c));
+      if (check || scene.sent) {
+        const clear=seen && visible && result.close && !s.writingHere(scene.targets) &&
+          unobstructed(s,result.tip,scene.targets);
+        if (scene.sent && !clear) {
+          witness({withdraw:scene.sent});
+          scene.sent=null;
+        } else if (check && clear && scene.presented) {
           report(true);
-          if (id && witness({check})) check=null;
+          if (id && witness({check})) {scene.sent=check;check=null;}
         }
+        scene.presented=clear;
       }
-      scene.presented=shown && scene.targets.every(c=>inside(c)&&valid(c));
       if (!inside(scene.to)) report();
     } catch (error) {fail(error);return;}
     if (id) frame=requestAnimationFrame(draw);
