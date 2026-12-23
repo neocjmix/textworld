@@ -278,7 +278,9 @@ function makeVeins(renderer,camera,trees){
         vec2 d=endLink.xy-startLink.xy;
         span=length(d);
         vec2 axis=span>.0001?d/span:vec2(1.,0.);
-        local=vec2(.5*span+position.x*(.5*span+4.),position.y*4.);
+        // Give the largest near-camera grains room to fade out completely.
+        float pad=4.+5.*channel.a;
+        local=vec2(.5*span+position.x*(.5*span+pad),position.y*pad);
         vec2 p=startLink.xy+axis*local.x+vec2(-axis.y,axis.x)*local.y;
         gl_Position=vec4(p/128.,0.,1.);
         profile=vec4(startLink.zw,endLink.zw);
@@ -298,7 +300,7 @@ function makeVeins(renderer,camera,trees){
         float r=length(local-vec2(x,0.));
         float s=r/(.69*(width*.73+blur));
         float coverage=exp(-s*s)*width/(width+.46*blur);
-        float grain=r/(width+.38);
+        float grain=r/(1.45*(width+.38));
         float opacity=exp(-grain*grain)*(.26+.62*focus);
         gl_FragColor=vec4(dye.rgb*coverage*(.46+.54*focus),dye.a*opacity);
       }`
@@ -501,7 +503,7 @@ function makeTie(renderer,u){
   if(new URLSearchParams(location.search).get('tie')==='0')return ()=>{};
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-22,22,22,-22,.1,90);
   camera.position.z=44;
-  const paint=miniature(renderer,scene,camera,u.tie,128);
+  const paint=miniature(renderer,scene,camera,u.tie,192);
   const fabric=new T.ShaderMaterial({
     side:T.DoubleSide,
     vertexShader:`
@@ -538,7 +540,7 @@ function makeTie(renderer,u){
   return t=>{
     const depth=Math.sin(.74*t+2.1);
     pose.set(-44+19*Math.sin(.65*t-1.1)+6*drift(.6*t),16+13*Math.sin(.83*t+.8),
-      45+6*depth,.38-.105*depth);
+      1.55*(45+6*depth),.38-.105*depth);
     scene.rotation.z=.58*Math.sin(.76*t+.25)+.31*drift(t*.54);
     // Integrate a unit tangent down the cloth so a passing bend doesn't
     // stretch the silk. The free end trails and twists behind the knot.
