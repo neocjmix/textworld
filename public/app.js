@@ -288,11 +288,14 @@ function schedule() {
   if (frame || cameraMotion.active) return;
   frame = requestAnimationFrame(() => { frame = null; draw(); });
 }
-// Own unconfirmed ink is full; event-weathered glyphs use their server stage;
-// others (written before the switch, automatic) fade by their shared clock.
+// Local ink is full. Public ink fades with activity and near its deadline.
+// Legacy and automatic ink keep their separate short clock.
 function inkOpacity(cell) {
   if (typeof cell.version === 'string') return 1;
-  if (Number.isInteger(cell.stage)) return STAGE_OPACITY[cell.stage] ?? STAGE_OPACITY.at(-1);
+  if (Number.isInteger(cell.stage)) {
+    const floor = regions?.versions.get(cell.version)?.clockStage ?? 0;
+    return STAGE_OPACITY[Math.max(cell.stage, floor)] ?? STAGE_OPACITY.at(-1);
+  }
   return freshnessStyle(freshnessBands[cell.version]).opacity;
 }
 // The colour a glyph is drawn in: your own unconfirmed ink, or its author's.
@@ -1437,16 +1440,17 @@ function syncRegionPeers() {
   peerCursors.invalidate();
 }
 function syncRegionAges() {
-  const { bands, palettes } = regions.bands();
+  const { bands, palettes, stageChanged } = regions.bands();
   freshnessBands = bands;
   colorBands = displayColors(palettes);
   freshnessMarks = regions.marks;
   thingsDirty = true;
+  return stageChanged;
 }
 function installRegions(message) {
   wayfinding.reset();
   regions = new RegionStore({ geometry: { cols: message.regions.cols, rows: message.regions.rows } });
-  regions.reset(message.world);
+  regions.reset(message.world, message.regions);
   regions.subscribe(message.regions.list);
   for (const frame of message.regions.frames) regions.apply(frame);
   cells = regions.cells;
@@ -1504,8 +1508,8 @@ function receiveRegionList([, , epoch, list, rect]) {
 setInterval(() => {
   if (!regions) return;
   const before = JSON.stringify(freshnessBands) + freshnessMarks.size;
-  syncRegionAges();
-  if (before !== JSON.stringify(freshnessBands) + freshnessMarks.size) { paintDamage.invalidate(); schedule(); }
+  const stageChanged = syncRegionAges();
+  if (stageChanged || before !== JSON.stringify(freshnessBands) + freshnessMarks.size) { paintDamage.invalidate(); schedule(); }
 }, 1000);
 function connect() {
   sentView = '';

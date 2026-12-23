@@ -10,9 +10,17 @@ export const FRESHNESS = Object.freeze([
   { name: 'late', until: 810000, opacity: .44 },
   { name: 'old', until: Infinity, opacity: .3 },
 ]);
-// World laws 3.1: event-weathered glyphs arrive with a display stage (0 full
-// ink, then the same five fading steps) and never fade by age on the client.
+// Public ink uses the fainter of its event stage and its final clock fade.
 export const STAGE_OPACITY = Object.freeze([1, .86, .72, .58, .44, .3]);
+// The last five half-hours, shortened for worlds whose entire life is
+// under five hours. No clock overlay on older servers without a backstop.
+export function expiryStage(stamp, now, backstopMs) {
+  if (!Number.isFinite(stamp) || !Number.isFinite(backstopMs) || backstopMs <= 0) return 0;
+  const step = Math.min(30 * 60_000, backstopMs / 10);
+  const last = STAGE_OPACITY.length - 1;
+  const left = Math.ceil((stamp + backstopMs - now) / step);
+  return Math.max(0, Math.min(last, last + 1 - left));
+}
 // Erased cells show a faint mark for three minutes, whatever the ink bands are.
 export const MARK_VISIBLE_MS = 180000;
 export const markVisibleAt = (updatedAt, now) => Number.isFinite(updatedAt) && now - updatedAt < MARK_VISIBLE_MS;

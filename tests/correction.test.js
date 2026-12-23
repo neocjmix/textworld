@@ -4,7 +4,7 @@ import { World } from '../server/world.js';
 import { ParticipantPolicy } from '../server/participant-policy.js';
 import { CorrectionTrail } from '../server/correction.js';
 import { CursorInput } from '../shared/cursor-input.js';
-import { attachWeathering } from '../server/weathering/runtime.js';
+import { attachWeathering, weatheringConfig } from '../server/weathering/runtime.js';
 import { pruneRecords } from '../server/retention.js';
 import { EXPIRY_AGE_MS } from '../shared/freshness.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -15,7 +15,7 @@ function setup(t, {x=10, mode='event', storagePath}={}) {
   let time=1000000, n=0;
   const now=()=>time;
   const world=new World({width:128,height:64,now,storagePath});
-  const runtime=attachWeathering(world,{config:{mode,backstopMs:86400000}});
+  const runtime=attachWeathering(world,{config:weatheringConfig({TEXTWORLD_WEATHERING:mode})});
   t.after(()=>{ if (world.store.isOpen) world.db.close(); });
   const peer={id:'writer',x,y:8}, input=new CursorInput(peer);
   const policy=new ParticipantPolicy({world,peer,now});
@@ -76,7 +76,7 @@ test('a new occupant of the companion cell prevents a partial restoration',t=>{
 
 test('expired original is not revived, either under legacy TTL or absolute backstop',t=>{
   for(const mode of ['ttl','event']){
-    const f=setup(t,{mode}); f.put('z'); f.advance((mode==='ttl'?EXPIRY_AGE_MS:86400000)-100);
+    const f=setup(t,{mode}); f.put('z'); f.advance((mode==='ttl'?EXPIRY_AGE_MS:12*3600_000)-100);
     f.type('x'); f.advance(200); f.back(); assert.equal(f.cell().text,'');
   }
 });

@@ -246,7 +246,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       view: result.rect, viewRevision: hub.tickNo, limits, input: { sequence: actor.inputSequence, state: inputState },
       ...(actor.resume ? { resume: actor.resume } : {}), client: clientBuild,
       ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.resize ? { resize: { ...resize, relocation } } : {}),
-      regions: { cols: REGION.cols, rows: REGION.rows, list: result.list, now: world.now() } };
+      regions: { cols: REGION.cols, rows: REGION.rows, list: result.list, now: world.now(),
+        ...(weathering.active ? { backstopMs: weathering.config.backstopMs } : {}) } };
     writeFrames(socket, encodeSnapshot(head, result.list.map(index => hub.snapshot(index))));
     actor.lastSnapshotEpoch = world.epoch;
     actor.lastHorizon = null;

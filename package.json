@@ -97,7 +97,7 @@
     "test:public": "node tests/public-smoke.mjs",
     "test:things": "node tests/things-browser.mjs",
     "test:reconnect": "node tests/reconnect-browser.mjs",
-    "test:weathering": "node tests/weathering-browser.mjs",
+    "test:weathering": "node tests/weathering-browser.mjs && node tests/half-day-browser.mjs",
     "test:things-lab": "node tests/things-lab-browser.mjs"
   },
   "engines": {

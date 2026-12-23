@@ -27,7 +27,7 @@ function regionClient(url) {
       } else {
         message = decoded.snapshot;
         Object.assign(state, { world: message.world, selfId: message.selfId });
-        store.reset(message.world);
+        store.reset(message.world, message.regions);
         store.subscribe(message.regions.list);
         for (const frame of message.regions.frames) store.apply(frame);
       }
@@ -83,6 +83,42 @@ async function fixture(t, options = {}) {
 }
 
 const cellAt = (client, x, y) => client.store.cells.get(x + ',' + y);
+
+test('the snapshot carries the actual public lifetime, not a client default', async t => {
+  const { join } = await fixture(t, { weathering: {mode:'event', backstopMs: 7*3600_000, profile:{}} });
+  const a = await join(64, 32);
+  assert.equal(a.store.backstopMs, 7*3600_000);
+});
+
+test('cached ink fades on an idle screen without aging new ink or changing event rank', () => {
+  const halfHour = 1800_000, stamp = 1_000_000, world = { width:128, height:64, epoch:1 };
+  let local = 300_000;
+  const store = new RegionStore({clock:()=>local});
+  const at = stamp + 19 * halfHour - 1;
+  store.reset(world, { now:at, backstopMs:24*halfHour });
+  store.subscribe([0]);
+  const oldFrame = ['r',1,0,1,1,1,stamp,[[2,3,'글',2,null,5,0,0,3],[3,3,'',0,2,5,0,0,3]],[],[],[]];
+  assert.equal(store.apply(oldFrame),'ok');
+  assert.equal(store.serverNow(),at);
+  assert.equal(store.versions.get(5).clockStage,0);
+  assert.equal(store.bands().stageChanged,false);
+  local++;
+  for(let stage=1;stage<=5;stage++) {
+    assert.equal(store.bands().stageChanged,true);
+    assert.equal(store.versions.get(5).clockStage,stage);
+    assert.equal(store.bands().stageChanged,false);
+    assert.equal(store.cells.get('2,3').stage,3);
+    local+=halfHour;
+  }
+  assert.equal(store.bands().stageChanged,false);
+  assert.equal(store.apply(['r',1,0,2,0,2,store.serverNow(),[[2,3,'새',2,null,6,0,0,0],[3,3,'',0,2,6,0,0,0]],[],[],[]]),'ok');
+  assert.equal(store.versions.get(6).clockStage,0);
+  store.reset(world);
+  store.subscribe([0]);
+  store.apply(oldFrame);
+  local+=24*halfHour;
+  assert.equal(store.bands().stageChanged,false, 'snapshots without a deadline use event stages alone');
+});
 
 test('region frames carry writes, CJK pairs and overwrites to every subscriber with one shared frame', async t => {
   const { join } = await fixture(t);

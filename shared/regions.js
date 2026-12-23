@@ -2,7 +2,7 @@
 // changed during a tick produces ONE frame that is shared, byte for byte, by
 // every subscriber. Frames carry current state (not events), so applying a
 // frame twice, or over a snapshot that already contains it, is harmless.
-import { freshness, markVisibleAt } from './freshness.js';
+import { freshness, markVisibleAt, expiryStage } from './freshness.js';
 
 export const REGION = Object.freeze({ cols: 32, rows: 16, tickMs: 50 });
 // Marks (recently erased cells) have their own short life (shared/freshness.js).
@@ -49,17 +49,21 @@ export class RegionStore {
     this.geometry = geometry; this.clock = clock;
     this.reset(null);
   }
-  reset(world) {
+  reset(world, { now, backstopMs } = {}) {
     this.world = world;
+    this.backstopMs = backstopMs;
     this.chunks = new Map();      // chunk -> { seq, cells:Set<key>, peers:Set<id> }
     this.cells = new Map();       // key -> cell
     this.marks = new Map();       // key -> version
-    this.versions = new Map();    // version -> { stamp, palette }
+    this.versions = new Map();    // version -> { stamp, palette, clockStage }
     this.peers = new Map();       // id -> raw peer row object
     this.peerChunk = new Map();   // id -> chunk
     this.labels = new Map();      // handle -> { id, name, color }
     this.last = { changed: [], gone: [], jumps: [], hearts: [] };
-    this.offset = 0;              // server clock - local clock
+    // A snapshot may contain only cached frames from hours ago. Its header
+    // is current, so seed the clock from it before accepting frame estimates.
+    this.offsetSet = Number.isFinite(now);
+    this.offset = this.offsetSet ? now - this.clock() : 0;
     this.tick = 0;
     this.gaps = 0;
   }
@@ -107,7 +111,7 @@ export class RegionStore {
       const stamp = age === null ? null : now - age * 1000;
       const key = this.key(x, y);
       chunk.cells.add(key);
-      this.versions.set(version, { stamp, palette });
+      this.versions.set(version, { stamp, palette, clockStage: expiryStage(stamp, serverNow, this.backstopMs) });
       if (text || width === 0) {
         this.cells.set(key, { x, y, text, width, leadX, version, stage });
         this.marks.delete(key);
@@ -145,8 +149,14 @@ export class RegionStore {
       if (!info || !markVisibleAt(info.stamp, now)) this.marks.delete(key); else used.add(version);
     }
     for (const version of this.versions.keys()) if (!used.has(version)) this.versions.delete(version);
-    for (const [version, { stamp, palette }] of this.versions) { bands[version] = freshness(stamp, now); palettes[version] = palette; }
-    return { bands, palettes };
+    let stageChanged = false;
+    for (const [version, info] of this.versions) {
+      bands[version] = freshness(info.stamp, now);
+      palettes[version] = info.palette;
+      const stage = expiryStage(info.stamp, now, this.backstopMs);
+      if (stage !== info.clockStage) { info.clockStage = stage; stageChanged = true; }
+    }
+    return { bands, palettes, stageChanged };
   }
 }
 

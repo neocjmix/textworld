@@ -10,11 +10,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { World } from '../server/world.js';
 import { expire } from '../server/expiration.js';
-import { attachWeathering } from '../server/weathering/runtime.js';
+import { attachWeathering, weatheringConfig } from '../server/weathering/runtime.js';
 import { RegionHub } from '../server/regions.js';
 import { EXPIRY_AGE_MS } from '../shared/freshness.js';
 
-const config = (extra = {}) => ({ mode: 'event', backstopMs: 24 * 3600_000, profile: {}, ...extra });
+const config = (extra = {}) => ({ ...weatheringConfig({}), ...extra });
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const text = (world, x, y) => world.getCell(x, y)?.text ?? '';
 let ids = 0;
@@ -46,7 +46,7 @@ test('later public ink in the same windows retires the oldest text with a condit
   assert.equal(runtime.policy.ink, [...world.cells.values()].filter(c => c.text.trim() && c.width).reduce((n, c) => n + c.width, 0));
 });
 
-test('quiet text does not age by the clock; the backstop and legacy lifetimes still end it', async t => {
+test('quiet text keeps its event rank but leaves after half a day, legacy ink after fifteen minutes', async t => {
   let now = 10_000_000;
   const world = new World({ width: 1024, height: 512, now: () => now }); t.after(() => world.close());
   write(world, 'before', 100, 100, '옛글'); // written before the switch: keeps fifteen minutes
@@ -56,12 +56,49 @@ test('quiet text does not age by the clock; the backstop and legacy lifetimes st
   expire(world);
   assert.equal(text(world, 100, 100), '', 'legacy text still leaves after fifteen minutes');
   assert.equal(text(world, 0, 0), '조', 'event-weathered text stays without later ink');
-  now += 23 * 3600_000;
+  now += 11 * 3600_000;
   expire(world);
   assert.equal(text(world, 0, 0), '조');
   now += 3600_000 + 6000;
   while (expire(world)) { /* drain */ }
   assert.equal(text(world, 0, 0), '', 'the wall-clock backstop ends it');
+});
+
+test('the half-day limit applies on restart without erasing newer ink, including wrapped wide characters', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'half-day-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const hour = 3600_000, start = 100_000_000;
+  let now = start;
+  const open = () => new World({ width: 1024, height: 512, now: () => now, storagePath: join(dir, 'map.sqlite') });
+  let w = open();
+  const old = attachWeathering(w, { config: weatheringConfig({ TEXTWORLD_WEATHERING_MAX_AGE_HOURS: '24' }) });
+  write(w, 'old', 1023, 3, '별달');
+  assert.ok(old.spread({actor:'a',x:0,y:3,epoch:w.epoch}).hearted);
+  now += 4999; // shares the first stamp
+  write(w, 'old', 54, 20, '해');
+  now = start + 11 * hour;
+  write(w, 'new', 1, 3, '밤');
+  now = start + 12 * hour + 4999;
+  assert.equal(expire(w), 0);
+  w.close();
+
+  w = open();
+  t.after(() => w.close());
+  const current = attachWeathering(w, { config: config() });
+  assert.equal(current.config.backstopMs, 12 * hour);
+  assert.equal(expire(w), 0, 'observe the whole five-second timestamp guard');
+  now++;
+  assert.equal(expire(w), 4);
+  for (const [x,y] of [[1023,3],[0,3],[54,20],[55,20]]) {
+    assert.equal(text(w,x,y), '');
+    assert.notEqual(w.getCell(x,y)?.width, 0, 'no orphaned tail');
+  }
+  assert.equal(text(w,1,3), '밤');
+  assert.equal(w.getCell(2,3).width, 0);
+  assert.equal(expire(w), 0);
+  now += 11 * hour;
+  assert.equal(expire(w), 2);
+  assert.equal(current.policy.ink, 0);
 });
 
 test('an automatic participant yields to public text and keeps the clock lifetime', async t => {
@@ -200,7 +237,7 @@ test('attached initials stay attributed until the answer leaves, without blockin
   assert.equal(text(world,100,20),'별');
   assert.equal(text(world,100,23),'');
   assert.equal(text(world,1023,0),'소');
-  now+=24*3600000;
+  now+=12*3600000;
   while (expire(world)) {}
   assert.equal(text(world,1023,0),'');
   assert.equal(text(world,1,0),'');
@@ -256,7 +293,7 @@ test('only a still legible invitation between two distinct hands can outlast the
   now+=EXPIRY_AGE_MS+6000;
   while(expire(w)) {}
   assert.equal(w.getCell(700,52).version,next);
-  now+=24*3600000;
+  now+=12*3600000;
   while(expire(w)) {}
   assert.equal(text(w,700,52),'');
   assert.equal(text(w,700,53),'');
@@ -302,7 +339,7 @@ test('a live expiry sweep yields on retained rows, resumes inside a batch and re
   assert.equal(current('글').length,1);
   assert.equal(current('봇').length,25);
   assert.equal(expire(w),0);
-  now+=24*3600000;
+  now+=12*3600000;
   scan={};turns=0;
   do {step();assert.ok(++turns<230);}while(scan.from!=null);
   assert.equal(current('봇').length,0);

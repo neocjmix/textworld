@@ -1,7 +1,5 @@
-// World laws 3.1 in a real map: an event-weathered glyph arrives with its
-// display stage, fades only when later public ink is written nearby (not with
-// time), and a heart from the action button radiates around the cursor and
-// lowers the stage of the glyphs it reaches; another participant sees it.
+// Later public ink ages a glyph before its final clock fade. A heart from the
+// action button lowers the event stage and is visible to another participant.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { devices, chromium } from 'playwright';
@@ -93,7 +91,7 @@ try {
   await page.waitForFunction(() => window.textworld?.inspect().connected);
   assert.equal(await page.getAttribute('#action', 'data-action'), 'jump', 'the pinned action survives a reload');
   assert.equal(errors.length, 0, errors.join('\n'));
-  console.log(`PASS stage arrives, time does not fade, ink fades to ${faded}; action button long-press slide picks heart, which radiates, lowers it to ${Math.max(0, faded - 2)}, shows to a peer, and persists`);
+  console.log(`PASS event stage arrives, quiet ink stays full before the final fade, later ink ages it to ${faded}; action button long-press slide picks heart, which radiates, lowers it to ${Math.max(0, faded - 2)}, shows to a peer, and persists`);
 } finally {
   await browser.close();
   await app.close();

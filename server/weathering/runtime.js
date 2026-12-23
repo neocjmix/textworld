@@ -11,9 +11,8 @@ import { WorldError } from '../world.js';
 import { persistGlyph, prepareWeather } from './regional.js';
 
 export const WEATHERING_MODES = Object.freeze(['event', 'ttl']);
-// Safety net, not a tuning knob: event weathering never ages quiet places, so
-// an old glyph nobody writes near still leaves after this wall-clock age.
-export const BACKSTOP_HOURS = 24;
+// Even quiet or hearted ink has an end. The clock never changes event rank.
+export const BACKSTOP_HOURS = 12;
 // Reach of a heart around the cursor: an ellipse of 6 columns by 3 rows.
 export { HEART_REACH } from '../../shared/heart.js';
 import { HEART_REACH } from '../../shared/heart.js';
