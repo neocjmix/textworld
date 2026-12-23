@@ -1042,12 +1042,13 @@ function jump() {
 }
 // Heart: radiates around the cursor; the server touches glyphs within HEART_REACH.
 let lastHeart = -Infinity, heartRequest = 0;
-function heart() {
+function heart(visitor) {
   const now = performance.now();
   if (!connected || now - lastHeart < HEART_COOLDOWN_MS) return;
-  if (!send({ type: 'heart', id: `heart-${++heartRequest}`, epoch: world?.epoch })) return;
+  if (!send({ type: 'heart', id: `heart-${++heartRequest}`, epoch: world?.epoch, visitor })) return;
   lastHeart = now;
-  hearts.burst(cursor.x, cursor.y);
+  if (!visitor) hearts.burst(cursor.x, cursor.y);
+  return true;
 }
 const ACTIONS = { jump: { label: '점프', run: jump }, heart: { label: '하트', run: heart } };
 let savedAction = null;
@@ -1073,7 +1074,9 @@ canvas.addEventListener('pointerdown', event => {
   if (!world) return;
   // Capture only a mark that was already visible on the settled paper.
   // A tap that stops a fling keeps its original meaning.
-  const dot=!motion.active && !cameraMotion.active && !composing && !overview.active && wayfinding.touch(event);
+  const settled=!motion.active && !cameraMotion.active && !composing && !overview.active;
+  const creature=settled && visitors.touch(event);
+  const dot=settled && !creature && wayfinding.touch(event);
   motion.begin();
   // A new grip starts at the currently painted position. A fraction left
   // behind by the previous gesture must not feed into a fine adjustment.
@@ -1088,7 +1091,7 @@ canvas.addEventListener('pointerdown', event => {
   }
   pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   try { canvas.setPointerCapture(event.pointerId); } catch {}
-  if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, dot, bearing:wayfinding.single() };
+  if (pointers.size === 1) drag = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false, creature, dot, bearing:wayfinding.single() };
   else {
     // Resistance: only a pinch that begins at the minimum zoom may continue into
     // the overview; one long pinch from the normal view stops at the minimum.
@@ -1131,7 +1134,10 @@ function endPointer(event, cancelled = false) {
     }
     // If the row was filled under a finger, don't open a fresh keyboard
     // over a different cursor. Plain paper still focuses in place.
-    if(!drag.dot || seat)focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
+    if(drag.creature) {
+      if(Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<=6)
+        visitors.tap(drag.creature,heart);
+    } else if(!drag.dot || seat)focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
   }
   if (pointers.size === 1) {
     const [key, p] = [...pointers.entries()][0];
@@ -1730,7 +1736,7 @@ setInterval(() => { if (!document.hidden) clientUpdate.attempt(); }, 15_000);
 setInterval(() => { if (!document.hidden) checkForUpdate(); }, UPDATE_CHECK_MS);
 $('update-button').addEventListener('click', () => clientUpdate.attempt({ force: true }));
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
-window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ selfId, update: clientUpdate.state, regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, thingSprites: (things.rendered ?? 0) + (things.restored ?? 0), thingsRestored: things.restored ?? 0, cursorVerticalFraction: cursorVerticalFraction(), fontReady, discovery: wayfinding.inspect(), overview: overview.inspect() }) };
+window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ selfId, update: clientUpdate.state, regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, thingSprites: (things.rendered ?? 0) + (things.restored ?? 0), thingsRestored: things.restored ?? 0, cursorVerticalFraction: cursorVerticalFraction(), fontReady, discovery: wayfinding.inspect(), overview: overview.inspect(), visitor: visitors.outline() }) };
 if (new URLSearchParams(location.search).get('input-trace') === '1') {
   import('./input-trace.js').then(({ enableInputTrace }) => {
     inputTrace = enableInputTrace({ input, notice, state: () => ({ cursor, composing, pending: pending.size, nativeContext, lead: nativeInput.lead }) });

@@ -555,7 +555,7 @@ function makeTie(renderer,u){
   return t=>{
     const depth=Math.sin(.74*t+2.1);
     pose.set(-44+19*Math.sin(.65*t-1.1)+6*drift(.6*t),16+13*Math.sin(.83*t+.8),
-      1.55*(45+6*depth),.38-.105*depth);
+      2.4*(45+6*depth),.38-.105*depth);
     scene.rotation.z=.58*Math.sin(.76*t+.25)+.31*drift(t*.54);
     // Integrate a unit tangent down the cloth so a passing bend doesn't
     // stretch the silk. The free end trails and twists behind the knot.
@@ -676,6 +676,8 @@ export function makeLens(renderer,project){
       paintTie(t);
     }
     renderer.render(scene,camera);
-    return {x:cx,y:cy};
+    // Include the bent text around the almost invisible rim.
+    const radius=181*up*(1-dive)*(1+.085*u.gulp.value-.22*flinch);
+    return {x:cx,y:cy,body:[{x:cx,y:cy,rx:radius,ry:radius}]};
   };
 }

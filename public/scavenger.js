@@ -1,5 +1,6 @@
 // Standalone study. All food, reactions and clocks live on this page.
 import { makeScavenger } from './scavenger-model.js';
+import { containsBody, projectBody, popHeart } from './visitor-touch.js';
 import { drawSprig } from './shared-margin.js';
 
 const $=id=>document.getElementById(id);
@@ -20,7 +21,7 @@ const choices=[...document.querySelectorAll('#cast a')];
 let model,kind,name;
 try { model=makeScavenger($('model'),$('illustration')); }
 catch(e){ $('failed').hidden=false; document.querySelector('footer').hidden=true; throw e; }
-let map=false,rect,scale=1;
+let map=false,rect,scale=1,contact;
 function size(){
   const main=document.querySelector('main');
   const width=Math.round(min(map?356:1250,innerWidth,main.clientHeight*1.43));
@@ -148,7 +149,7 @@ function start(instant=false){
   if(input.length)meal=input;
   word.value=meal.join('');
   remaining=meal.slice();swallow='';glint=0;
-  impacts=[];flock=[];stress=0;held=0;lastImpact=-10;
+  impacts=[];flock=[];stress=0;held=0;lastImpact=-10;contact=null;
   at=home;trip=null;first=0;burst=0;
   drawAgain=instant;setPhase('rise');size();
 }
@@ -190,7 +191,7 @@ function advance(dt){
     h.hit=true;h.tx=rect.left+mouth.x*scale;h.ty=rect.top+mouth.y*scale;
     react();
   }
-  flock=flock.filter(h=>t-h.at<.92);
+  flock=flock.filter(h=>t-h.at<(h.direct?1.16:.92));
   const heartWaiting=flock.some(h=>!h.hit);
   const fleeing=phase==='escape';
   stress=mix(stress,fleeing?1:impacts.length*.18,1-Math.exp(-dt*6));
@@ -232,6 +233,10 @@ function paintHearts(){
   };
   for(const h of flock){
     if(t<h.launch)continue;
+    if(h.direct){
+      popHeart(air,h.x,h.y,t-h.at,innerWidth,matchMedia('(prefers-reduced-motion: reduce)').matches);
+      continue;
+    }
     const u=clamp((t-h.launch)/.48),d=clamp((t-h.at)/.92);
     const x=mix(h.x,h.tx??rect.left+mouth.x*scale,u);
     const y=mix(h.y,h.ty??rect.top+mouth.y*scale,u)-sin(u*PI)*min(72,innerHeight*.07);
@@ -345,6 +350,23 @@ function run(){
 $('large').onclick=()=>setMap(false);
 $('map').onclick=()=>setMap(true);
 $('heart').onclick=heart;
+const floor=document.querySelector('main');
+floor.addEventListener('pointerdown',e=>{
+  contact=null;
+  if(!e.isPrimary || e.button!==0 || !mouth || (phase==='rise' && age<.8))return;
+  if(containsBody(projectBody(mouth,rect.left,rect.top,scale),e.clientX,e.clientY)){
+    contact={id:e.pointerId,x:e.clientX,y:e.clientY};
+  }
+});
+floor.addEventListener('pointercancel',()=>{contact=null;});
+floor.addEventListener('pointerup',e=>{
+  const hit=contact;contact=null;
+  if(!hit || hit.id!==e.pointerId || Math.hypot(e.clientX-hit.x,e.clientY-hit.y)>6 ||
+     t-lastImpact<.8 || ['under','escape','hide'].includes(phase))return;
+  word.blur();setPause(false);
+  flock.push({...hit,direct:true,launch:t,at:t,hit:true});
+  react();
+});
 $('meal').onsubmit=e=>{e.preventDefault();feed();};
 word.onfocus=()=>word.select();
 word.oninput=e=>{if(!e.isComposing && letters(word.value).length===4)word.value=letters(word.value).join('');};

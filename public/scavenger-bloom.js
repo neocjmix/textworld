@@ -275,6 +275,15 @@ export function makeBloom(canvas,project){
         c.restore();
       }
     }
-    return {x:hx,y:hy};
+    // The accordion and puppet remain behind when the jaws dart forward.
+    const body=[{x:hx,y:hy,rx:size*(110+15*gape),ry:size*(109+55*gape)},
+      {x:X,y:Y-49*size,rx:74*size,ry:65*size}];
+    const dx=hx-X,dy=hy-Y+81*size;
+    const len=Math.hypot(dx,dy);
+    for(let i=1,n=Math.ceil(len/35);i<n;i++){
+      const f=i/n,bow=-46*facing*lunge*sin(PI*f)/len;
+      body.push({x:X+dx*f-dy*bow,y:Y-81*size+dy*f+dx*bow,rx:29,ry:29});
+    }
+    return {x:hx,y:hy,body};
   };
 }

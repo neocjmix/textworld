@@ -1,5 +1,6 @@
 // Local miniature, world-space footsteps. The same three rigs are used on
 // the observation page. Only the glass underneath them is sampled here.
+import { containsBody, projectBody, popHeart } from './visitor-touch.js';
 import { makeScavenger } from './scavenger-model.js';
 import { cellKey } from '../shared/world.js';
 
@@ -100,6 +101,15 @@ export function createStage() {
   const left=nose(-1.94),right=nose(-.03);
   let px,py,last,phase,lastSwallow=-10000,stamp='',burst=0,side=1,oldSide=1;
   let atHit,hitAt,hitFrom,prevShift;
+  let body=[],anchor,pops=[];
+  function pick(x,y) {
+    return containsBody(body,x,y) && {x,y,anchor};
+  }
+  function pop(contact,s) {
+    if(!contact || !contact.anchor)return;
+    const {x,y,anchor}=contact,base=place(s,anchor);
+    pops.push({at:performance.now(),anchor,dx:x-base.x,dy:y-base.y,zoom:s.zoom});
+  }
   function fit(s) {
     const dpr=min(2,devicePixelRatio||1);
     const w=Math.round(s.size.width*dpr),h=Math.round(s.size.height*dpr);
@@ -118,6 +128,7 @@ export function createStage() {
   function hide() {
     root.hidden=true;delete root.dataset.phase;delete root.dataset.kind;
     last=phase=hitAt=hitFrom=atHit=prevShift=undefined;
+    body=[];anchor=undefined;pops=[];
     stamp='';burst=0;lastSwallow=-10000;
   }
   function prepare(kind,s) {
@@ -200,12 +211,25 @@ export function createStage() {
         !(lifted&&m.targets.some(d=>d.x===c.x&&d.y===c.y))) mapInk(back,s,c,0,tip,kind,t);
     if (lifted) for (const c of m.targets) mapInk(front,s,c,u,tip,kind,t);
     if (hitFrom) pulse(front,place(s,hitFrom),tip,(now-hitAt)/1000);
+    pops=pops.filter(p=>now-p.at<1160);
+    for(const p of pops){
+      const base=place(s,p.anchor),scale=s.zoom/p.zoom;
+      popHeart(front,base.x+scale*p.dx,base.y+scale*p.dy,(now-p.at)/1000,s.size.width,s.reduced);
+    }
     root.hidden=false;
     const visible=up>.15 && dive<.92 && tip.x>0 && tip.y>0 && tip.x<s.size.width && tip.y<s.size.height;
+    anchor=m.to;
+    body=visible && !leaving && up>.54?projectBody(mouth,x,y,k):[];
     return {visible,lifted,tip,close:jump && e>=.72};
   }
-  return {hide,prepare,paint,
+  return {hide,prepare,paint,pick,pop,
+    outline:()=>body,
     swallow(c,s){stamp=glyph(c,s)||'';lastSwallow=performance.now();burst=10;},
-    hit(c){hitAt=performance.now();hitFrom=c;burst=13;}
+    hit(m,s){
+      burst=13;
+      if(m.tapped){
+        if(!m.own && body.length)pop({...body[0],anchor},s);
+      }else{hitAt=performance.now();hitFrom=m.source;}
+    }
   };
 }

@@ -95,7 +95,8 @@ export class Scavengers {
     if (eye.ready && t.phase!=='prepare') Object.assign(m,{
       age:now-t.start,elapsed:now-t.born,step:t.step,travel:t.travel,chew:t.chew,
       from:t.from,to:t.to,targets:t.targets.map(ref),hits:t.hits.map(h=>now-h.at),
-      ...(t.phase==='shock' || t.phase==='escape'?{source:t.source}:{}),
+      ...(t.phase==='shock' || t.phase==='escape'?
+        (t.tappedBy?{tapped:true,own:t.tappedBy===eye.actor}:{source:t.source}):{}),
       ...(t.preview?{samples:t.samples,missing:t.missing}:{}),
     });
     else m.phase='prepare';
@@ -119,12 +120,16 @@ export class Scavengers {
     }
     this.trips.delete(t);
   }
-  heart(actor) {
+  heart(actor,visitor) {
     const eye=this.eyes.get(actor), t=eye?.trip, now=this.world.now();
-    if (!t || !eye.ready || !eye.seen || ['prepare','leave','escape'].includes(t.phase) ||
+    if (!t || !live(actor) || eye.epoch!==this.world.epoch || !eye.ready || !eye.seen || ['prepare','leave','escape'].includes(t.phase) ||
         !onGlass(eye,t.to,this.world) || eye.until<=now) return;
+    // The browser picks the visible, moving body. Only a viewer of this precise
+    // encounter may interrupt it. No client-supplied cell is ever touched.
+    if (visitor!==undefined && visitor!==t.id) return;
     t.hits=t.hits.filter(h=>now-h.at<=5000);
     t.hits.push({at:now,actor});
+    t.tappedBy=visitor===undefined?null:actor;
     t.source=point(actor.peer);
     const flee=t.hits.length>=3 || t.hits.some(h=>h.actor!==actor);
     if (!t.preview) this.record(flee?'visitor.flee':'visitor.hit');

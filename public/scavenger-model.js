@@ -399,7 +399,7 @@ export function makeScavenger(canvas,illustration){
     point.copy(v).project(camera);
     return {x:(1+point.x)*400,y:(1-point.y)*300};
   }
-  const tip=new V(),anchor=new V();
+  const tip=new V(),anchor=new V(),trail=new V();
   const eclipse=makeEclipse(illustration,project);
   let som,fold,bloom,lens;
   return {
@@ -482,7 +482,18 @@ export function makeScavenger(canvas,illustration){
       body.visible=up>0 && dive<1;
       puff(dt,mass.position,up,dive,burst,lift);
       renderer.render(scene,camera);
-      return project(tip);
+      // A handful of projected volumes follow the silk, trailing ribbons
+      // and trumpet, leaving the rest of the rectangular canvas tappable.
+      const mouth=project(tip),center=project(mass.position);
+      const rear=project(trail.set(-149,65,-96).applyMatrix4(body.matrixWorld));
+      const span=(1+.35*flinch)*bend;
+      mouth.body=[
+        {...center,rx:152*span,ry:132*span},
+        {...rear,rx:111*span,ry:80*span},
+        {x:(center.x+mouth.x)/2,y:(center.y+mouth.y)/2,rx:63*span,ry:62*span},
+        {x:mouth.x,y:mouth.y,rx:40*span,ry:40*span}
+      ];
+      return mouth;
     }
   };
 }

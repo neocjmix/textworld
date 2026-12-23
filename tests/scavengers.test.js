@@ -115,6 +115,39 @@ test('two people share one visit and a second independent heart drives it underg
   f.tick(2400);assert.equal(f.v.trips.size,0);assert.equal(f.world.ink,ink);
 });
 
+test('a body tap is bound to one scene, interrupts a confirmed bite, and shares the response',t=>{
+  const f=setup(t),b=f.actor(),trip=f.start([f.a,b]),ink=f.world.ink;
+  f.reply({check:trip.check});
+  for(const id of [null,'',{},'other']) f.v.heart(f.a,id);
+  f.v.heart(f.actor(),trip.id);
+  assert.equal(trip.phase,'seek');assert.equal(trip.hits.length,0);
+  f.v.heart(f.a,trip.id);
+  const reactions=f.events.filter(e=>e.phase==='shock');
+  assert.equal(reactions.length,2);assert.ok(reactions.every(m=>m.tapped && !m.source));
+  assert.equal(reactions.find(e=>e.socket===f.a.socket).own,true);
+  assert.equal(reactions.find(e=>e.socket===b.socket).own,false);
+  assert.equal(trip.check,null);
+  f.tick(400,[f.a,b]);assert.equal(f.world.ink,ink);
+  f.v.heart(b);assert.equal(trip.phase,'escape');
+  assert.ok(f.events.at(-1).source);assert.equal(f.events.at(-1).tapped,undefined);
+});
+
+test('silk, bloom and lens all react to a tap without changing the world in rehearsal',t=>{
+  for(const pinned of ['silk','bloom','lens']){
+    const f=setup(t,{preview:true});
+    f.sight(f.a,{pinned});
+    const trip=f.start(),seq=f.world.seq;
+    assert.equal(trip.kind,pinned);
+    for(let i=0;i<3;i++){
+      f.v.heart(f.a,trip.id);
+      assert.equal(trip.phase,i===2?'escape':'shock');
+      f.tick(850);
+    }
+    assert.equal(f.world.seq,seq);
+    assert.equal(f.v.grounds.rows.length,0);
+  }
+});
+
 test('the third heart in five seconds works solo, and an old heart falls out',t=>{
   const f=setup(t),trip=f.start();
   f.v.heart(f.a);f.tick(5100);

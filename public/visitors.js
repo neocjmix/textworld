@@ -139,7 +139,7 @@ export function createVisitors({send,read,invalidate}) {
       return;
     }
     if (msg.missing) taken=msg.missing;
-    if (msg.phase==='shock'||msg.phase==='escape') stage.hit(msg.source,s);
+    if (msg.phase==='shock'||msg.phase==='escape') stage.hit(msg,s);
     scene={...msg,received:performance.now()};
     check=null;eating=[];mask();
     if (!frame) frame=requestAnimationFrame(draw);
@@ -149,6 +149,20 @@ export function createVisitors({send,read,invalidate}) {
   addEventListener('pagehide',()=>{if (reported) send({type:'sight',epoch:read().world.epoch,rect:null});reported='';stop();});
   return {
     receive,report,reset(){reported='';stop();},
+    outline(){return seen && stage?stage.outline():[];},
+    touch(event) {
+      if(!id || !seen || !stage || !scene)return null;
+      const s=read();
+      if(!s.ready || document.hidden)return null;
+      const r=s.canvas.getBoundingClientRect();
+      const contact=stage.pick(event.clientX-r.left,event.clientY-r.top);
+      return contact && {id,contact};
+    },
+    tap(touch,sendHeart) {
+      if(!seen || touch.id!==id || !scene || ['escape','leave'].includes(scene.phase))return;
+      const s=read();
+      if(s.ready && !document.hidden && sendHeart(id))stage.pop(touch.contact,s);
+    },
     revealBeforeEdit(operation) {
       if (!practice || !operation || !hidden.size) return false;
       const {world,cells}=read();
