@@ -115,9 +115,21 @@ let firstSnapshot = true, frame, reconnectTimer, noticeTimer, reconnectAttempts 
 // A resume token returns this participant after a broken link; `restart`
 // records what a gracefully stopping server handled before a deploy.
 let resumeToken = null, restart = null;
-// A reload for an update lands here again; drop its cache-busting parameter.
+// A build reload used to carry raw x/y from the previous world's grid.
+// Separate that handoff from a link the reader explicitly opened.
+function removeDestination(url, params) {
+  for (const name of ['x', 'y', 'at', 'ink']) params.delete(name);
+  url.hash = params.toString();
+}
+let updatePlace;
 if (new URLSearchParams(location.search).has('b')) {
-  const url = new URL(location.href); url.searchParams.delete('b');
+  const url = new URL(location.href);
+  url.searchParams.delete('b');
+  const params = new URLSearchParams(url.hash.slice(1));
+  if (params.has('x') && params.has('y')) {
+    updatePlace = params.get('at');
+    removeDestination(url, params);
+  }
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 }
 let lastActivity = performance.now();
@@ -134,9 +146,12 @@ const clientUpdate = createClientUpdate({
   hidden: () => document.hidden,
   reload: target => {
     const url = new URL(location.href);
-    if (target) url.searchParams.set('b', target);
-    // The cursor comes back through the address hash.
-    if (world && navigationRevision) url.hash = addressOf(cursor, world);
+    if (target || world) url.searchParams.set('b', target || '');
+    // Leave a chart address as a fallback for browsers without storage.
+    if (world && navigationRevision) {
+      savePlace();
+      url.hash = addressOf(cursor, world);
+    }
     location.replace(url.href);
   },
   onState: state => {
@@ -1127,7 +1142,8 @@ function restorePointerTyping(event) {
 }
 // The server's provisional meeting point is never a bookmark. Only a chosen
 // position (including GPS and a link) or a real edit can dirty this tab.
-const PLACE_KEY = 'textworld-last-place';
+const PLACE_KEY = 'textworld-last-place', PLACE_VERSION = 'v2:';
+const OLD_GRID = { width: 1024, height: 512 };
 let placeTimer;
 function savePlace() {
   if (!placeTimer) return;
@@ -1135,7 +1151,7 @@ function savePlace() {
   placeTimer = null;
   try {
     const token = new URLSearchParams(addressOf(cursor, world)).get('at');
-    localStorage.setItem(PLACE_KEY, token);
+    localStorage.setItem(PLACE_KEY, PLACE_VERSION + token);
   } catch { /* Storage can be disabled or full. */ }
 }
 function positionChanged() {
@@ -1146,25 +1162,38 @@ function positionChanged() {
 addEventListener('pagehide', savePlace);
 document.addEventListener('visibilitychange', () => { if (document.hidden) savePlace(); });
 
+function restorePlace(point) {
+  move(point.x, point.y, { cameraImmediate: true, manual: false });
+  navigationRevision++;
+}
 function startPosition() {
   if (goToHash()) return opening.ready();
-  let last;
-  try {
-    const at = localStorage.getItem(PLACE_KEY);
-    if (at) last = readPlace(new URLSearchParams({ at }), world);
-  } catch { /* Use GPS when storage is unavailable. */ }
+  let saved;
+  try { saved = localStorage.getItem(PLACE_KEY); } catch { /* Private mode. */ }
+  const verified = saved?.startsWith(PLACE_VERSION);
+  const token = verified ? saved.slice(PLACE_VERSION.length) : saved;
+  const decode = at => at && readPlace(new URLSearchParams({ at }), world);
+  // A background tab doing a build reload must not replace a newer bookmark.
+  const bookmark = decode(token);
+  const last = bookmark || decode(updatePlace);
   if (!last) return locate(true);
-  // A restored position stays exact even if a new neighbour has arrived.
-  move(last.x, last.y, { cameraImmediate: true, manual: false });
-  navigationRevision++;
+  // Unversioned bookmarks could be a pre-expansion GPS cell re-saved on
+  // the new chart. Only the old grid's range is ambiguous.
+  if (!(bookmark && verified) && last.x < OLD_GRID.width && last.y < OLD_GRID.height &&
+      world.width > OLD_GRID.width && world.height > OLD_GRID.height) {
+    return locate(true, { point:last, token:bookmark ? token : updatePlace });
+  }
+  restorePlace(last);
   opening.ready();
 }
 
-function locate(initial = false) {
+function locate(initial = false, legacy = null) {
   stopPan();
   if (!world) return;
   const request = ++gpsRequest, revision = navigationRevision;
   const current = () => request === gpsRequest && revision === navigationRevision && !composing;
+  // A map expansion while the GPS request is pending can move the bookmark.
+  const previous = () => readPlace(new URLSearchParams({ at:legacy.token }), world);
   const waiting = '현재 GPS 위치를 찾고 있습니다.';
   const timer = initial ? setTimeout(() => { if (current()) notice(waiting); }, 2500) : null;
   if (!initial) notice(waiting);
@@ -1177,6 +1206,10 @@ function locate(initial = false) {
   function unavailable() {
     if (!finish()) return;
     if (!initial) return notice('GPS 위치를 얻지 못했습니다. 지도에서 이동해 주세요.');
+    if (legacy) {
+      notice('GPS를 확인하지 못해 저장된 자리에서 시작합니다.');
+      return restorePlace(previous());
+    }
     notice('위치를 확인하지 못해 공동 출발점에서 시작합니다.');
     const head = cells.get(cellKey(cursor.x,cursor.y));
     if (head?.text || head?.width===0 || [...peers.values()].some(p=>p.id!==selfId && p.x===cursor.x && p.y===cursor.y)) {
@@ -1186,8 +1219,18 @@ function locate(initial = false) {
   if (!navigator.geolocation) return unavailable();
   navigator.geolocation.getCurrentPosition(result => {
     if (!finish()) return;
-    const point = gpsToCell(result.coords.latitude, result.coords.longitude, world);
-    move(point.x, point.y, { cameraImmediate: true, nearby: initial });
+    const { latitude, longitude } = result.coords;
+    if (legacy) {
+      // Do not move a genuine remote visitor just because their address fits
+      // the smaller grid. Require the old projection of this GPS fix to match.
+      const old = gpsToCell(latitude, longitude, OLD_GRID);
+      if (old.x !== legacy.point.x || old.y !== legacy.point.y) {
+        const last = previous();
+        return move(last.x, last.y, { cameraImmediate: true });
+      }
+    }
+    const point = gpsToCell(latitude, longitude, world);
+    move(point.x, point.y, { cameraImmediate: true, nearby: initial && !legacy });
   }, unavailable, { enableHighAccuracy: false, timeout: 8000, maximumAge: 0 });
 }
 function syncSelfAppearance() {
@@ -1290,11 +1333,9 @@ function goToHash() {
     const hint=params.get('ink');
     const shareInk=readInkHint(hint,world.epoch+1) && readPlace(params,world) ? hint : undefined;
     if (!move(point.x, point.y, { cameraImmediate: true, shareInk })) return false;
-    // Consume the destination once. Reloading after walking away must not
-    // replay an old shared link or an automatic build-update address.
+    // Consume the destination once so reload does not replay the link.
     const url = new URL(location.href);
-    for (const name of ['x', 'y', 'at', 'ink']) params.delete(name);
-    url.hash = params.toString();
+    removeDestination(url, params);
     history.replaceState(history.state, '', url);
     return true;
   }

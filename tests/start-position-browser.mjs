@@ -7,6 +7,10 @@ import { addressOf } from '../shared/geography.js';
 
 const wk = process.env.ENGINE === 'webkit';
 const app = createTextworld({ storagePath: ':memory:', gmToken: '', metricsEnabled: false, resumeGraceMs: 0 });
+// The expanded chart on which an old Seoul cell became a different place.
+app.world.geography = [[3488,416,17,17],[3552,416,30,30]];
+app.world.projection = 1;
+app.world.resize(4143,2095,[]);
 const url = 'http://127.0.0.1:' + (await app.listen(0, '127.0.0.1')).port + '/';
 const browser = wk ? await webkit.launch() : await chromium.launch(process.env.CHROMIUM_PATH
   ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chrome' });
@@ -20,14 +24,15 @@ async function open(ctx, mode, path = '') {
   p.on('pageerror', e => errors.push(e.message));
   await p.addInitScript(({ mode, key }) => {
     sessionStorage.setItem('textworld-intro-seen','1');
+    if (mode.startsWith('legacy') && !localStorage.getItem(key)) localStorage.setItem(key,'iycc.24uq');
     if (mode === 'invalid' && !localStorage.getItem(key)) localStorage.setItem(key,'garbage');
     if (mode === 'private') Object.defineProperty(window,'localStorage',{ get() { throw new Error('blocked'); } });
     window.requests = 0;
     Object.defineProperty(navigator,'geolocation',{ value: { getCurrentPosition(ok, fail) {
       window.requests++;
-      window.finishGPS = () => ok({ coords: mode === 'south'
+      window.finishGPS = () => ok({ coords: mode.endsWith('south')
         ? { latitude: 35.1796, longitude: 129.0756 } : { latitude: 37.5665, longitude: 126.978 } });
-      if (mode === 'denied') fail({ code: 1 });
+      if (mode.endsWith('denied')) fail({ code: 1 });
       else if (mode !== 'late') window.finishGPS();
     } } });
   }, { mode, key });
@@ -51,6 +56,59 @@ async function step(p) {
   return target;
 }
 try {
+  const old = gpsToCell(37.5665,126.978,{width:1024,height:512});
+  const legacyLink = addressOf(old,app.world);
+  assert.equal(legacyLink,'x=873&y=99&at=iycc.24uq');
+  assert.deepEqual(seoul,{x:3519,y:398});
+
+  const returning = await context();
+  const misplaced = await open(returning,'legacy');
+  assert.deepEqual(await position(misplaced),seoul,'obsolete GPS cell saved on the expanded chart');
+  assert.equal(await requests(misplaced),1);
+  await misplaced.waitForTimeout(350);
+  await misplaced.close();
+  const repaired = await open(returning,'denied');
+  assert.deepEqual(await position(repaired),seoul);
+  assert.equal(await requests(repaired),0);
+  await repaired.close();
+  // A sleeping tab must not undo a more recent choice in another tab.
+  for (const hash of ['x=873&y=99',legacyLink]) {
+    const update = await open(returning,'denied','?b=old#'+hash);
+    assert.deepEqual(await position(update),seoul);
+    assert.equal(await requests(update),0);
+    assert.equal(update.url(),url);
+    await update.close();
+  }
+  const link = await open(returning,'denied','#'+legacyLink);
+  assert.deepEqual(await position(link),old,'an explicit link still means exactly that place');
+  await link.waitForTimeout(300);
+  await link.close();
+  const intentional = await open(returning,'south');
+  assert.deepEqual(await position(intentional),old);
+  assert.equal(await requests(intentional),0);
+  await returning.close();
+
+  const distant = await context();
+  const denied = await open(distant, 'legacy-denied');
+  assert.deepEqual(await position(denied),old,'no GPS evidence to change the last place');
+  assert.equal(await stored(denied),'iycc.24uq');
+  await denied.close();
+  const different = await open(distant,'legacy-south');
+  assert.deepEqual(await position(different),old,'a different GPS cell must not override a bookmark');
+  await different.waitForTimeout(350);
+  assert.equal(await stored(different),'v2:iycc.24uq');
+  await different.close();
+  const confirmed = await open(distant,'normal');
+  assert.deepEqual(await position(confirmed),old);
+  assert.equal(await requests(confirmed),0);
+  await distant.close();
+
+  const upgrade = await context();
+  const oldTab = await open(upgrade,'normal','?b=old#x=873&y=99');
+  assert.deepEqual(await position(oldTab),seoul,'raw update coordinates have no chart');
+  assert.equal(await requests(oldTab),1);
+  await upgrade.close();
+
   const ctx = await context();
   const first = await open(ctx, 'denied');
   await first.waitForTimeout(350);
@@ -74,7 +132,7 @@ try {
   await at(back, busan);
   assert.equal(await requests(back), 1);
   await back.waitForTimeout(400);
-  assert.equal(await stored(back), new URLSearchParams(addressOf(busan,app.world)).get('at'));
+  assert.equal(await stored(back), 'v2:' + new URLSearchParams(addressOf(busan,app.world)).get('at'));
 
   const shared = await open(ctx,'denied','?demo=1#x=510&y=901');
   assert.deepEqual(await position(shared), { x: 510, y: 901 });
@@ -108,5 +166,5 @@ try {
   await privatePage.waitForTimeout(350);
   await clean.close();
   assert.deepEqual(errors, []);
-  console.log('PASS initial GPS, denied, invalid or blocked storage, immediate reload, new tab, manual GPS, link, typing, older tab, late GPS');
+  console.log('PASS old chart recovery, update handoff, intentional links, initial GPS, denied, invalid or blocked storage, immediate reload, new tab, manual GPS, link, typing, older tab, late GPS');
 } finally { await browser.close(); await app.close(); }
