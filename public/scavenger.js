@@ -1,6 +1,6 @@
 // Standalone study. All food, reactions and clocks live on this page.
 import { makeScavenger } from './scavenger-model.js';
-import { containsBody, projectBody } from './visitor-touch.js';
+import { containsBody, projectBody, impactRays } from './visitor-touch.js';
 import { drawSprig } from './shared-margin.js';
 
 const $=id=>document.getElementById(id);
@@ -192,7 +192,7 @@ function advance(dt){
     h.hit=true;h.tx=rect.left+mouth.x*scale;h.ty=rect.top+mouth.y*scale;
     react();
   }
-  flock=flock.filter(h=>t-h.at<.92);
+  flock=flock.filter(h=>t-h.at<.33);
   const heartWaiting=flock.some(h=>!h.hit);
   const fleeing=phase==='escape';
   stress=mix(stress,fleeing?1:impacts.length*.18,1-Math.exp(-dt*6));
@@ -228,20 +228,17 @@ function paintHearts(){
   if(!flock.length&&!air.canvas.hasAttribute('data-active'))return;
   air.canvas.toggleAttribute('data-active',flock.length>0);
   air.clearRect(0,0,innerWidth,innerHeight);
-  const draw=(x,y,r,a,angle)=>{
-    air.save();air.translate(x,y);air.rotate(angle);air.scale(r/10,r/10);
-    air.globalAlpha=clamp(a);air.fillStyle='#ed3d53';air.fill(heartPath);air.restore();
-  };
   for(const h of flock){
     if(t<h.launch)continue;
-    const u=clamp((t-h.launch)/.48),d=clamp((t-h.at)/.92);
-    const x=mix(h.x,h.tx??rect.left+mouth.x*scale,u);
-    const y=mix(h.y,h.ty??rect.top+mouth.y*scale,u)-sin(u*PI)*min(72,innerHeight*.07);
-    draw(x+16*d,y-77*d,(13+5*sin(PI*u))*(1-d*.42),1-d*d,.16*sin(u*8)-d*.33);
-    if(h.hit)for(let i=0;i<5;i++){
-      const angle=i*2.4;
-      draw(x+39*cos(angle)*Math.sqrt(d),y+(37*sin(angle)-48)*Math.sqrt(d),5-3*d,1-d*1.4,angle*.23);
+    if(h.hit){
+      impactRays(air,h.tx,h.ty,t-h.at,matchMedia('(prefers-reduced-motion: reduce)').matches);
+      continue;
     }
+    const u=clamp((t-h.launch)/.48),r=1.3+.5*sin(PI*u);
+    const x=mix(h.x,rect.left+mouth.x*scale,u);
+    const y=mix(h.y,rect.top+mouth.y*scale,u)-sin(u*PI)*min(72,innerHeight*.07);
+    air.save();air.translate(x,y);air.rotate(.16*sin(u*8));air.scale(r,r);
+    air.fillStyle='#ed3d53';air.fill(heartPath);air.restore();
   }
 }
 function lettering(suck,wind){

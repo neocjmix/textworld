@@ -44,6 +44,7 @@
     "test:freshness": "node tests/freshness-browser.mjs",
     "test:exploration": "node tests/exploration-browser.mjs",
     "test:rim": "node tests/rim-browser.mjs",
+    "test:scavenger-map": "node tests/scavenger-map.mjs",
     "test:landmarks": "node tests/landmarks-browser.mjs",
     "test:crossing": "node tests/crossed-cursors.mjs",
     "test:start-position": "node tests/start-position-browser.mjs",

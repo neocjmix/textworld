@@ -15,7 +15,7 @@ const dress=new Path2D('M-15 -85 Q-16 -57 -48 -43 Q0 -21 48 -43 Q17 -53 15 -85Z'
 const collar=new Path2D('M-40 -83Q-42 -59 -26 -69Q-23 -49 -11 -66Q0 -43 11 -66Q24 -50 26 -69Q41 -59 40 -83Z');
 const shoe=new Path2D('M-8 -9L7 -11C10 -20 27 -19 29 -9Q33 3 -8 0Z');
 const eye=new Path2D('M-41 0Q-5 -48 41 0Q4 48 -41 0Z');
-const heart=new Path2D('M0 6C-18 -6 -4 -11 0 -5C4 -11 18 -6 0 6Z');
+const scrap=new Path2D('M-9 -6L6 -9L4 -3L9 5L-5 8Z');
 
 export function makeBloom(canvas,project){
   const c=canvas.getContext('2d'),p=new Vector3();
@@ -269,7 +269,7 @@ export function makeBloom(canvas,project){
         const a=i*2.4,r=78+(83+i%4*16)*Math.sqrt(f);
         at(hx+r*cos(a),hy+r*sin(a)+62*f*f,a+f*6);
         const k=sin(PI*f);c.scale(k,k);
-        if(i%4===0)paint(heart,colors[i%10],1.6);
+        if(i%4===0)paint(scrap,colors[i%10],1.6);
         else if(i%3===0)star(0,0,11,colors[i%10]);
         else{c.fillStyle=colors[i%10];c.fillRect(-3,-8,6,16);}
         c.restore();

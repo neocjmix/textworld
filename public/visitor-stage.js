@@ -1,6 +1,6 @@
 // Local miniature, world-space footsteps. The same three rigs are used on
 // the observation page. Only the glass underneath them is sampled here.
-import { containsBody, projectBody } from './visitor-touch.js';
+import { containsBody, projectBody, impactRays } from './visitor-touch.js';
 import { makeScavenger } from './scavenger-model.js';
 import { cellKey } from '../shared/world.js';
 
@@ -70,23 +70,15 @@ const flight=.30;
 // A single projectile travels *into* the visitor, then breaks on impact.
 // Little hearts drifting back out made the visitor look delighted.
 function pulse(ctx,start,tip,age,reduced) {
-  if (age<0 || age>.63) return;
-  const f=ease(age,0,flight),e=ease(age,flight,.63);
+  if (age<0) return;
+  if (age>=flight) return impactRays(ctx,tip.x,tip.y,age-flight,reduced);
+  const f=ease(age,0,flight);
   ctx.save();
   ctx.translate(mix(start.x,tip.x,f),mix(start.y,tip.y,f)-(reduced?0:32)*sin(f*PI));
-  if (age<flight) {
-    const scale=reduced?1:1+.45*sin(f*PI);
-    ctx.scale(scale,scale);
-    ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke(heart);
-    ctx.fillStyle='#ed2346';ctx.fill(heart);
-  } else {
-    ctx.strokeStyle='#da2342';ctx.globalAlpha=1-e;ctx.lineWidth=2.5;ctx.lineCap='round';
-    for(let i=0;i<7;i++) {
-      ctx.rotate(PI*2/7);
-      const r=8+e*(reduced?5:22);
-      ctx.beginPath();ctx.moveTo(r,0);ctx.lineTo(r+9*(1-e),0);ctx.stroke();
-    }
-  }
+  const scale=reduced?1:1+.45*sin(f*PI);
+  ctx.scale(scale,scale);
+  ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke(heart);
+  ctx.fillStyle='#ed2346';ctx.fill(heart);
   ctx.restore();
 }
 function layer(parent,tag='canvas') {
