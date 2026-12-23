@@ -157,3 +157,28 @@ test('a one-cell wobble between two nearby exchanges retains the same reply unti
   write('erase',15,1,'      ');
   assert.deepEqual(local(8),first);
 });
+
+test('a five-line flower stays on the paper as the hand moves onto the petals and another reply takes priority',t=>{
+  const {w,index,write}=fixture(t);
+  const chunks=new Set();
+  for(const [x,y,count] of [[9,8,5],[4,5,3],[19,16,2],[2,19,2]]) {
+    for(let i=0;i<count;i++) {
+      write('writer'+x+'-'+i,x,y+i,'한줄');
+      chunks.add(chunkOf(x,y+i,w.width));
+    }
+  }
+  const actor={peer:{id:'reader',x:7,y:12},horizon:true};
+  const sample=y=>{
+    actor.peer.y=y;
+    const groups=index.sample()(actor,chunks)[2];
+    assert.equal(groups.filter(g=>!g[3]).length,3);
+    return groups.find(([rows])=>rows[0][0]===9);
+  };
+  const flower=sample(12);
+  assert.equal(flower[1],1);
+  assert.equal(flower[3],undefined);
+  assert.deepEqual(sample(8),[flower[0],1,0,1]);
+  assert.deepEqual(sample(12),flower);
+  write('erase',9,8,'    ');
+  assert.ok(!sample(8)?.[0].some(row=>row[2]===flower[0][0][2]));
+});

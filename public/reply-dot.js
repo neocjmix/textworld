@@ -134,7 +134,8 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
         top:y-ry,bottom:y+ry}};
     return true;
   }
-  for(const [rows] of groups) {
+  for(const [rows,,,drawingOnly] of groups) {
+    if (drawingOnly) continue;
     const run=rows.map(c=>find(state,c));
     if(!run.every(Boolean))continue;
     // An old line can scroll behind a control as the paper fills up.

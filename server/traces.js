@@ -20,6 +20,8 @@ export const ending = (c,world) => terminal(c) || c?.text==='.' && browserInk(c)
 });
 const ink = c => c && (c.width === 0 || !!c.text?.trim());
 const packed = c => [c.x, c.y, c.version];
+const blooms = line => line.length >= 3 && new Set(line.map(c=>c.author)).size >= 3;
+const MAX_EXTRA_FLOWERS = 16;
 // At a boundary, give the previously selected drawing eight columns
 // (about three rows) of slack. Only compete among intact subscribed lines.
 const retained = (at,c) => at && at[0]===c.x && at[1]===c.y && at[2]===c.version ? 8 : 0;
@@ -513,7 +515,7 @@ export class TraceIndex {
       if (shared.length || live.length || stanza) {
         // Keep the latest, a local exchange I took part in and a nearby
         // opening. Three newer lines behind a toolbar shouldn't silence
-        // an answer at the cursor. Never send more than three groups.
+        // an answer at the cursor. Keep at most three reply candidates.
         const paths=[];
         let selected=shared, local;
         if (shared.length>3) {
@@ -535,9 +537,19 @@ export class TraceIndex {
         if (stanza || local) this.selected.set(actor,{verse:stanza?.[0][0],line:local && packed(local[0])});
         for (const line of selected) {
           for (let i=1;i<line.length;i++) link(chain.adjacent(line[i-1],line[i]));
-          paths.push([line.map(packed), new Set(line.map(c=>c.author)).size>=3 ? 1 : 0,
+          paths.push([line.map(packed), blooms(line) ? 1 : 0,
             invitation(line) && !line.some(c=>c.author===id) ? 1 : 0]);
           if (paths.length===3) break;
+        }
+        // A blossom belongs to the surviving rows, even as a different
+        // opening moves into reach. Extra drawings have no invitation or
+        // tap target. Only send complete, already subscribed groups.
+        if (shared.length>3) {
+          for (const line of shared) {
+            if (selected.has(line) || !blooms(line)) continue;
+            paths.push([line.map(packed),1,0,1]);
+            if (paths.length===3+MAX_EXTRA_FLOWERS) break;
+          }
         }
         if (stanza) return [close,live.length ? [] : distant,paths,threads,live[0]||null,live.slice(1),stanza];
         if (live.length) {

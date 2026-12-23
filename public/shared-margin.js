@@ -29,6 +29,13 @@ const ns='http://www.w3.org/2000/svg';
 export function drawSprig(svg,{colors,h,scale,flower,gap=0}) {
   svg.replaceChildren();
   svg.classList.add('sprig');
+  // Keep the petals and every leaf inside the SVG's paint bounds, even
+  // when a moving cursor causes just this part of the screen to repaint.
+  const left=Math.ceil(14*scale)+2, top=Math.ceil(23*scale)+2;
+  const width=left*2, bottom=Math.ceil(h+8*scale)+2;
+  svg.setAttribute('viewBox',[-left,-top,width,top+bottom].join(' '));
+  Object.assign(svg.style,{left:-left+'px',top:-top+'px',width:width+'px',height:top+bottom+'px',
+    overflow:'hidden',mixBlendMode:'normal'});
   const g=document.createElementNS(ns,'g');
   svg.append(g);
   g.setAttribute('transform','scale('+scale+')');

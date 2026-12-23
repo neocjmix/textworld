@@ -35,10 +35,11 @@ export function findWords(cells, world) {
 
 const shortest = (d, period) => wrap(d + period / 2, period) - period / 2;
 
-// Lower the contrast of crowded rows as a group. Writing across an
-// illustration must not change it. Roads and streams still join at the seam.
+// A solitary tree keeps all its detail. When many stickers share a line,
+// lower their contrast together. Ink above a standing object has stronger
+// priority. Rivers and roads on the floor must still join across the seam.
 const floorKinds=new Set(['water','path','lakeword','bridgeword','field','grass']);
-function softenCrowdedRows(nodes,world) {
+function leaveRoomForWords(nodes,cells,world) {
   const rows=new Map();
   for(const n of nodes) {
     if (floorKinds.has(n.kind)) continue;
@@ -51,7 +52,12 @@ function softenCrowdedRows(nodes,world) {
       if(q!==n && Math.abs(shortest(q.col-n.col,world.width))<=22) count++;
       if (count>=5) break;
     }
-    n.alpha*=count>=5 ? .39 : count>=3 ? .55 : 1;
+    let amount=count>=5 ? .39 : count>=3 ? .55 : 1;
+    const left=wrap(n.col-2,world.width), up=wrap(n.row-1,world.height);
+    for (let i=0;i<n.span+4;i++) {
+      if (!blank(cells.get(cellKey(wrap(left+i,world.width),up)))) { amount=.23;break; }
+    }
+    n.alpha*=amount;
   }
 }
 
@@ -82,7 +88,7 @@ export function buildScene(cells, world, alpha = () => 1, { grid = 'tiles', ink 
       alpha: alpha(word.cells[0]), ink: ink(word.cells[0]) || '' });
     if (nodes.length >= MAX_WORDS) break;
   }
-  if (reading) softenCrowdedRows(nodes,world);
+  if (reading) leaveRoomForWords(nodes,cells,world);
   // The scene depends only on these words (and the world and lattice): when they
   // are the same as last time, the last scene is still right. Panning and other
   // people's cursors bring frames but rarely new words.

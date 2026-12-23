@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { context, arrive, go, write, trace, snap, errors, close } from './meeting-fixture.mjs';
+import { app, context, arrive, go, write, trace, snap, errors, close } from './meeting-fixture.mjs';
 
 try {
   const [one,two,three]=await Promise.all([context('바람',7),context('물결',5),context('모래',2)]);
@@ -46,6 +46,36 @@ try {
   await write(z,'여름이 닿았다');
   await trace(z,{lines:3,flower:true});
   await snap(z,'16-no-question');
+  // Move from the last leaf onto the petals. A different exchange becomes
+  // nearer, so wait through a full server sample while holding the paper.
+  for (const [col,row,count] of [[3709,398,5],[3704,395,3],[3719,406,2],[3702,409,2]]) {
+    for (let i=0;i<count;i++) {
+      const author='hand'+col+'-'+i;
+      app.world.registerAuthor(author,[7,5,2,4,8][i]);
+      app.world.applyWrite({author,id:author+':input:1',epoch:app.world.epoch,x:col,y:row+i,
+        text:['아무것도 없다','그래서 뭐','그냥 뭐 그런거지','뭐 많은데?','그래 아무것도 없긴..'][i]});
+    }
+  }
+  const reader=await arrive(await context('산책',3),3707,402);
+  await trace(reader,{lines:5,flower:true});
+  const five=await reader.evaluateHandle(()=>[...document.querySelectorAll('.sprig')].find(el=>el.querySelectorAll('path').length===21));
+  await five.evaluate(el=>el.classList.add('five-lines'));
+  await reader.mouse.move(190,440);
+  await reader.mouse.down();
+  await reader.mouse.move(190,544,{steps:12});
+  await reader.waitForFunction(()=>textworld.inspect().cursor.y===398);
+  for (const phase of ['held','released']) {
+    if (phase==='released') await reader.mouse.up();
+    await reader.waitForTimeout(1150);
+    assert.ok(await five.evaluate(el=>{
+      if (!el.isConnected) return false;
+      const box=el.getBoundingClientRect(),ink=el.querySelector('g').getBoundingClientRect();
+      const hand=document.querySelector('#cursor').getBoundingClientRect();
+      return box.top<=ink.top && box.bottom>=ink.bottom && box.left<=ink.left && box.right>=ink.right &&
+        hand.left<ink.right && hand.right>ink.left && hand.top<ink.top+20 && hand.bottom>ink.top;
+    }),phase);
+    await snap(reader,'flower-'+phase,'.five-lines');
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS two hands and three alternating lines, third hand, fourth reader, overwrite, unpunctuated lines.');
 } finally { await close(); }

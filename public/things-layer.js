@@ -20,8 +20,10 @@ const PER_COLUMN = { apartment: 1, shops: 1.05, tower: .85, hall: 1.1 }, FLOORS 
 // The lattice guide: shown within GUIDE_NEAR px of paved cells, GUIDE_R cells around the cursor.
 const GUIDE_NEAR = 80, GUIDE_R = 3.2;
 const VARIANTS = 4, SCALES = [1, 1.5, 2, 3, 4], MAX_SPRITES = 480, BUDGET_MS = 10;
-// The map slides within a cached margin. Only the optional lattice follows the cursor.
-const MARGIN = 64, GUIDE_RADIUS = 120;
+// The big canvas reaches MARGIN CSS px past each edge, so a camera move within
+// it is a translation; the cursor's patch covers PATCH px (x zoom) around it,
+// past the step-aside (58) and the lattice guide.
+const MARGIN = 64, PATCH = 120;
 const quant = (v, step) => Math.round(v / step) * step;
 
 /** What one scene item draws: a list of model placements in world px (y is the ground line). */
@@ -176,7 +178,7 @@ export function tint(sp, rgb) {
   return { ...sp, canvas: c };
 }
 
-export function createThingLayer(canvas, { renderer, onPending, store = null, guideCanvas = null, overscan = false } = {}) {
+export function createThingLayer(canvas, { renderer, onPending, store = null, patch = null } = {}) {
   const ctx = canvas.getContext('2d');
   const cache = new Map();
   let signature = '', list = [], version = 0, rendered = 0, restored = 0, paving = [], step = 0;
@@ -211,12 +213,15 @@ export function createThingLayer(canvas, { renderer, onPending, store = null, gu
   };
   let unlisten = null;
   const listen = () => { unlisten?.(); unlisten = renderer?.subscribe?.(() => { layer.pending = true; onPending?.(); }) ?? null; };
-  let ref = null, guideSig = '';
-  const margin = overscan ? MARGIN : 0;
-  // Only world geometry and ink affect the cached paper.
-  const paint = (g, { x0, y0, w, h, dpr, zoom, W, H, camX, camY, budget }) => {
+  let ref = null, patchSig = '';
+  const hole = canvas.parentElement && canvas.parentElement.classList?.contains('things-hole') ? canvas.parentElement : null;
+  // Draws what lies in the viewport rectangle [x0, x0 + w] x [y0, y0 + h] (CSS px)
+  // into g: things, then (around a cursor) their step-aside, then the ground
+  // beneath. Returns whether a sprite is still to come.
+  const paint = (g, { x0, y0, w, h, dpr, zoom, W, H, camX, camY, budget, cursor = null, clip = 0, guide = false }) => {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height);
     g.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr);
+    if (clip) { g.save(); g.beginPath(); g.arc(cursor.x, cursor.y, clip, 0, Math.PI * 2); g.clip(); }
     const need = zoom * Math.min(dpr, 3), scale = SCALES.find(s => s >= need - 1e-6) || SCALES[SCALES.length - 1];
     const cx = camX, cy = camY, viewW = w / zoom, viewH = h / zoom, wx0 = cx + x0 / zoom, wy0 = cy + y0 / zoom;
     let again = false;
@@ -239,10 +244,20 @@ export function createThingLayer(canvas, { renderer, onPending, store = null, gu
     };
     const shown = list.filter(p => p.alpha > .02), ground = shown.filter(p => p.ground);
     for (const p of shown) if (!p.ground) blit(p);
+    g.globalAlpha = 1;
+    // Things step aside around your own cursor so you can always see what you
+    // write. The flat ground stays: it hides no text and is what you aim at.
+    if (cursor) {
+      const R = 58 * zoom, rg = g.createRadialGradient(cursor.x, cursor.y, 12 * zoom, cursor.x, cursor.y, R);
+      rg.addColorStop(0, 'rgba(0,0,0,.8)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalCompositeOperation = 'destination-out'; g.fillStyle = rg; g.fillRect(cursor.x - R, cursor.y - R, 2 * R, 2 * R);
+    }
     // The ground goes under what is already drawn, front to back.
     g.globalCompositeOperation = 'destination-over';
     for (let k = ground.length - 1; k >= 0; k--) blit(ground[k]);
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    if (guide && cursor) layer.guide(g, { W, H, cx, cy, zoom, cursor });
+    if (clip) g.restore();
     return again;
   };
   const layer = {
@@ -251,28 +266,37 @@ export function createThingLayer(canvas, { renderer, onPending, store = null, gu
     showGuide: false,
     get available() { return renderer?.available !== false; },
     /** Swap how things are drawn (a new style); every sprite is drawn again. */
-    setRenderer(next) { renderer = next; cache.clear(); signature = ''; guideSig = ''; listen(); },
+    setRenderer(next) { renderer = next; cache.clear(); signature = ''; patchSig = ''; listen(); },
     get rendered() { return rendered; },
     /** Sprites read back from the store instead of rendered. */
     get restored() { return restored; },
     setItems(next) {
-      list = orderedPlacements(next); version++; signature = ''; guideSig = '';
+      list = orderedPlacements(next); version++; signature = ''; patchSig = '';
       // Where paved cells lie (world px), so the lattice guide shows up near them.
       paving = []; step = 0;
       for (const item of next) if (item.cells) { step = item.step; for (const [gx, gz] of item.cells) { const [sx, sy] = project(gx, 0, gz); paving.push(item.x + sx * UNIT, item.y + sy * UNIT); } }
     },
     clear() {
-      if (signature === 'clear') return; signature = 'clear'; guideSig = '';
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      if (guideCanvas) guideCanvas.style.display = 'none';
+      if (signature === 'clear') return; signature = 'clear'; patchSig = '';
+      for (const c of [canvas, patch]) if (c) { const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); }
+      if (hole) hole.style.maskImage = hole.style.webkitMaskImage = '';
     },
-    // Camera in cells, optional lattice cursor in viewport CSS pixels.
+    /**
+     * camera in cells; cursor in viewport CSS px (or null).
+     * The big canvas holds every thing and the ground for the view plus a
+     * margin, drawn for one camera; while the camera moves within the margin it
+     * is only translated (no painting). Around your own cursor, where things
+     * step aside so you can see what you write, a small canvas is drawn every
+     * frame and the big one has a hole: the step-aside follows the cursor
+     * exactly and only that small patch is painted per frame.
+     */
     draw({ world, camera, zoom, width, height, dpr, cursor }) {
       if (!list.length || !world || !renderer || renderer.available === false) { this.clear(); return; }
       const W = world.width * CELL.width, H = world.height * CELL.height, camX = camera.x * CELL.width, camY = camera.y * CELL.height;
       const wrapD = (d, span) => d - span * Math.round(d / span);
-      const content = [version, zoom, width, height, dpr, world.width, world.height].join(':');
+      // Without a hole to cut (the lab), one canvas for the view, cursor and all.
+      const margin = hole && patch ? MARGIN : 0;
+      const content = [version, zoom, width, height, dpr, world.width, world.height, ...(margin ? [] : [camX, camY, cursor?.x, cursor?.y, this.showGuide])].join(':');
       let ox = ref ? wrapD(camX - ref[0], W) * zoom : Infinity, oy = ref ? wrapD(camY - ref[1], H) * zoom : Infinity;
       let again = false;
       const budget = performance.now() + BUDGET_MS;
@@ -282,30 +306,28 @@ export function createThingLayer(canvas, { renderer, onPending, store = null, gu
         if (canvas.width !== pw) canvas.width = pw;
         if (canvas.height !== ph) canvas.height = ph;
         const st = canvas.style, size = [`${-margin}px`, `${-margin}px`, `${bw}px`, `${bh}px`];
-        if (margin && (st.width !== size[2] || st.height !== size[3])) Object.assign(st, { left: size[0], top: size[1], width: size[2], height: size[3] });
-        again = paint(ctx, { x0: -margin, y0: -margin, w: bw, h: bh, dpr, zoom, W, H, camX, camY, budget });
+        if (margin && st.width !== size[2]) Object.assign(st, { left: size[0], top: size[1], width: size[2], height: size[3] });
+        again = paint(canvas.getContext('2d'), { x0: -margin, y0: -margin, w: bw, h: bh, dpr, zoom, W, H, camX, camY, budget,
+          ...(margin ? {} : { cursor, guide: this.showGuide }) }) || again;
+        patchSig = '';
       }
-      if (margin) {
-        // Device-pixel steps keep the translated copy sharp.
-        const tx = Math.round(-ox * dpr) / dpr, ty = Math.round(-oy * dpr) / dpr, transform = `translate3d(${tx}px, ${ty}px, 0)`;
-        if (canvas.style.transform !== transform) canvas.style.transform = transform;
-      }
-      if (guideCanvas) {
-        const visible = this.showGuide && cursor && paving.length;
-        const sig = visible ? [content, camX, camY, cursor.x, cursor.y].join(':') : 'off';
-        if (sig !== guideSig) {
-          guideSig = sig;
-          guideCanvas.style.display = 'none';
-          if (visible) {
-            const r = GUIDE_RADIUS * zoom, side = 2 * r, px = Math.round(side * dpr);
-            const g = guideCanvas.getContext('2d');
-            if (guideCanvas.width !== px) guideCanvas.width = guideCanvas.height = px;
-            g.setTransform(1, 0, 0, 1, 0, 0);
-            g.clearRect(0, 0, px, px);
-            g.setTransform(dpr, 0, 0, dpr, (r - cursor.x) * dpr, (r - cursor.y) * dpr);
-            if (this.guide(g, { W, H, cx: camX, cy: camY, zoom, cursor })) {
-              Object.assign(guideCanvas.style, { display: 'block', left: `${cursor.x - r}px`, top: `${cursor.y - r}px`, width: `${side}px`, height: `${side}px` });
-            }
+      if (!margin) { if (again) { this.pending = renderer.available !== false; onPending?.(); } return; }
+      // Device-pixel steps keep the translated copy as sharp as a fresh one.
+      const tx = Math.round(-ox * dpr) / dpr, ty = Math.round(-oy * dpr) / dpr, transform = `translate3d(${tx}px, ${ty}px, 0)`;
+      if (canvas.style.transform !== transform) canvas.style.transform = transform;
+      if (patch && hole) {
+        const R = PATCH * zoom, sig = cursor ? [signature, ref, camX, camY, cursor.x, cursor.y, this.showGuide].join(':') : 'none';
+        if (sig !== patchSig) {
+          patchSig = sig;
+          const g = patch.getContext('2d');
+          if (!cursor) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, patch.width, patch.height); hole.style.maskImage = hole.style.webkitMaskImage = ''; patch.style.display = 'none'; }
+          else {
+            const side = 2 * R, px = Math.round(side * dpr);
+            if (patch.width !== px) { patch.width = px; patch.height = px; }
+            Object.assign(patch.style, { display: 'block', left: `${cursor.x - R}px`, top: `${cursor.y - R}px`, width: `${side}px`, height: `${side}px` });
+            const mask = `radial-gradient(circle at ${cursor.x}px ${cursor.y}px, transparent ${R - .75}px, #000 ${R + .25}px)`;
+            if (hole.style.maskImage !== mask) hole.style.maskImage = hole.style.webkitMaskImage = mask;
+            again = paint(g, { x0: cursor.x - R, y0: cursor.y - R, w: side, h: side, dpr, zoom, W, H, camX, camY, budget, cursor, clip: R, guide: this.showGuide }) || again;
           }
         }
       }

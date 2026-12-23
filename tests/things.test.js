@@ -292,7 +292,7 @@ test('ground shapes round outer corners and fillet inner ones', async () => {
   assert.equal(run[1].length, 4);
 });
 
-test('crowded rows soften together and writing over an illustration leaves its contrast alone',()=>{
+test('map contrast falls in a word list or under a sentence, without losing a glyph, model or route',()=>{
   const map=cells=>buildScene(cells,world,()=>1,{reading:true});
   const scene=field([['나무',199,0]]);
   assert.equal(map(scene).find(n=>n.kind==='tree').alpha,1);
@@ -303,8 +303,7 @@ test('crowded rows soften together and writing over an illustration leaves its c
   assert.equal(light.find(n=>n.kind==='tree').alpha,.55);
   assert.equal(light.find(n=>n.kind==='stones').alpha,1);
   for(const [key,c] of field([['우리 만날까?',197,99]])) list.set(key,c);
-  assert.equal(map(list).find(n=>n.kind==='tree').alpha,.55);
-  assert.equal(map(list).find(n=>n.kind==='flower').alpha,.55);
+  assert.equal(map(list).find(n=>n.kind==='tree').alpha,.23);
   assert.equal(list.get('199,0').text,'나');
   assert.equal(map(scene).find(n=>n.kind==='tree').alpha,1);
 });

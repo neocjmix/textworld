@@ -21,7 +21,9 @@ async function snap(p,name,selector='.trace-mark'){
     const image=new Image();
     image.src='data:image/png;base64,'+data;
     await image.decode();
-    const {left,top}=layer.getBoundingClientRect();
+    const bounds=layer.getBoundingClientRect();
+    const view=layer.viewBox?.baseVal;
+    const left=bounds.left-(view?.x||0), top=bounds.top-(view?.y||0);
     const ctx=document.createElement('canvas').getContext('2d');
     const wide=layer.classList.contains('edge') || layer.classList.contains('sprig');
     const x=Math.round(left)-(wide?13:6), y=Math.round(top)-(wide?16:6);
