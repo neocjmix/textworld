@@ -58,7 +58,7 @@ export class World {
           DROP TABLE author_colors;
           CREATE TABLE author_colors (author TEXT PRIMARY KEY, color INTEGER NOT NULL);
           DELETE FROM meta WHERE key='world';`);
-        for (const table of ['change_times', 'topology_events']) {
+        for (const table of ['change_times', 'topology_events', 'scavenger_meals']) {
           if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) this.db.exec(`DELETE FROM ${table}`);
         }
         this.db.prepare("INSERT INTO meta(key,value) VALUES ('palette_world_reset_v1','done')").run();

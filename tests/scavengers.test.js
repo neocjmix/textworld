@@ -1,0 +1,189 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync,rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { World } from '../server/world.js';
+import { Scavengers } from '../server/scavengers.js';
+import { FeedingGrounds, allowance, chance, edible, nextBite, pantry } from '../server/scavenger-food.js';
+import { attachWeathering } from '../server/weathering/runtime.js';
+
+function setup(t,{preview=false,empty=false}={}) {
+  let now=120000;
+  const world=new World({width:128,height:64,now:()=>now});
+  t.after(()=>world.close());
+  attachWeathering(world);
+  const peer={x:0,y:12};
+  const write=(x,y,text)=>world.applyWrite({x,y,text,author:'one',id:'word-'+world.seq,epoch:world.epoch});
+  if (!empty) for (let i=0;i<3;i++) write(119,9+3*i,'바람이불어오는곳으로가자');
+  now+=80000;
+  const events=[];
+  const v=new Scavengers(world,{random:()=>0,send:(socket,m)=>events.push({...m,socket})});
+  const actor=()=>({peer:{...peer},source:'public_ws',horizon:true,socket:{readyState:1},observer:{view:{cols:64,rows:32}}});
+  const a=actor();
+  const rect={x:111,y:4,cols:36,rows:20};
+  const sight=(who=a,extra={})=>v.receive(who,{type:'sight',rect,practice:preview,epoch:world.epoch,...extra});
+  const tick=(ms=0,actors=[a])=>{now+=ms;for (const e of actors) sight(e);v.tick();};
+  const trip=()=>[...v.trips][0];
+  const reply=(data,who=a)=>v.receive(who,{type:'witness',epoch:world.epoch,id:trip().id,...data});
+  function start(people=[a]) {
+    tick(0,people);tick(15000,people);
+    assert.equal(trip().phase,'prepare');
+    for (const who of people) reply({ready:true},who);
+    tick(80,people);assert.equal(trip().phase,'rise');
+    for (const who of people) reply({seen:true},who);
+    tick(2200,people);assert.equal(trip().phase,'seek');
+    tick(trip().due-now-250,people);
+    assert.ok(trip().check);return trip();
+  }
+  return {world,v,a,actor,sight,tick,trip,reply,start,write,events,rect};
+}
+
+test('no opportunity without an active public map and ripe ink',t=>{
+  const f=setup(t,{empty:true});
+  const {v,world,a}=f;
+  f.tick(50000,[]);assert.equal(v.trips.size,0);
+  for (const source of ['agent_api','gm','playtest']) f.sight({...a,source});
+  assert.equal(v.eyes.size,0);
+  f.write(123,12,'이십여명이함께여기를바라봅니다');
+  f.tick();f.tick(60000);assert.equal(v.trips.size,0);
+  f.tick(5000);assert.equal(v.trips.size,1);
+  assert.equal(world.ink,30);
+});
+
+test('an unanswered request never retires a glyph, including after a stalled tick',t=>{
+  const f=setup(t), trip=f.start(), ink=f.world.ink;
+  f.reply({check:'unrelated'});
+  f.tick(700);assert.equal(f.world.ink,ink);
+  assert.equal(trip.phase,'rest');
+  f.tick(1200);assert.equal(trip.phase,'seek');
+  f.tick(8000);assert.equal(f.world.ink,ink);
+});
+
+test('a proof is specific to the active eye, bite, epoch and foreground rectangle',t=>{
+  const f=setup(t),trip=f.start(),ink=f.world.ink;
+  const check=trip.check;
+  f.reply({check},{...f.a});
+  f.reply({check,epoch:0});
+  assert.equal(f.v.eyes.get(f.a).proof,undefined);
+  f.reply({check});assert.ok(f.v.eyes.get(f.a).proof);
+  f.sight(f.a,{rect:null});
+  f.tick(250,[]);assert.equal(f.world.ink,ink);assert.equal(f.v.trips.size,0);
+  f.sight();f.tick(5000);assert.equal(f.v.trips.size,0);
+});
+
+test('confirmed meal erases the whole character, counts once, and respects the site rest and the observer rest',t=>{
+  const f=setup(t),trip=f.start(),w=f.world,ink=w.ink;
+  const c=trip.targets[0],check=trip.check;
+  f.reply({check});f.reply({check});
+  f.tick(250);
+  assert.equal(w.ink,ink-2);assert.equal(w.getCell(c.x,c.y).text,'');assert.equal(w.getCell(c.x+1,c.y).text,'');
+  assert.equal(w.db.prepare("SELECT count(*) AS n FROM history WHERE reason='scavenger'").get().n,2);
+  assert.equal(w.db.prepare('SELECT eaten FROM scavenger_meals').get().eaten,1);
+  assert.equal(w.weathering.policy.at(c.x,c.y),undefined);
+  f.reply({check});f.tick(1200);f.tick(3700);assert.equal(w.ink,ink-2);
+  f.v.drop(f.a);f.tick(10,[]);
+  const other=f.actor();f.tick(0,[other]);f.tick(30000,[other]);assert.equal(f.v.trips.size,0);
+  f.tick(800000);assert.equal(f.v.trips.size,0);
+  f.tick(1000,[other]);assert.equal(f.v.trips.size,1);
+});
+
+test('real edits, a writer stepping in, a broken connection and a changing map cancel even a valid check',async t=>{
+  for (const mode of ['rewrite','typing','socket','epoch','resize','stale']) await t.test(mode,t=>{
+    const f=setup(t),trip=f.start(),c=trip.targets[0],w=f.world;
+    f.reply({check:trip.check});
+    if (mode==='rewrite') f.write(c.x,c.y,'봄');
+    if (mode==='typing') { f.a.peer.y=c.y;f.sight(f.a,{writing:true}); }
+    if (mode==='socket') f.a.socket.readyState=3;
+    if (mode==='epoch') w.resize(130,66,[]);
+    if (mode==='resize') w.resizeJob={};
+    const before=w.ink;
+    f.tick(mode==='stale'?510:250,[]);
+    assert.equal(w.ink,before);
+    if (mode==='rewrite') assert.equal(w.getCell(c.x,c.y).text,'봄');
+    if (mode==='resize') w.resizeJob=null;
+  });
+});
+
+test('two people share one visit and a second independent heart drives it underground',t=>{
+  const f=setup(t),b=f.actor(),trip=f.start([f.a,b]),ink=f.world.ink;
+  assert.equal(f.v.trips.size,1);assert.equal(trip.viewers.size,2);
+  f.reply({check:trip.check},b);
+  f.v.heart(f.a);assert.equal(trip.phase,'shock');
+  f.tick(300,[f.a,b]);assert.equal(f.world.ink,ink);
+  f.v.heart(b);assert.equal(trip.phase,'escape');
+  f.tick(2400);assert.equal(f.v.trips.size,0);assert.equal(f.world.ink,ink);
+});
+
+test('the third heart in five seconds works solo, and an old heart falls out',t=>{
+  const f=setup(t),trip=f.start();
+  f.v.heart(f.a);f.tick(5100);
+  for (let i=0;i<2;i++) {f.v.heart(f.a);f.tick(820);assert.equal(trip.phase,'shock');}
+  f.v.heart(f.a);assert.equal(trip.phase,'escape');
+});
+
+test('rehearsal exercises the same receipts but cannot affect any glyph or participate in a real meal',t=>{
+  const f=setup(t,{preview:true}),t1=f.start(),seq=f.world.seq;
+  const ordinary=f.actor();
+  f.sight(ordinary,{practice:false});
+  f.sight(f.a,{practice:false});
+  f.reply({check:t1.check});f.tick(250);
+  assert.ok(t1.missing.length);assert.ok(!f.v.eyes.get(ordinary).trip);
+  assert.equal(f.world.seq,seq);assert.equal(f.v.grounds.rows.length,0);
+  assert.equal(f.a.sawAt,undefined);
+});
+
+test('an empty rehearsal draws disposable samples and leaves the map empty',t=>{
+  const f=setup(t,{preview:true,empty:true}),trip=f.start();
+  assert.ok(trip.targets[0].sample);
+  f.reply({check:trip.check});f.tick(250);
+  assert.equal(f.world.ink,0);assert.equal(f.world.seq,0);assert.ok(trip.missing.length);
+});
+
+test('a connected paper strip can cross the torus seam, while a half-visible or malformed span is inedible',t=>{
+  const f=setup(t,{empty:true}),w=f.world;
+  f.write(127,12,'봄길흙');f.tick(66000);
+  const eye=f.v.eyes.get(f.a);
+  const food=()=>pantry(w,{center:f.a.peer,used:0,peak:0},[eye],[],w.now()).choices;
+  assert.equal(food().length,3);
+  const trip={kind:'bloom',left:4,choices:food(),to:f.a.peer};
+  const meal=nextBite(w,trip,[eye],[],w.now(),()=>0);
+  assert.deepEqual(meal.map(c=>c.x),[127,1]);
+  f.sight(f.a,{rect:{x:123,y:10,cols:5,rows:4}});
+  assert.equal(food().length,0);
+  w.getCell(0,12).version++;
+  assert.equal(edible(w,meal[0],w.now(),[]),false);
+});
+
+test('site budget follows the chart across restart and expires after a rolling day',t=>{
+  const path=mkdtempSync(join(tmpdir(),'scavenger-'));
+  t.after(()=>rmSync(path,{force:true,recursive:true}));
+  let time=123456;
+  const opts={storagePath:join(path,'world.db'),now:()=>time};
+  let w=new World(opts),g=new FeedingGrounds(w);
+  const row=g.open('first',{x:127,y:11},48,time);
+  g.debit(row,12);w.close();
+  w=new World(opts);t.after(()=>w.close());g=new FeedingGrounds(w);
+  assert.equal(g.site({x:1,y:11},time),null);
+  time+=720000;
+  const s=g.site({x:1,y:11},time);
+  assert.equal(allowance(36,s.peak,s.used),7);
+  w.resize(130,68,[]);
+  assert.equal(g.site({x:1,y:11},time).used,12);
+  time+=86400000;assert.equal(g.site({x:1,y:11},time).used,0);
+  assert.equal(w.db.prepare('SELECT count(*) n FROM scavenger_meals').get().n,0);
+});
+
+test('a pulse uses the agreed independent time hazard and never exceeds either cap',()=>{
+  assert.ok(Math.abs(1-(1-chance(true))**171-.50958)<.001);
+  assert.ok(Math.abs(1-(1-chance(false))**171-.0852)<.001);
+  for(let start=1;start<=180;start++) {
+    let eaten=0;
+    for(let i=0;i<30;i++) {
+      const a=allowance(start-eaten,start,eaten);
+      assert.ok(a>=0 && a*4<=start-eaten && a+eaten<=.4*start);
+      if(a<3)break;
+      eaten+=a;
+    }
+  }
+});

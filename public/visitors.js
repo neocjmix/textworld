@@ -1,0 +1,148 @@
+// The map sends a smaller, on-glass rectangle than its subscription. Rendering
+// is lazy: ordinary readers download no sculpture or shader until a visit.
+import { cellKey, wrap } from '../shared/world.js';
+
+const LAST='literally-last-visit';
+const options=new URLSearchParams(location.search);
+const practice=options.get('burrow')==='inkafterdark';
+const pinned=practice?options.get('cast'):null;
+const keyOf=c=>cellKey(c.x,c.y);
+export function createVisitors({send,read,invalidate}) {
+  let reported='',lastReport=0,lastSeen=0,stage,loading,id,scene,check,frame,seen=false,shut=false;
+  let hidden=new Map(),taken=[],eating=[];
+  function mask() {
+    const next=new Map([...taken,...eating].filter(c=>!c.sample).map(c=>[keyOf(c),c.version]));
+    if (next.size===hidden.size && [...next].every(([k,v])=>hidden.get(k)===v)) return;
+    hidden=next;
+    invalidate();
+  }
+  function stop() {
+    if (frame) cancelAnimationFrame(frame);
+    id=scene=frame=check=null;seen=false;taken=[];eating=[];
+    stage?.hide();mask();
+  }
+  function fail(error) {
+    shut=true;
+    console.warn('Map visitor unavailable',error);
+    stop();report();
+  }
+  function glass(s) {
+    if (shut || !s.ready || !s.world || document.hidden || (!practice && !id && s.idle>30000)) return null;
+    const {world,camera,cell,size}=s;
+    // Exclude the controls, the visual keyboard and the overscan used for art.
+    const margin=Math.min(66,size.height*.19);
+    const x=Math.ceil(camera.x+14/cell.width), y=Math.ceil(camera.y+margin/cell.height);
+    const cols=Math.min(world.width,Math.floor(camera.x+(size.width-14)/cell.width)-x);
+    const rows=Math.min(world.height,Math.floor(camera.y+(size.height-margin)/cell.height)-y);
+    if (cols<6 || rows<3) return null;
+    return {x:wrap(x,world.width),y:wrap(y,world.height),cols,rows};
+  }
+  function report(force=false) {
+    const s=read(),rect=glass(s);
+    if (!rect) {
+      if (reported && s.world) send({type:'sight',epoch:s.world.epoch,rect:null});
+      reported='';
+      if (id) stop();
+      return;
+    }
+    const signature=[s.world.epoch,rect.x,rect.y,rect.cols,rect.rows,s.writing].join(':');
+    const now=performance.now();
+    if (!force && reported && now-lastReport<(signature===reported?2400:180)) return;
+    try { lastSeen=Math.max(lastSeen,Number(localStorage.getItem(LAST))||0); } catch {}
+    if (send({type:'sight',epoch:s.world.epoch,rect,practice,pinned,writing:s.writing,
+      ...(lastSeen?{since:Math.max(0,Date.now()-lastSeen)}:{})})) {
+      reported=signature;lastReport=now;
+    }
+  }
+  function witness(extra) {
+    return send({type:'witness',id,epoch:read().world.epoch,...extra});
+  }
+  function draw(now) {
+    frame=null;
+    const s=read(),rect=glass(s);
+    if (!scene || !rect || s.world.epoch!==scene.epoch) {report(true);stop();return;}
+    const valid=c=>{
+      const cell=s.cells.get(keyOf(c));
+      if (c.sample) return !cell && !s.cells.has(cellKey(wrap(c.x+1,s.world.width),c.y));
+      if (!cell || cell.version!==c.version || cell.width!==c.width) return false;
+      if (c.width===1) return true;
+      const tail=s.cells.get(cellKey(wrap(c.x+1,s.world.width),c.y));
+      return tail?.width===0 && tail.leadX===c.x && tail.version===c.version;
+    };
+    const inside=c=>wrap(c.x-rect.x,s.world.width)+(c.width||1)<=rect.cols && wrap(c.y-rect.y,s.world.height)<rect.rows;
+    try {
+      const dt=Math.max(0,now-scene.received);
+      const result=stage.paint(scene,s,dt,valid);
+      if (result.lifted!==!!eating.length) {eating=result.lifted?scene.targets:[];mask();}
+      const shown=result.visible && inside(scene.to);
+      if (!seen && shown && scene.elapsed+dt>=680 && scene.phase!=='leave' && scene.phase!=='escape') {
+        seen=witness({seen:true});
+        if (!practice && seen) {
+          lastSeen=Date.now();
+          try { localStorage.setItem(LAST,String(lastSeen)); } catch {}
+        }
+      }
+      if (check && seen && shown && result.close && !s.writingHere(scene.targets) &&
+          scene.targets.every(c=>inside(c)&&valid(c))) {
+        // Require two presented frames of the current mouthful before a
+        // receipt, not just a downloaded model or a server subscription.
+        if (scene.presented) {
+          report(true);
+          if (id && witness({check})) check=null;
+        }
+      }
+      scene.presented=shown && scene.targets.every(c=>inside(c)&&valid(c));
+      if (!inside(scene.to)) report();
+    } catch (error) {fail(error);return;}
+    if (id) frame=requestAnimationFrame(draw);
+  }
+  function receive(msg) {
+    if (msg.phase==='gone') {if (msg.id===id) stop();return;}
+    const s=read();
+    if (msg.epoch!==s.world?.epoch || !glass(s)) {report(true);return;}
+    if (msg.phase==='prepare') {
+      if (msg.preview!==practice || msg.id===id) return;
+      stop();id=msg.id;
+      loading??=import('./visitor-stage.js').then(m=>m.createStage());
+      loading.then(value=>{
+        if (id!==msg.id) return;
+        stage=value;stage.prepare(msg.kind,read());
+        report(true);
+        if (id===msg.id) witness({ready:true});
+      }).catch(fail);
+      return;
+    }
+    if (msg.id!==id || !stage) return;
+    if (msg.phase==='check') {
+      if (scene?.phase==='seek' && msg.step===scene.step) check=msg.check;
+      return;
+    }
+    if (msg.phase==='ate') {
+      if (msg.step!==scene?.step) return;
+      taken.push(...msg.targets);mask();
+      stage.swallow(msg.targets[0],s);
+      return;
+    }
+    if (msg.missing) taken=msg.missing;
+    if (msg.phase==='shock'||msg.phase==='escape') stage.hit(msg.source,s);
+    scene={...msg,received:performance.now()};
+    check=null;eating=[];mask();
+    if (!frame) frame=requestAnimationFrame(draw);
+  }
+  setInterval(()=>report(),500);
+  document.addEventListener('visibilitychange',()=>report(true));
+  addEventListener('pagehide',()=>{if (reported) send({type:'sight',epoch:read().world.epoch,rect:null});reported='';stop();});
+  return {
+    receive,report,reset(){reported='';stop();},
+    hidden(cell){return hidden.size && hidden.get(keyOf(cell))===cell.version;},
+    scenery(cells) {
+      if (!practice || !taken.length) return cells;
+      const copy=new Map(cells);
+      for (const c of taken) if (!c.sample && copy.get(keyOf(c))?.version===c.version) {
+        copy.delete(keyOf(c));
+        if (c.width===2) copy.delete(cellKey(wrap(c.x+1,read().world.width),c.y));
+      }
+      return copy;
+    }
+  };
+}

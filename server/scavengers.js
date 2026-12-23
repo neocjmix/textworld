@@ -1,0 +1,269 @@
+import { randomUUID } from 'node:crypto';
+import { viewRectangle } from './visibility.js';
+import { FeedingGrounds, closeTo, chance, chooseKind, appetite, onGlass, pantry, sampleLetters, nextBite, edible } from './scavenger-food.js';
+
+const KINDS=['silk','bloom','lens'];
+const QUIET=45*60000;
+const point=({x,y,width=1})=>({x,y,width});
+const ref=({x,y,width,version,sample})=>({x,y,width,version,...(sample?{sample}:{})});
+const live=a=>!a.closed && !a.draining && !a.detached && a.socket?.readyState===1;
+const hears=(eye,trip)=>eye.preview===trip.preview && (!eye.pinned || eye.pinned===trip.kind);
+
+// One authoritative choreography per neighbourhood. Browsers report only
+// what's on glass and whether a requested frame was actually drawn. A fast
+// rehearsal can never join or issue a receipt for a destructive encounter.
+export class Scavengers {
+  constructor(world,{send,publish=()=>{},record=()=>{},random=Math.random}={}) {
+    this.world=world;
+    this.send=send;this.publish=publish;
+    this.record=record;
+    this.random=random;
+    this.grounds=new FeedingGrounds(world);
+    this.eyes=new Map();
+    this.trips=new Set();
+    this.next=0;
+  }
+  drop(actor) {
+    const eye=this.eyes.get(actor);
+    if (!eye) return;
+    this.unwatch(eye);
+    this.eyes.delete(actor);
+  }
+  unwatch(eye) {
+    const trip=eye.trip;
+    if (!trip) return;
+    trip.viewers.delete(eye);
+    if (live(eye.actor)) this.send(eye.actor.socket,{type:'visit',id:trip.id,phase:'gone'});
+    eye.trip=null;eye.ready=false;eye.proof=undefined;
+  }
+  receive(actor,msg) {
+    if (!actor.horizon || actor.source!=='public_ws' || !live(actor)) return;
+    const world=this.world, now=world.now();
+    if (msg.epoch!==world.epoch) return;
+    let eye=this.eyes.get(actor);
+    if (msg.type==='sight') {
+      const rect=msg.rect;
+      if (!rect || ![rect.x,rect.y,rect.cols,rect.rows].every(Number.isSafeInteger) ||
+          rect.x<0 || rect.x>=world.width || rect.y<0 || rect.y>=world.height ||
+          rect.cols<1 || rect.rows<1 || rect.cols>actor.observer.view.cols || rect.rows>actor.observer.view.rows) {
+        this.drop(actor);return;
+      }
+      if (!eye) {
+        // An optical rehearsal has its own audience. It cannot be promoted
+        // into an ordinary session by replaying a packet.
+        const preview=(actor.rehearsal??=msg.practice===true);
+        eye={actor,preview,pinned:preview && KINDS.includes(msg.pinned)?msg.pinned:null};
+        this.eyes.set(actor,eye);
+        actor.visitAfter??=now+(preview?1600:15000);
+      }
+      if (!eye.preview && Number.isSafeInteger(msg.since) && msg.since>=0)
+        actor.sawAt=Math.max(actor.sawAt??-Infinity,now-msg.since);
+      eye.rect=rect;eye.until=now+5200;eye.epoch=world.epoch;
+      eye.view=viewRectangle(world,actor.peer,actor.observer.view);
+      eye.writing=msg.writing===true;
+      if (eye.trip && !onGlass(eye,eye.trip.to,world)) this.unwatch(eye);
+      return;
+    }
+    const trip=eye?.trip;
+    if (!trip || msg.id!==trip.id || trip.epoch!==world.epoch || eye.until<=now) return;
+    if (msg.ready===true && !eye.ready) {
+      eye.ready=true;
+      if (trip.phase!=='prepare') this.show(eye,trip,now);
+    } else if (msg.seen===true && eye.ready && trip.phase!=='prepare' && !eye.seen) {
+      eye.seen=true;
+      if (!eye.preview) {
+        actor.sawAt=now;
+        this.record('visitor.witness');
+      }
+    } else if (eye.ready && eye.seen && trip.phase==='seek' && trip.check &&
+        msg.check===trip.check && now-trip.asked<=640 && this.witness(eye,trip,now)) {
+      eye.proof={check:trip.check,at:now};
+    }
+  }
+  witness(eye,t,now) {
+    if (!live(eye.actor) || eye.until<=now || eye.trip!==t || !eye.seen || eye.preview!==t.preview ||
+        eye.epoch!==this.world.epoch || !onGlass(eye,t.to,this.world)) return false;
+    eye.view=viewRectangle(this.world,eye.actor.peer,eye.actor.observer.view);
+    return t.targets.every(c=>onGlass(eye,c,this.world));
+  }
+  show(eye,t,now) {
+    const m={type:'visit',phase:t.phase,id:t.id,epoch:t.epoch,kind:t.kind,preview:t.preview};
+    if (eye.ready && t.phase!=='prepare') Object.assign(m,{
+      age:now-t.start,elapsed:now-t.born,step:t.step,travel:t.travel,chew:t.chew,
+      from:t.from,to:t.to,targets:t.targets.map(ref),hits:t.hits.map(h=>now-h.at),
+      ...(t.phase==='shock' || t.phase==='escape'?{source:t.source}:{}),
+      ...(t.preview?{samples:t.samples,missing:t.missing}:{}),
+    });
+    else m.phase='prepare';
+    this.send(eye.actor.socket,m);
+  }
+  watch(eye,t,now) {
+    if (eye.trip || !hears(eye,t) || !onGlass(eye,t.to,this.world)) return;
+    eye.trip=t;eye.seen=false;eye.ready=false;
+    t.viewers.add(eye);
+    this.show(eye,t,now);
+  }
+  phase(t,phase,now,duration) {
+    t.phase=phase;t.start=now;t.due=now+duration;t.step++;t.check=null;
+    if (phase!=='seek') t.targets=[];
+    for (const eye of t.viewers) if (eye.ready) this.show(eye,t,now);
+  }
+  finish(t,now) {
+    for (const eye of t.viewers) {
+      if (t.preview) eye.actor.visitAfter=now+3000+this.random()*2200;
+      this.unwatch(eye);
+    }
+    this.trips.delete(t);
+  }
+  heart(actor) {
+    const eye=this.eyes.get(actor), t=eye?.trip, now=this.world.now();
+    if (!t || !eye.ready || !eye.seen || ['prepare','leave','escape'].includes(t.phase) ||
+        !onGlass(eye,t.to,this.world) || eye.until<=now) return;
+    t.hits=t.hits.filter(h=>now-h.at<=5000);
+    t.hits.push({at:now,actor});
+    t.source=point(actor.peer);
+    const flee=t.hits.length>=3 || t.hits.some(h=>h.actor!==actor);
+    if (!t.preview) this.record(flee?'visitor.flee':'visitor.hit');
+    // Discard the interrupted instruction and its outstanding challenge.
+    this.phase(t,flee?'escape':'shock',now,flee?2350:1130);
+  }
+  attempt(group,now,writers) {
+    const first=group[0],{preview}=first;
+    const p=point(first.actor.peer),world=this.world;
+    const site=preview?{center:p,used:0,peak:0}:this.grounds.site(p,now);
+    if (!site || [...this.trips].some(t=>t.preview===preview &&
+        closeTo(t.center,site.center,world,47,23))) return;
+    const {choices,stock,limit}=pantry(world,site,group,writers,now);
+    if (!preview && (limit<3 || choices.length<3)) return;
+    const samples=preview && choices.length<3 ? sampleLetters(world,first) : [];
+    choices.push(...samples);
+    if (!choices.length) return;
+    const last=first.actor.lastRehearsal;
+    const kind=first.pinned || (preview ? KINDS[(KINDS.indexOf(last)+1)%3] : chooseKind(this.random()));
+    const left=Math.min(choices.length,preview?8:Math.min(limit,appetite(this.random)));
+    const t={kind,preview,id:randomUUID(),epoch:world.epoch,phase:'prepare',start:now,due:now+15000,
+      center:site.center,stock,choices,left,samples:samples.map(ref),missing:[],hits:[],viewers:new Set(),
+      to:p,step:0,targets:[]};
+    // Begin beside food that someone can see. There is no countdown and
+    // neither the menu nor the text of a future bite goes over the wire.
+    const [start]=nextBite(world,t,group,writers,now,this.random);
+    if (!start) return;
+    t.to=t.from=point(start);
+    this.trips.add(t);
+    for (const eye of group) this.watch(eye,t,now);
+  }
+  hunt(eyes,now,writers) {
+    // One exponential clock per cluster, irrespective of how many hands
+    // share it. Expired opportunities never accumulate while away.
+    const groups=[];
+    for (const e of eyes) {
+      if (e.trip || e.actor.visitAfter>now || (!e.preview && now-e.actor.sawAt<QUIET)) continue;
+      const group=groups.find(g=>g[0].preview===e.preview && closeTo(g[0].actor.peer,e.actor.peer,this.world));
+      if (group) group.push(e); else groups.push([e]);
+    }
+    for (const group of groups) {
+      if (this.trips.size>=32) break;
+      const preview=group[0].preview;
+      if (preview && [...this.trips].filter(t=>t.preview).length>=8) continue;
+      if (preview || this.random()<chance(group.some(e=>e.actor.sawAt===undefined))) this.attempt(group,now,writers);
+    }
+  }
+  bite(t,now,writers) {
+    const {world}=this;
+    const confirmed=[...t.viewers].some(e=>e.proof?.check===t.check && t.check &&
+      now-e.proof.at<=450 && this.witness(e,t,now));
+    if (!confirmed || t.epoch!==world.epoch) return false;
+    // Revalidate every glyph in the mouthful, including both halves of
+    // wide characters. Never transfer permission to a replacement letter.
+    if (!t.targets.every(c=>c.sample ? t.preview && !world.getCell(c.x,c.y)?.text &&
+       !world.getCell(c.x+1,c.y)?.text : edible(world,c,now,writers))) return false;
+    if (t.preview) t.missing.push(...t.targets.map(ref));
+    else {
+      if (!t.row || t.targets.length>t.left || world.resizeJob || world.flushFailures) return false;
+      const result=world.conditionalDelete({id:randomUUID(),epoch:t.epoch,candidates:t.targets,reason:'scavenger'});
+      const n=result.cells.reduce((n,c)=>n+Number(t.targets.some(g=>g.x===c.x&&g.y===c.y)),0);
+      if (!n) return false;
+      this.grounds.debit(t.row,n);
+      this.record('visitor.eaten',n);
+      this.publish(result);
+    }
+    t.left-=t.targets.length;
+    for (const eye of t.viewers) if (eye.ready)
+      this.send(eye.actor.socket,{type:'visit',id:t.id,phase:'ate',targets:t.targets.map(ref),step:t.step,epoch:t.epoch});
+    return true;
+  }
+  advance(t,now,writers) {
+    if (t.phase==='prepare') {
+      if (![...t.viewers].some(e=>e.ready)) {
+        if (now>=t.due) {
+          for (const eye of t.viewers) eye.actor.visitAfter=now+30000;
+          this.finish(t,now);
+        }
+        return;
+      }
+      t.born=now;
+      if (t.preview) for (const eye of t.viewers) eye.actor.lastRehearsal=t.kind;
+      else {
+        t.row=this.grounds.open(t.id,t.center,t.stock,now);
+        this.record('visitor.appear');
+      }
+      const [min,max]={silk:[12000,22000],bloom:[10000,18000],lens:[18000,30000]}[t.kind];
+      const bites=t.left/(t.kind==='silk'?1:t.kind==='lens'?2:3);
+      t.beat=Math.min(4700,Math.max(1120,(max-4500)/Math.max(1,bites)));
+      t.linger=now+min-2100;t.stop=now+max-2100;
+      this.phase(t,'rise',now,2200);
+      return;
+    }
+    if (t.phase==='seek' && !t.check && now>=t.due-320 && now<t.due+250) {
+      t.asked=now;t.check=randomUUID();
+      for (const eye of t.viewers) if (eye.ready) this.send(eye.actor.socket,
+        {type:'visit',phase:'check',epoch:t.epoch,id:t.id,step:t.step,check:t.check});
+    }
+    if (now<t.due) return;
+    if (t.phase==='leave' || t.phase==='escape') return this.finish(t,now);
+    if (t.phase==='seek') {
+      if (now<t.due+300 && ![...t.viewers].some(e=>t.check && e.proof?.check===t.check)) return;
+      const ate=this.bite(t,now,writers);
+      if (!ate && !t.preview) this.record('visitor.skipped');
+      t.choices=t.choices.filter(c=>!t.targets.includes(c));
+      const pause=Math.max(180,t.beat-(t.travel+t.chew));
+      this.phase(t,'rest',now,Math.min(pause,Math.max(0,t.stop-now),1100));
+      return;
+    }
+    if (now<t.stop-(t.kind==='lens'?2850:t.kind==='bloom'?1800:1200) && t.left>0) {
+      const group=nextBite(this.world,t,[...t.viewers].filter(e=>e.ready),writers,now,this.random);
+      if (group.length) {
+        t.targets=group;t.from=t.to;t.to=point(group[0]);
+        const fast=t.kind==='silk' && t.beat<1750;
+        t.travel=t.kind==='lens'?1300:fast?450:740;
+        t.chew=t.kind==='lens'?1560:fast?770:1090;
+        this.phase(t,'seek',now,t.travel+t.chew);
+        return;
+      }
+    }
+    if (t.left===0 && now<t.linger && t.phase!=='quiet') this.phase(t,'quiet',now,t.linger-now);
+    else this.phase(t,'leave',now,2100);
+  }
+  tick() {
+    const now=this.world.now(),eyes=[],writers=[];
+    for (const eye of this.eyes.values()) {
+      const a=eye.actor;
+      if (!live(a) || now>=eye.until || eye.epoch!==this.world.epoch) { this.drop(a);continue; }
+      eyes.push(eye);
+      if (eye.writing || now-a.lastInkAt<3500) writers.push(a.peer);
+    }
+    for (const t of this.trips) {
+      if (t.epoch!==this.world.epoch || this.world.resizeJob) { this.finish(t,now);continue; }
+      for (const e of eyes) {
+        if (!e.trip && t.phase!=='escape' && t.phase!=='leave') this.watch(e,t,now);
+        if (e.trip===t && !onGlass(e,t.to,this.world)) this.unwatch(e);
+      }
+      if (!t.viewers.size) this.finish(t,now);
+      else this.advance(t,now,writers);
+    }
+    if (now>=this.next) {
+      this.next=now+1000;
+      if (eyes.length && !this.world.resizeJob) this.hunt(eyes,now,writers);
+    }
+  }
+}

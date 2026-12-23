@@ -1,3 +1,4 @@
+import { createVisitors } from './visitors.js';
 import { createBrowserMeasurements } from './measurements.js';
 import { wrap, cellKey, graphemes, graphemeWidth, gpsToCell } from '/shared/world.js';
 import { addressOf, readAddress, readPlace } from '/shared/geography.js';
@@ -203,6 +204,7 @@ const overview = createOverview({ host: $('viewport'), onTransition: side => { h
     $('overview-toggle').setAttribute('aria-pressed', String(active));
     $('wayfinding').hidden = active;
     if (active) { stopPan(); cancelComposition(); }
+    queueMicrotask(()=>visitors.report(true));
   } });
 let lastJump = -Infinity;
 let dragCameraOffset = null;
@@ -298,6 +300,17 @@ function inkOpacity(cell) {
 function inkColor(cell) {
   return typeof cell.version === 'string' ? (peers.get(selfId)?.color || ink) : (colorBands[cell.version] || ink);
 }
+const visitors=createVisitors({
+  send,
+  invalidate() {thingsDirty=true;schedule();},
+  read() {
+    const writing=composing || pending.size>0 || $('viewport').hasAttribute('data-writing');
+    return {world,cell:dimensions(),camera,size,project:cellScreen,cells:localCells,inkColor,inkOpacity,zoom,mapFont,canvas,
+      reduced:reducedMotion(),writing,idle:performance.now()-lastActivity,
+      ready:connected && !awaitingViewSnapshot && !overview.active && $('intro').hidden && $('profile-panel').hidden && !sharing,
+      writingHere:targets=>writing && targets.some(c=>c.y===cursor.y && Math.abs(shortest(c.x-cursor.x,world.width))<=14)};
+  }
+});
 function refreshLocalCells() {
   localCells = world && pending.size ? projectLocalCells(cells, pending.values(), world) : cells;
   thingsDirty = true;
@@ -617,7 +630,7 @@ function drawThings(d, dpr) {
   const now = performance.now();
   if (thingsDirty && now - thingsBuilt >= 120) {
     thingsDirty = false; thingsBuilt = now;
-    const items = buildScene(localCells, world, inkOpacity, { grid: thingGrid, ink: inkColor, reading:true });
+    const items = buildScene(visitors.scenery(localCells), world, inkOpacity, { grid: thingGrid, ink: inkColor, reading:true });
     // The same words give back the same scene: nothing to place again.
     if (items !== thingItems) { thingItems = items; thingCount = items.length; things.setItems(items); }
     if (thingCount) loadThingRenderer();
@@ -647,7 +660,7 @@ function draw(cameraFrame = false) {
   // frames that necessarily use the direct full-paint path.
   if (!cameraFrame) {
     for (const cell of localCells.values()) {
-      if (!cell.text) continue;
+      if (!cell.text || visitors.hidden(cell)) continue;
       const local = typeof cell.version === 'string', columns = cell.width || 1;
       const opacity = inkOpacity(cell);
       const color = local ? (peers.get(selfId)?.color || ink) : (colorBands[cell.version] || ink);
@@ -748,7 +761,7 @@ function draw(cameraFrame = false) {
       const px = (x - camera.x) * d.width, py = (y - camera.y) * d.height;
       const wx = wrap(x, world.width), wy = wrap(y, world.height);
       const cell = localCells.get(cellKey(wx, wy));
-      if (cell?.text) {
+      if (cell?.text && !visitors.hidden(cell)) {
         const local = typeof cell.version === 'string';
         ctx.globalAlpha = inkOpacity(cell);
         ctx.fillStyle = local ? (peers.get(selfId)?.color || ink) : (colorBands[cell.version] || ink);
@@ -1500,6 +1513,7 @@ function connect() {
     }
     const message = value;
     inputTrace?.received(message);
+    if (message.type === 'visit') return visitors.receive(message);
     if (message.type === 'snapshot') {
       reconnectAttempts = 0;
       const wasConnected = connected, previousCursor = { ...cursor }, oldEpoch = world?.epoch;
@@ -1524,6 +1538,7 @@ function connect() {
       if (resized) cameraMotion.cancel();
       if (!sameSession || resized) { replyOrigin=undefined; readingLink=undefined; }
       if (!sameSession) { cancelMove(); actions.clear(); pending.clear(); id = 0; }
+      if (!sameSession || resized) visitors.reset();
       world = message.world; selfId = message.selfId;
       overview.setWorld(world);
       observedView = message.view || null; viewRevision = message.viewRevision || 0;
@@ -1621,7 +1636,7 @@ function connect() {
       // A jump is decoration: a refusal (cooldown) needs no toast and no reset.
       if (message.requestType === 'jump') return;
       // A heart is a gesture too: a cooldown refusal stays silent.
-      if (message.requestType === 'heart') return;
+      if (['heart','sight','witness'].includes(message.requestType)) return;
       if (message.requestType === 'profile') {
         profilePending = null;
         $('profile-form').querySelector('[type="submit"]').disabled = false;
@@ -1655,6 +1670,7 @@ function connect() {
   };
   socket.onclose = () => {
     if (profilePending) { profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false; notice('프로필을 저장하지 못했습니다.'); }
+    visitors.reset();
     browserMeasurements.reset();
     clearTimeout(viewTimer); clearTimeout(recoveryTimer);
     cancelMove(); connection(false); resetComposition(); schedule();

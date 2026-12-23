@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { sampleResources } from '../experiments/playtest/cost.mjs';
+import { Scavengers } from './scavengers.js';
 import { World, WorldError } from './world.js';
 import { gpsToCell } from '../shared/world.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
@@ -86,7 +87,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   agentTestToken = process.env.TEXTWORLD_AGENT_TEST_TOKEN || '',
   playtestToken = process.env.TEXTWORLD_PLAYTEST_TOKEN || '', playtestDirectory = resolve(dirname(storagePath), 'playtests'),
   gmIssuer = 'https://' + (process.env.RAILWAY_PUBLIC_DOMAIN || 'textworld-production-987c.up.railway.app'),
-  gmToken = process.env.TEXTWORLD_GM_TOKEN || '', gmRandom, weathering: weathering_config } = {}) {
+  gmToken = process.env.TEXTWORLD_GM_TOKEN || '', gmRandom, visitorRandom, visitorsEnabled = process.env.TEXTWORLD_VISITORS !== 'off', weathering: weathering_config } = {}) {
   if (!Number.isSafeInteger(maxParticipants) || maxParticipants < 1) throw new RangeError('Invalid participant capacity');
   if (!Number.isSafeInteger(compressionThreshold) || compressionThreshold < 1024) throw new RangeError('Invalid compression threshold');
   if (!Number.isSafeInteger(actionRate) || actionRate < 1 || !Number.isSafeInteger(actionBurst) || actionBurst < 1) throw new RangeError('Invalid world action budget');
@@ -104,7 +105,9 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   }) : null;
   const measurements = new Measurements({path:metricsPath || (storagePath === ':memory:' ? ':memory:' : storagePath + '.metrics.sqlite'),enabled:metricsEnabled});
   // World laws 3.1: event weathering, observed from outside the engine.
-  const weathering = attachWeathering(world, { config: weathering_config ?? weatheringConfig(),
+  // The legacy invisible bite must not run alongside witnessed meals.
+  const weather = weathering_config ?? weatheringConfig();
+  const weathering = attachWeathering(world, { config: {...weather,profile:{...weather.profile,forageEvery:0}},
     publishCells: cells => hub.cells(cells), record: (name, value) => measurements.record(name, value) });
   const traces = new TraceIndex(world);
   const regional = DENSITY.minWidth >= 4096 && process.env.TEXTWORLD_REGIONAL !== 'off'
@@ -322,6 +325,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     hub.jump(actor.peer);
     measurements.record('activity.jump');
   };
+  const scavengers = visitorsEnabled ? new Scavengers(world, { send, publish, random:visitorRandom,
+    record:(name,value)=>measurements.record(name,value) }) : null;
   const runner = createTurnRunner({ world, publish, presence:movement, now: policyNow, jump });
   const runTurn=runner.run.bind(runner);runner.run=async(...args)=>{const started=performance.now();try{const result=await runTurn(...args);measurements.record('turn.'+result.status);measurements.record('turn.steps',result.completedSteps);return result;}catch(error){measurements.record('turn.error');throw error;}finally{measurements.record('turn.ms',performance.now()-started);}};
   const beginUsage = (actor, source) => {
@@ -388,6 +393,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const removeActor = actor => {
     if (actor.closed) return;
     actor.policy.usage?.sample(actor.observer.last, true, actor.horizon);
+    scavengers?.drop(actor);
     actor.closed = true; clearTimeout(actor.retry); clearTimeout(actor.detachTimer); runner.cancel(actor);
     if (actor.resume) resumable.delete(actor.resume);
     actors.delete(actor);
@@ -537,7 +543,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           if (actor.closed) return ws.terminate();
           clearTimeout(actor.detachTimer); actor.detached = false; actor.alive = true;
           const old = actor.socket;
-          if (old) { old.textworldReplaced = true; clients.delete(old); hub.unsubscribe(old); old.terminate(); }
+          if (old) { scavengers?.drop(actor); old.textworldReplaced = true; clients.delete(old); hub.unsubscribe(old); old.terminate(); }
           ws.textworldResumed = true;
           measurements.record('activity.session_resumed');
         }
@@ -606,6 +612,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           if (typeof message.id !== 'string' || message.id.length > 64 || !message.id || Object.keys(message).some(key => !['type', 'id', 'name', 'palette'].includes(key))) throw new PolicyError('BAD_PROFILE', '프로필 입력을 확인해 주세요.');
           updateProfile(actor, message);
           send(socket, { type: 'profile-ack', id: message.id, name: peer.name, palette: actor.palette ?? null });
+        } else if (message.type === 'sight' || message.type === 'witness') {
+          scavengers?.receive(actor,message);
         } else if (message.type === 'telemetry') {
           try {measurements.mergeClient(message,actor);} catch {measurements.record('telemetry.rejected');}
         } else if (message.type === 'input') {
@@ -664,6 +672,11 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
         else if (message.type === 'heart') {
           // Spreads from this participant's own cursor; nothing is aimed.
           policy.acceptCare();
+          if (message.epoch===world.epoch) scavengers?.heart(actor);
+          if (actor.rehearsal) {
+            send(socket, { type:'heart',id:message.id,hearted:0,glyphs:0 });
+            return;
+          }
           const outcome = weathering.spread({ actor: peer.id, x: peer.x, y: peer.y, epoch: world.epoch });
           hub.heart(peer);
           measurements.record('activity.heart');
@@ -695,6 +708,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     socket.on('close', code => {
       clients.delete(socket);
       if (socket.textworldReplaced || actor.closed) return;
+      scavengers?.drop(actor);
       // 1006: the link broke without a close frame. Keep the seat briefly.
       if (code !== 1006 || closing || !actor.resume || !resumeGraceMs) return removeActor(actor);
       actor.detached = true; actor.socket = null;
@@ -715,6 +729,16 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   };
   const measurementTimer=metricsEnabled?setInterval(()=>{sampleMeasurements();measurements.flush();},60000):null;
   measurementTimer?.unref();
+  const encounters = scavengers && setInterval(() => {
+    if (closing || !scavengers.eyes.size && !scavengers.trips.size) return;
+    try { scavengers.tick(); }
+    catch (error) {
+      for (const trip of scavengers.trips) scavengers.finish(trip,now());
+      measurements.record('visitor.failed');
+      console.error('Visitor interrupted:',error.message);
+    }
+  },80);
+  encounters?.unref();
   const horizon = setInterval(() => horizonPackets(world, clients, actors, hub, writeEncoded, traces), 900);
   horizon.unref?.();
   const heartbeat = setInterval(() => {
@@ -804,7 +828,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
       }
       closing = true;
       await Promise.all(restarts);
-      hub.close(); clearInterval(horizon); clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
+      hub.close(); clearInterval(encounters); clearInterval(horizon); clearInterval(measurementTimer); clearInterval(heartbeat); clearInterval(adaptation); clearInterval(aging); clearImmediate(cleanupContinuation);
       await live?.close();
       await gmMCP?.close();
       await gm?.close();

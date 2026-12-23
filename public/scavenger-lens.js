@@ -14,6 +14,7 @@ uniform vec4 seat, silkTile; // position, projected diameter and depth
 uniform vec2 center, axis, food[4];
 uniform sampler2D type, neighbors;
 uniform int count;
+uniform bool live;
 float sat(float x){return clamp(x,0.,1.);}
 float gauss(float x){return exp(-x*x);}
 float line(float x,float w){return 1.-smoothstep(w*.3,w+max(.54,fwidth(x)*.55),abs(x));}
@@ -81,7 +82,7 @@ void main(){
   float sheen=.043*gauss(edge/7.)*reveal*sat(n.y-n.x+pressure.z*.044);
   vec4 dots=disperse(max(vec3(sheen),dotInk*density*fade),mix(vec3(.38,.38,.36),vec3(.17,.22,.27),wide));
   vec3 color=dots.rgb;
-  float alpha=dots.a;
+  float alpha=live?sheen:dots.a;
 
   // Sample each inclusion in the same bent coordinates as the paper, at
   // its own depth. This refracts the edges and threads as well as the centre.
@@ -128,14 +129,26 @@ void main(){
   // Background strokes and dots move together, even at the crest.
   vec2 uv=(bent-vec2(128.,416.))/vec2(512.,-256.);
   vec2 deltaUV=split/vec2(512.,-256.);
+  if(live){
+    uv=bent/vec2(800.,-600.)+vec2(0.,1.);
+    deltaUV=split/vec2(800.,-600.);
+  }
   vec4 red=texture2D(neighbors,uv-deltaUV);
   vec4 green=texture2D(neighbors,uv);
   vec4 blue=texture2D(neighbors,uv+deltaUV);
   vec4 words=disperse(vec3(red.a,green.a,blue.a),vec3(red.r,green.g,blue.b));
   // Keep a trace of the original ink where the three images separate.
   if(dispersion>1.)words.rgb=mix(words.rgb,green.rgb,.35*green.a);
-  color=mix(color,words.rgb,words.a);
-  alpha=max(alpha,words.a);
+  if(live){
+    // The real map already contains paper, dots, type and illustrations.
+    // Replace that patch rather than laying a second line over the first.
+    vec3 paperColor=mix(vec3(red.r,green.g,blue.b),green.rgb,.25);
+    color=mix(paperColor,color,alpha);
+    alpha=fade*smoothstep(0.,.25,reveal);
+  }else{
+    color=mix(color,words.rgb,words.a);
+    alpha=max(alpha,words.a);
+  }
 
   // One tapered strand. Bends travel along the fibre; its ends never pivot
   // to face the next piece of food.
@@ -589,7 +602,7 @@ export function makeLens(renderer,project){
   const positions=Array.from({length:4},()=>new T.Vector2());
   const u={};
   for(const key of ['reveal','reach','pull','gulp','shock','echo','count','dispersion'])u[key]={value:0};
-  u.neighbors={value:neighbors};
+  u.neighbors={value:neighbors};u.live={value:false};
   u.center={value:new T.Vector2()};u.axis={value:new T.Vector2()};
   u.wake={value:new T.Vector2()};u.ripple={value:new T.Vector2()};
   u.pressure={value:new T.Vector4()};u.strand={value:new T.Vector4()};
@@ -613,7 +626,15 @@ export function makeLens(renderer,project){
   return ({t,dt=0,up,dive,mealTime:e,swallow,motion,flinch,impacts,field})=>{
     const {food,remaining,first,map}=field;
     u.dispersion.value=map?5:1;
-    const key=JSON.stringify([map,first,remaining]);
+    u.live.value=!!field.paper;
+    if(field.paper){
+      neighbors.image=field.paper;
+      neighbors.generateMipmaps=false;
+      neighbors.minFilter=T.LinearFilter;
+      neighbors.needsUpdate=true;
+      positions[0].set(food[0].x,food[0].y);
+    }
+    const key=field.paper?last:JSON.stringify([map,first,remaining]);
     if(key!==last){
       pen.clearRect(0,0,512,128);pen.textAlign='center';pen.textBaseline='middle';
       pen.font='600 '+(map?80:84)+'px "AppleMyungjo","Nanum Myeongjo",serif';
