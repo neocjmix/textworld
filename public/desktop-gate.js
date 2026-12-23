@@ -68,7 +68,7 @@ export function startCopy(choice, { crowd = 0, shared = false } = {}) {
     body: '카메라로 비추면 지금 이야기가 오가는 동네에서 바로 시작합니다. 가입 없이 들어가요.' };
   return shared
     ? { title: '휴대폰 카메라로 비춰 주세요.', body: '공유받은 그 자리에서 시작합니다. 지도는 휴대폰과 태블릿에서 열리고, 가입 없이 들어가요.' }
-    : { title: '휴대폰 카메라로 비춰 주세요.', body: '지도는 휴대폰과 태블릿에서 열립니다. 가입 없이 들어가고, 위치를 허용하면 지금 있는 곳 근처에서 시작합니다.' };
+    : { title: '휴대폰 카메라로 비춰 주세요.', body: '휴대폰과 태블릿에서 마지막 자리로 돌아갑니다. 처음에는 위치를 허용하면 지금 있는 곳 근처에서 시작합니다.' };
 }
 
 export function setupGate(doc = document, here = location.href) {

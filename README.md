@@ -18,7 +18,7 @@ A shared, spatial, real-time text world. People inhabit a 2D character grid as v
 - Public world uses toroidal topology and density-responsive expansion/contraction.
 - Writing overwrites cells, never inserts or shifts neighboring content.
 - Each user is represented by a visible, single-cell cursor. The map settles with your cursor at slightly above the visible screen center; smooth movement can temporarily place it off-center. Scrolling moves your presence and input position.
-- Zoom is bounded; GPS determines initial placement and supports return to current geographic position.
+- Zoom is bounded; plain visits resume the last map cell in this browser, with GPS for first arrival and manual return.
 - Public text is ephemeral. Characters automatically expire when their freshness reaches the lower bound.
 - Future private worlds may choose different topology, persistence and deterministic growth.
 - The public browser map is available on phones and tablets.
@@ -48,7 +48,7 @@ npm start
 - 지도 드래그·스크롤·GPS·좌표 링크는 새 글쓰기 기준을 잡습니다. 글을 쓰는 중 방향키로 오타를 고쳐도 기준 열은 유지됩니다. Home은 현재 행의 작성 기준 열로 돌아갑니다.
 - Backspace는 방금 쓴 글자를 지우며, 직접 만든 줄바꿈 직후에는 글자를 지우지 않고 이전 줄 끝으로 돌아갑니다. 위치를 따로 옮겨 작성 경로를 벗어난 경우에는 왼쪽 칸의 글자를 지웁니다. 두 칸 문자는 시작 칸으로 돌아가 두 칸을 함께 지웁니다. Delete는 현재 칸이 속한 글자를 지우고 커서 위치를 유지합니다. 주변 글은 밀리거나 합쳐지지 않습니다.
 - 핀치 또는 Ctrl/⌘+휠로 60~200% 확대·축소합니다. 브라우저가 키보드 위 공간에 맞춰 지도 레이아웃을 줄이면 일반 입력은 아래에 두 줄이 더 들어가도록 둡니다(기본 크기 72px). 점선 원을 눌러 답하는 동안에는 다섯 줄 높이까지 여백을 둡니다. 남은 화면이 낮으면 가운데까지만 올립니다. 레이아웃이 키보드를 따라가지 못하는 환경에서는 읽던 칸이 보이면 그대로 두고 가려질 때만 올립니다. 키보드를 닫으면 원래 읽기 위치로 돌아갑니다. [키보드 움직임과 실기기 기록](docs/UI_GLOSSARY.md#키보드-움직임-기록)
-- GPS를 허용하면 현재 크기의 세계에 투영합니다. 거절하면 공동 출발점에서 사용할 수 있습니다. 정확한 위도·경도는 전송하지 않습니다.
+- 공유 링크는 지정된 곳으로 한 번 이동합니다. 일반 접속은 이 브라우저에 저장한 마지막 지도 칸에서 이어집니다. 저장한 칸이 없으면 GPS 위치 근처에서, 위치를 얻지 못하면 공동 출발점에서 시작합니다. GPS 버튼은 현재 위치로 돌아갑니다. 원래 위도·경도는 저장하거나 전송하지 않습니다.
 - 연결이 끊기면 입력을 비활성화하고 다시 연결합니다. 미확정 입력을 자동 재전송하지 않습니다. 재접속은 이전 위치의 새 작성 문맥에서 시작하며 과거 Backspace 경로는 복구하지 않습니다.
 
 `npm start`는 먼저 `npm run build`로 브라우저 JS·CSS의 내용 해시와 HTML을 생성합니다. Railway도 빌드 후 서버를 시작합니다. `PORT`와 `TEXTWORLD_DB`로 포트·DB 경로를 설정할 수 있습니다. 기본 DB는 `data/world.sqlite`이며 git에서 제외합니다. 재시작하면 셀·출처·현재 크기가 복구됩니다. 한 DB에 서버 **한 프로세스만** 실행하세요. [CDN 캐시와 배포 자동 무효화](docs/CDN.md)

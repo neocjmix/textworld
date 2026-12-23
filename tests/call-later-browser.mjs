@@ -1,4 +1,4 @@
-// Separate GPS visits on the same two devices, with a quiet night between.
+// Separate visits on the same two devices, with a quiet night between.
 // Use the real resident, halo, ink expiry and local storage on loopback.
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
@@ -34,16 +34,16 @@ const picture=async(p,id)=>{
 };
 const state=p=>p.evaluate(()=>window.textworld.inspect());
 const saved=p=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)||'[]'),REPLIES_KEY);
-async function arrive(ctx) {
+async function arrive(ctx, savedPlace) {
   const p=await ctx.newPage();
   p.on('pageerror',e=>errors.push(e.message));
   await p.addInitScript(ms=>{const clock=Date.now;Date.now=()=>clock()+ms;},offset);
   await p.goto(url);
-  await p.waitForFunction(at=>{
+  await p.waitForFunction(({at, returning})=>{
     const s=window.textworld?.inspect();
     return s?.connected && !s.pending && !s.cameraActive && !s.cursorActive &&
-      document.querySelector('#intro').hidden && s.cursor.x===at.x && Math.abs(s.cursor.y-at.y)<=4;
-  },origin,{timeout:8500});
+      document.querySelector('#intro').hidden && s.cursor.x===at.x && Math.abs(s.cursor.y-at.y)<=(returning?0:4);
+  },{at:savedPlace || origin,returning:!!savedPlace},{timeout:8500});
   return p;
 }
 async function write(p,text) {
@@ -63,6 +63,7 @@ try {
   await trace(a,()=>textworld.inspect().discovery.traces.some(t=>t.resident && !t.paired),31000);
   await a.waitForTimeout(470);
   await picture(a,'dusk');
+  const last=(await state(a)).cursor;
   const before=await saved(a);
   console.log('before',before.map(([n,,s])=>[n,s]));
   await leave(a);
@@ -76,7 +77,7 @@ try {
   await leave(b);
   offset=minutes*60000;
   while(expire(world)){}
-  const c=await arrive(first);
+  const c=await arrive(first,last);
   await c.waitForTimeout(1390);
   const marks=(await state(c)).discovery.traces;
   const ink=Array.from({length:3},(_,i)=>world.getCell(origin.x,origin.y+i)?.text);

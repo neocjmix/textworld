@@ -45,6 +45,7 @@
     "test:exploration": "node tests/exploration-browser.mjs",
     "test:landmarks": "node tests/landmarks-browser.mjs",
     "test:crossing": "node tests/crossed-cursors.mjs",
+    "test:start-position": "node tests/start-position-browser.mjs",
     "test:opening": "node tests/opening-browser.mjs",
     "test:waiting-pair": "node tests/waiting-pair-browser.mjs",
     "test:hanging": "node tests/hanging-browser.mjs",

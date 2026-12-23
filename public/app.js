@@ -136,7 +136,7 @@ const clientUpdate = createClientUpdate({
     const url = new URL(location.href);
     if (target) url.searchParams.set('b', target);
     // The cursor comes back through the address hash.
-    if (world) url.hash = addressOf(cursor, world);
+    if (world && navigationRevision) url.hash = addressOf(cursor, world);
     location.replace(url.href);
   },
   onState: state => {
@@ -475,9 +475,10 @@ function move(x, y, { nearby = false, reply, shareInk, manual = true, resetPan =
     : { kind: 'goto', ...next, ...(nearby ? {nearby:true} : {}), ...(shareInk ? {ink:shareInk} : {}) };
   // A tap below ink or a shared address is its own movement.
   if (!perform(action, { defer: !reply && !shareInk })) return;
-  if (manual) navigationRevision++;
+  if (manual) positionChanged();
   if (resetPan) panRemainder = { x: 0, y: 0 };
   center({ immediate: cameraImmediate, residual: panView, direct: panView && cameraImmediate, timeConstant: panView ? 50 : 80 });
+  return true;
 }
 function pan(dx, dy) {
   if (!world) return;
@@ -873,7 +874,7 @@ function write(text) {
     notice('한 번에 64자까지 확정할 수 있습니다. 긴 글은 나누어 입력해 주세요.'); return false;
   }
   if (perform({ kind: 'type', text })) {
-    navigationRevision++;
+    positionChanged();
     panRemainder = { x: 0, y: 0 }; center();
     return true;
   }
@@ -882,7 +883,7 @@ function write(text) {
 function erase(backward) {
   stopPan();
   if (!connected || !world || socket.readyState !== WebSocket.OPEN) return;
-  if (perform({ kind: backward ? 'backspace' : 'delete' })) { navigationRevision++; center(); }
+  if (perform({ kind: backward ? 'backspace' : 'delete' })) { positionChanged(); center(); }
 }
 function unsupportedInput(type) {
   const message = type === 'selection'
@@ -925,7 +926,7 @@ nativeInput = createNativeInput(input, {
     try {
       const { start, end, text, selectionStart, selectionEnd } = edit;
       if (!perform({ kind: 'native', context: nativeContext, edit: { start, end, text, selectionStart, selectionEnd } })) return false;
-      navigationRevision++;
+      positionChanged();
       panRemainder = { x: 0, y: 0 }; center();
       return true;
     } finally { applyingNativeEdit = false; }
@@ -1124,29 +1125,70 @@ function restorePointerTyping(event) {
   // Mouse-operated controls return to map typing; keyboard Tab users keep button focus.
   if (event.detail > 0 && usesFinePointer()) focusInput();
 }
-async function locate(initial = false) {
+// The server's provisional meeting point is never a bookmark. Only a chosen
+// position (including GPS and a link) or a real edit can dirty this tab.
+const PLACE_KEY = 'textworld-last-place';
+let placeTimer;
+function savePlace() {
+  if (!placeTimer) return;
+  clearTimeout(placeTimer);
+  placeTimer = null;
+  try {
+    const token = new URLSearchParams(addressOf(cursor, world)).get('at');
+    localStorage.setItem(PLACE_KEY, token);
+  } catch { /* Storage can be disabled or full. */ }
+}
+function positionChanged() {
+  navigationRevision++;
+  clearTimeout(placeTimer);
+  placeTimer = setTimeout(savePlace, 160);
+}
+addEventListener('pagehide', savePlace);
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePlace(); });
+
+function startPosition() {
+  if (goToHash()) return opening.ready();
+  let last;
+  try {
+    const at = localStorage.getItem(PLACE_KEY);
+    if (at) last = readPlace(new URLSearchParams({ at }), world);
+  } catch { /* Use GPS when storage is unavailable. */ }
+  if (!last) return locate(true);
+  // A restored position stays exact even if a new neighbour has arrived.
+  move(last.x, last.y, { cameraImmediate: true, manual: false });
+  navigationRevision++;
+  opening.ready();
+}
+
+function locate(initial = false) {
   stopPan();
   if (!world) return;
   const request = ++gpsRequest, revision = navigationRevision;
-  const stayNearby = () => {
+  const current = () => request === gpsRequest && revision === navigationRevision && !composing;
+  const waiting = '현재 GPS 위치를 찾고 있습니다.';
+  const timer = initial ? setTimeout(() => { if (current()) notice(waiting); }, 2500) : null;
+  if (!initial) notice(waiting);
+  function finish() {
+    clearTimeout(timer);
     if (initial) opening.ready();
-    if (!initial || request!==gpsRequest || revision!==navigationRevision || id!==0 || !world) return;
+    if (request === gpsRequest && $('notice').textContent === waiting) $('notice').hidden = true;
+    return current();
+  }
+  function unavailable() {
+    if (!finish()) return;
+    if (!initial) return notice('GPS 위치를 얻지 못했습니다. 지도에서 이동해 주세요.');
+    notice('위치를 확인하지 못해 공동 출발점에서 시작합니다.');
     const head = cells.get(cellKey(cursor.x,cursor.y));
     if (head?.text || head?.width===0 || [...peers.values()].some(p=>p.id!==selfId && p.x===cursor.x && p.y===cursor.y)) {
       move(cursor.x,cursor.y,{manual:false,cameraImmediate:true,nearby:true});
     }
-  };
-  if (!navigator.geolocation) { if (!initial) notice('GPS를 사용할 수 없어 함께 만나는 자리에서 시작합니다.'); else stayNearby(); return; }
-  if (!initial) notice('현재 GPS 위치를 찾고 있습니다.');
+  }
+  if (!navigator.geolocation) return unavailable();
   navigator.geolocation.getCurrentPosition(result => {
-    if (request !== gpsRequest || (initial && revision !== navigationRevision)) return;
+    if (!finish()) return;
     const point = gpsToCell(result.coords.latitude, result.coords.longitude, world);
-    move(point.x, point.y, { manual: false, cameraImmediate: true, nearby: initial });
-    if (initial) opening.ready();
-  }, () => {
-    if (request === gpsRequest && !initial) notice('GPS 위치를 얻지 못했습니다. 지도에서 이동해 주세요.');
-    else stayNearby();
-  }, { enableHighAccuracy: false, timeout: 8000, maximumAge: initial ? 60000 : 0 });
+    move(point.x, point.y, { cameraImmediate: true, nearby: initial });
+  }, unavailable, { enableHighAccuracy: false, timeout: 8000, maximumAge: 0 });
 }
 function syncSelfAppearance() {
   const me = peers.get(selfId);
@@ -1247,7 +1289,14 @@ function goToHash() {
   if (point) {
     const hint=params.get('ink');
     const shareInk=readInkHint(hint,world.epoch+1) && readPlace(params,world) ? hint : undefined;
-    move(point.x, point.y, { cameraImmediate: true, shareInk }); return true;
+    if (!move(point.x, point.y, { cameraImmediate: true, shareInk })) return false;
+    // Consume the destination once. Reloading after walking away must not
+    // replay an old shared link or an automatic build-update address.
+    const url = new URL(location.href);
+    for (const name of ['x', 'y', 'at', 'ink']) params.delete(name);
+    url.hash = params.toString();
+    history.replaceState(history.state, '', url);
+    return true;
   }
   return false;
 }
@@ -1417,8 +1466,7 @@ function connect() {
       } else reportView({ immediate: true });
       if (firstSnapshot) {
         firstSnapshot = false;
-        if (!goToHash()) locate(true);
-        else opening.ready();
+        startPosition();
       } else if (resumed) {
         notice('다시 연결했습니다.');
       } else if (!wasConnected) {
@@ -1467,6 +1515,7 @@ function connect() {
           // prediction on the accepted seat without sending the key twice.
           try {
             reconcileInput({state:message.placement,sequence:message.inputSequence});
+            if (navigationRevision) positionChanged();
             if (replyOrigin && action.reply) replyOrigin=undefined;
             refreshLocalCells();
             center({timeConstant:60,immediate:!!action.ink});
