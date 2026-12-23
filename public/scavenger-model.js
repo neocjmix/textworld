@@ -322,6 +322,18 @@ function trumpet(parent){
       end.z-47-14*sniff+47*turn);
     path.v2.lerp(path.v1,.57*plunge);
     path.v2.y+=42*plunge;
+    if(up<1){
+      const scout=1-smooth((up-.38)/.58);
+      // Keep the lip clear of the rim as the buried shoulder catches up.
+      const arch=4*scout*(1-scout)*58;
+      end.lerp(anchor,scout);
+      end.y+=arch;
+      path.v1.lerp(start,scout);
+      path.v2.lerp(anchor,scout);
+      path.v2.x-=scout*(12+25*sin(11*up));
+      path.v2.y+=arch-scout*(66-38*smooth(up/.35));
+      path.v2.z-=scout*36;
+    }
     const gape=1+.5*bite+.14*flinch-.13*swallow;
     let k=0;
     for(const {along,r,innerLip} of profile){
@@ -365,12 +377,12 @@ export function makeScavenger(canvas){
   const mass=new T.Group();
   scene.add(mass);mass.add(body);
   body.position.y=-50;
-  // The last coil comes out first and unspools after the rest is gone.
+  // Only the retreat leaves a single coil above the hole.
   const tail=new T.Mesh(new T.PlaneGeometry(1,1,4,72),surface(silk));
   tail.frustumCulled=false;scene.add(tail);
-  function tailPose(progress,enter){
-    const active=enter?1-smooth(progress*1.18):smooth((progress-.36)/.49);
-    const length=enter?smooth(progress*3.5):1-smooth((progress-.75)/.25);
+  function tailPose(progress){
+    const active=smooth((progress-.36)/.49);
+    const length=1-smooth((progress-.75)/.25);
     tail.visible=active>0 && length>0;
     if(!tail.visible)return;
     const a=tail.geometry.attributes;
@@ -436,7 +448,10 @@ export function makeScavenger(canvas){
       }
       const {x,z,yaw,lift,squash,lean}=motion;
       const slow=.6*sin(t*2.57)+.4*cos(t*1.74);
-      const depth=1-up;
+      // Let the bell scout above the opening before the silk breaks
+      // the surface. Keep the existing rise duration and resting pose.
+      const emerge=smooth((up-.37)/.63);
+      const depth=1-emerge;
       // Lead with the mouth, then tip the heavier body into the same
       // ground-fixed hole. The rear strips stream after the shoulders.
       const roll=smooth((dive-.10)/.54),drain=smooth((dive-.31)/.63);
@@ -449,7 +464,7 @@ export function makeScavenger(canvas){
       const holeX=x+(leaving?cos(ahead)*112:0),holeZ=z-(leaving?sin(ahead)*112:0);
       const follow=smooth((dive-.11)/.64);
       mass.position.set(x+cos(yaw)*reach*(1-follow)+(holeX-x)*follow,
-        109*bend*height+lift-218*depth+36*sin(PI*roll)-228*drain,
+        109*bend*height+lift-267*depth+21*sin(PI*emerge)+36*sin(PI*roll)-228*drain,
         z-sin(yaw)*reach*(1-follow)+(holeZ-z)*follow);
       mass.rotation.set(.058*sin(t*2.1)-.48*lean+.61*roll,heading,
         .052*sin(t*2.9)-.04*sniff+.16*flinch+.17*alarm-1.02*roll+lean,'YXZ');
@@ -460,16 +475,19 @@ export function makeScavenger(canvas){
         pane.mesh.position.set(pane.x+slow*6,pane.y+7*sin(4.7*t-1),pane.z+4*sin(t*3));
       }
       if(up && dive<1)ribbons(t,flinch,dive,up,impacts,dt,lift/120,bite,swallow);
-      anchor.set(holeX,-28-drain*180,holeZ);
+      if(up<1){
+        const peek=smooth(up/.36);
+        anchor.set(holeX+peek*(14+22*sin(11*up)), -47+peek*148, holeZ+peek*28);
+      }else anchor.set(holeX,-28-drain*180,holeZ);
       body.worldToLocal(anchor);
       const nose=horn(t,sniff,bite,flinch,alarm,swallow,up,dive,smooth(-yaw*.56),anchor);
       tip.copy(nose).applyMatrix4(body.matrixWorld);
-      tailPose(dive||up,!dive);
+      tailPose(dive);
       tail.position.set(holeX,0,holeZ);
       hole.scale.set(310*open,191*open,1);hole.position.set(holeX,.12,holeZ);
       const spread=1+lift*.002;
       shade.scale.set(488*spread,352*spread,1);shade.position.set(mass.position.x,.1,mass.position.z);
-      shade.material.uniforms.amount.value=up*(1-dive)/(1+lift*.015);
+      shade.material.uniforms.amount.value=emerge*(1-dive)/(1+lift*.015);
       tipShade.scale.set(119,84,1);
       tipShade.position.set(tip.x,.16,tip.z);
       tipShade.material.uniforms.amount.value=.18*max(0,1-tip.y/180);
