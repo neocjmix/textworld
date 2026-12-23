@@ -7,6 +7,8 @@ varying vec2 page;
 uniform float reveal, reach, pull, gulp, shock, echo;
 uniform vec4 pressure, strand;
 uniform vec2 wake, ripple;
+uniform vec4 motes[4]; // local position, radius and optical depth
+uniform vec2 tips[2];
 uniform vec2 center, axis, food[4];
 uniform sampler2D type, neighbors;
 uniform int count;
@@ -57,6 +59,43 @@ void main(){
   float sheen=.043*gauss(edge/7.)*reveal*sat(n.y-n.x+pressure.z*.044);
   vec3 color=mix(vec3(.38,.38,.36),vec3(.17,.22,.27),wide);
   float alpha=max(sheen,coverage);
+
+  // Sample each inclusion in the same bent coordinates as the paper, at
+  // its own depth. This refracts the edges and threads as well as the centre.
+  if(u<1.12 && reveal>0.){
+    float light=reveal*(1.-smoothstep(.83,1.12,u));
+    for(int i=0;i<4;i++){
+      vec4 m=motes[i];
+      vec2 q=(d+m.w*drift)/size-m.xy;
+      if(dot(q,q)>2500.)continue;
+      float root=0.;
+      if(i<2){
+        vec2 tail=tips[i];
+        float lengthSq=max(.001,dot(tail,tail));
+        float h=sat(dot(q,tail)/lengthSq);
+        float across=dot(q,vec2(-tail.y,tail.x))/sqrt(lengthSq);
+        float curve=sin(5.8*h)*(.12*tail.y+1.7);
+        float twig=across-curve;
+        float taper=1.-smoothstep(.18,1.,h);
+        float branch=twig-8.*smoothstep(.32,.97,h);
+        root=(gauss(twig/1.04)+.68*gauss(branch/.82)*smoothstep(.32,.54,h))
+          *taper*smoothstep(0.,.12,h);
+      }
+      vec2 drop=q/m.z;
+      float radius=length(drop);
+      float body=1.-smoothstep(.74,1.2,radius);
+      float rim=gauss((radius-.78)/.26);
+      float spec=gauss(length(drop+vec2(.32,.34))/.31);
+      float glint=gauss((radius-.68)/.21)*sat(drop.y+drop.x);
+      vec3 dye=i==1||i==3?vec3(.92,.51,.20):vec3(.72,.13,.25);
+      vec3 tint=mix(dye,vec3(1.,.76,.54),.48*body+.24*glint);
+      tint=mix(tint,vec3(1.,.99,.85),sat(spec*1.7+glint));
+      float opacity=light*sat(.18*body+.42*rim+.4*spec+.34*root+.085*gauss(radius/1.9));
+      float next=alpha+(1.-alpha)*opacity;
+      color=mix(color,tint,opacity/max(next,.0001));
+      alpha=next;
+    }
+  }
 
   // Background strokes and dots move together, even at the crest.
   vec2 uv=(bent-vec2(128.,160.))/vec2(512.,256.);
@@ -125,6 +164,53 @@ function drift(time){
   return b+.5*f*(c-a+f*(2*a-5*b+4*c-d+f*(3*(b-c)+d-a)));
 }
 
+// Four suspended droplets. A damped spring models the surrounding fluid
+// drawing each one back after a turn. Two fine branches trail behind.
+function inclusions(u){
+  const home=[[-48,-10,4.1,.49],[36,28,3.6,.36],[13,-51,2.8,.52],[-20,38,2.4,.32]];
+  const motes=home.map(v=>new T.Vector4(...v));
+  const velocity=home.map(()=>new T.Vector2());
+  const rest=[new T.Vector2(-25,11),new T.Vector2(23,-13)];
+  const tips=rest.map(v=>v.clone());
+  const previous=new T.Vector2();
+  u.motes={value:motes};u.tips={value:tips};
+  return (t,dt,reset)=>{
+    const center=u.center.value,axis=u.axis.value;
+    if(reset){
+      previous.copy(center);
+      motes.forEach((p,i)=>{p.set(...home[i]);velocity[i].set(0,0);});
+      tips.forEach((tip,i)=>tip.copy(rest[i]));
+      return;
+    }
+    if(!dt)return;
+    // Retain a fraction of world-space motion. Integrate in short steps
+    // so a slow frame does not launch a drop through the edge.
+    const steps=Math.ceil(dt*90),h=dt/steps;
+    const dx=(center.x-previous.x)/steps,dy=(center.y-previous.y)/steps;
+    previous.copy(center);
+    for(let i=0;i<motes.length;i++){
+      const [x,y]=home[i],p=motes[i],v=velocity[i];
+      const inertia=.16+.045*i;
+      const impulse=1+.27*u.shock.value-.17*u.gulp.value;
+      const draw=16*u.reach.value*(1-1.8*u.pull.value);
+      const phase=t*.69+i*7.83;
+      const tx=x*impulse+axis.x*draw+20*drift(phase);
+      const ty=y*impulse+axis.y*draw+18*drift(phase+3.4);
+      const stiffness=36-i*4,drag=Math.exp(-(7+i*.4)*h);
+      for(let j=0;j<steps;j++){
+        v.x=(v.x+(tx-p.x)*stiffness*h)*drag;
+        v.y=(v.y+(ty-p.y)*stiffness*h)*drag;
+        p.x+=v.x*h-dx*inertia;p.y+=v.y*h-dy*inertia;
+      }
+      if(i<2){
+        const tip=tips[i],lag=1-Math.exp(-dt*6);
+        tip.x+=(rest[i].x-v.x*.10-tip.x)*lag;
+        tip.y+=(rest[i].y-v.y*.16+10*drift(phase-1.2)-tip.y)*lag;
+      }
+    }
+  };
+}
+
 export function makeLens(renderer,project){
   const scene=new T.Scene(),camera=new T.Camera();
   const atlas=document.createElement('canvas');
@@ -149,6 +235,7 @@ export function makeLens(renderer,project){
   u.wake={value:new T.Vector2()};u.ripple={value:new T.Vector2()};
   u.pressure={value:new T.Vector4()};u.strand={value:new T.Vector4()};
   u.food={value:positions};u.type={value:texture};
+  const advanceMotes=inclusions(u);
   const mesh=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:u,depthWrite:false,depthTest:false,
     vertexShader:`varying vec2 page;
@@ -179,7 +266,8 @@ export function makeLens(renderer,project){
     const cx=anchor.x+drift(.76*t)*17+drift(1.53*t+28)*4;
     const cy=anchor.y-35+drift(.91*t+11)*22+drift(1.64*t+7)*4;
     const center=u.center.value;
-    if(up<1||(!dt&&(center.x!==cx||center.y!==cy)))trail.set(cx,cy);
+    const reset=up===0||(!dt&&(center.x!==cx||center.y!==cy));
+    if(up<1||reset)trail.set(cx,cy);
     center.set(cx,cy);
     u.axis.value.subVectors(positions[0],center).normalize();
     // Let the trailing distortion lag by about 180 ms. Repainting cannot advance it.
@@ -195,6 +283,7 @@ export function makeLens(renderer,project){
     u.shock.value=flinch;u.echo.value=Math.min(1,t-(impacts.at(-1)??-10));
     u.gulp.value=swallow*ease(1-Math.sqrt(swallow),0,.14);u.reach.value=reach;u.pull.value=pull;
     u.count.value=remaining.length;
+    advanceMotes(t,dt,reset);
     renderer.render(scene,camera);
     return {x:cx,y:cy};
   };
