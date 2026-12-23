@@ -64,6 +64,11 @@ void main(){
   // its own depth. This refracts the edges and threads as well as the centre.
   if(u<1.12 && reveal>0.){
     float light=reveal*(1.-smoothstep(.83,1.12,u));
+    vec2 suspended=(d+.44*drift)/size;
+    float dust=texture2D(veins,suspended/256.+.5).a*light;
+    float veil=alpha+(1.-alpha)*dust;
+    color=mix(color,vec3(.17,.43,.66),dust/max(veil,.0001));
+    alpha=veil;
     // Blend the ray offset along each arm. At the joint all three masks
     // must sample exactly the same ray, even during the gulp.
     vec2 joint=(d+motes[3].w*drift)/size-motes[3].xy;
@@ -212,23 +217,31 @@ function makeVeins(renderer,camera,trees){
   geometry.setIndex(plane.index);
   geometry.setAttribute('position',plane.attributes.position);
   const strokes=trees.map(({links,stem})=>links.concat(stem));
-  const count=strokes.reduce((n,tree)=>n+tree.length,0);
+  // Use the spare alpha channel for dust in the same refraction pass.
+  // Incline several rings and stagger their phases around a common axis.
+  const dust=Array.from({length:23},(_,i)=>({
+    phase:i*2.4,rate:.46+.19*Math.sin(i*4.3),radius:28+(i*37)%64,
+    tilt:.87+.38*Math.sin(i*2.1),height:21*Math.cos(i*1.3),
+    width:.65+.23*Math.sin(i*2.9)
+  }));
+  const count=strokes.reduce((n,tree)=>n+tree.length,dust.length);
   geometry.instanceCount=count;
   const attribute=(name,n)=>{
     const attr=new T.InstancedBufferAttribute(new Float32Array(count*n),n);
     geometry.setAttribute(name,attr);
     return attr;
   };
-  const start=attribute('startLink',4),end=attribute('endLink',4),channel=attribute('channel',3);
+  const start=attribute('startLink',4),end=attribute('endLink',4),channel=attribute('channel',4);
   let k=0;
-  strokes.forEach((tree,i)=>tree.forEach(()=>channel.setXYZ(k++,i===0?1:0,i===1?1:0,i===2?1:0)));
+  strokes.forEach((tree,i)=>tree.forEach(()=>channel.setXYZW(k++,i===0?1:0,i===1?1:0,i===2?1:0,0)));
+  for(;k<count;k++)channel.setW(k,1);
   const material=new T.ShaderMaterial({
     transparent:true,depthTest:false,depthWrite:false,blending:T.CustomBlending,
     blendEquation:T.MaxEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor,
     vertexShader:`
       attribute vec4 startLink,endLink;
-      attribute vec3 channel;
-      varying vec3 dye;
+      attribute vec4 channel;
+      varying vec4 dye;
       varying vec2 local;
       varying float span;
       varying vec4 profile;
@@ -243,7 +256,7 @@ function makeVeins(renderer,camera,trees){
         dye=channel;
       }`,
     fragmentShader:`
-      varying vec3 dye;
+      varying vec4 dye;
       varying vec2 local;
       varying float span;
       varying vec4 profile;
@@ -256,17 +269,29 @@ function makeVeins(renderer,camera,trees){
         float r=length(local-vec2(x,0.));
         float s=r/(.69*(width*.73+blur));
         float coverage=exp(-s*s)*width/(width+.46*blur);
-        gl_FragColor=vec4(dye*coverage*(.46+.54*focus),1.);
+        float grain=r/(width+.38);
+        float opacity=exp(-grain*grain)*(.16+.53*focus);
+        gl_FragColor=vec4(dye.rgb*coverage*(.46+.54*focus),dye.a*opacity);
       }`
   });
   const scene=new T.Scene(),mesh=new T.Mesh(geometry,material);
   mesh.frustumCulled=false;scene.add(mesh);
-  return {texture:target.texture,paint(){
+  return {texture:target.texture,paint(t){
     let j=0;
     for(const tree of strokes)for(const node of tree){
       const a=node.parent,b=node;
       start.setXYZW(j,a.point.x,a.point.y,a.point.z,a.width);
       end.setXYZW(j,b.point.x,b.point.y,b.point.z,b.width);
+      j++;
+    }
+    for(const grain of dust){
+      const angle=grain.phase+t*grain.rate;
+      const x=grain.radius*Math.cos(angle),y=grain.radius*Math.sin(angle);
+      const c=Math.cos(grain.tilt),s=Math.sin(grain.tilt);
+      const vertical=y*c-grain.height*s,z=y*s+grain.height*c;
+      const scale=320/(320-z);
+      // A zero-length link draws a single soft speck.
+      for(const a of [start,end])a.setXYZW(j,x*scale,vertical*scale,z,grain.width*scale);
       j++;
     }
     start.needsUpdate=end.needsUpdate=true;
@@ -450,7 +475,7 @@ export function makeLens(renderer,project){
     u.gulp.value=swallow*ease(1-Math.sqrt(swallow),0,.14);u.reach.value=reach;u.pull.value=pull;
     u.count.value=remaining.length;
     advanceMotes(t,dt,reset);
-    if(up>0&&(dt||reset))veins.paint();
+    if(up>0&&(dt||reset))veins.paint(t);
     renderer.render(scene,camera);
     return {x:cx,y:cy};
   };
