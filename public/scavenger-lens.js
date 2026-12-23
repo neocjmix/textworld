@@ -71,7 +71,7 @@ void main(){
   drift+=axis*(sip*45.);
   drift*=1.045;
   vec2 bent=p+drift;
-  vec2 split=drift*(.008+.005*rim);
+  vec2 split=drift*(.0112+.007*rim);
 
   // Most of the outline is empty. Only the dots become denser at the fold.
   float fade=smoothstep(0.,60.,min(min(p.x,800.-p.x),min(p.y,600.-p.y)));
