@@ -302,6 +302,7 @@ function inkColor(cell) {
 }
 const visitors=createVisitors({
   send,
+  offerHeart: target => actionButton.offerHeart(target),
   invalidate() {thingsDirty=true;schedule();},
   read() {
     const writing=composing || pending.size>0 || $('viewport').hasAttribute('data-writing');
@@ -1057,7 +1058,7 @@ const actionButton = createActionButton({
   button: $('action'), menu: $('action-menu'), actions: ACTIONS, initial: savedAction,
   onOpen: () => haptic(),
   onChoose(action) { try { localStorage.setItem('textworld-action', action); } catch { /* Storage may be unavailable. */ } },
-  onRun: action => ACTIONS[action].run(),
+  onRun: (action, target) => ACTIONS[action].run(target),
 });
 document.addEventListener('keydown', event => {
   if (event.key === ' ' && !event.repeat && (event.target === document.body || event.target === canvas) && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -1136,7 +1137,7 @@ function endPointer(event, cancelled = false) {
     // over a different cursor. Plain paper still focuses in place.
     if(drag.creature) {
       if(Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)<=6)
-        visitors.tap(drag.creature,heart);
+        visitors.tap(drag.creature);
     } else if(!drag.dot || seat)focusInput(event.pointerType === 'touch' || event.pointerType === 'pen');
   }
   if (pointers.size === 1) {

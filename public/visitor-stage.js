@@ -1,6 +1,6 @@
 // Local miniature, world-space footsteps. The same three rigs are used on
 // the observation page. Only the glass underneath them is sampled here.
-import { containsBody, projectBody, popHeart } from './visitor-touch.js';
+import { containsBody, projectBody } from './visitor-touch.js';
 import { makeScavenger } from './scavenger-model.js';
 import { cellKey } from '../shared/world.js';
 
@@ -66,17 +66,25 @@ function mapInk(ctx,s,c,u,mouth,kind,t) {
   ctx.fillText(text,0,0);ctx.restore();
 }
 const heart=new Path2D('M0 9C-18 -4 -6 -13 0 -6C6 -13 18 -4 0 9Z');
-function pulse(ctx,start,tip,age) {
-  if (!start || age>1) return;
-  const f=ease(age,0,.22),e=ease(age,.22,.98);
+// A single projectile travels *into* the visitor, then breaks on impact.
+// Little hearts drifting back out made the visitor look delighted.
+function pulse(ctx,start,tip,age,reduced) {
+  if (age<0 || age>.63) return;
+  const f=ease(age,0,.30),e=ease(age,.30,.63);
   ctx.save();
-  ctx.translate(mix(start.x,tip.x,f),mix(start.y,tip.y,f)-42*sin(f*PI)-36*e);
-  ctx.fillStyle='#ed3850';ctx.globalAlpha=1-e;
-  const scale=1+.65*sin(f*PI)-.33*e;
-  ctx.scale(scale,scale);ctx.fill(heart);
-  if (e) for(let i=0;i<5;i++) {
-    ctx.save();ctx.translate(cos(2.5*i)*42*e,sin(2.5*i)*42*e);
-    ctx.scale(.41,.41);ctx.fill(heart);ctx.restore();
+  ctx.translate(mix(start.x,tip.x,f),mix(start.y,tip.y,f)-(reduced?0:32)*sin(f*PI));
+  if (age<.30) {
+    const scale=reduced?1:1+.45*sin(f*PI);
+    ctx.scale(scale,scale);
+    ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke(heart);
+    ctx.fillStyle='#ed2346';ctx.fill(heart);
+  } else {
+    ctx.strokeStyle='#da2342';ctx.globalAlpha=1-e;ctx.lineWidth=2.5;ctx.lineCap='round';
+    for(let i=0;i<7;i++) {
+      ctx.rotate(PI*2/7);
+      const r=8+e*(reduced?5:22);
+      ctx.beginPath();ctx.moveTo(r,0);ctx.lineTo(r+9*(1-e),0);ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -101,15 +109,8 @@ export function createStage() {
   const left=nose(-1.94),right=nose(-.03);
   let px,py,last,phase,lastSwallow=-10000,stamp='',burst=0,side=1,oldSide=1;
   let atHit,hitAt,hitFrom,prevShift;
-  let body=[],anchor,pops=[];
-  function pick(x,y) {
-    return containsBody(body,x,y) && {x,y,anchor};
-  }
-  function pop(contact,s) {
-    if(!contact || !contact.anchor)return;
-    const {x,y,anchor}=contact,base=place(s,anchor);
-    pops.push({at:performance.now(),anchor,dx:x-base.x,dy:y-base.y,zoom:s.zoom});
-  }
+  let body=[];
+  function pick(x,y) { return containsBody(body,x,y); }
   function fit(s) {
     const dpr=min(2,devicePixelRatio||1);
     const w=Math.round(s.size.width*dpr),h=Math.round(s.size.height*dpr);
@@ -128,7 +129,7 @@ export function createStage() {
   function hide() {
     root.hidden=true;delete root.dataset.phase;delete root.dataset.kind;
     last=phase=hitAt=hitFrom=atHit=prevShift=undefined;
-    body=[];anchor=undefined;pops=[];
+    body=[];
     stamp='';burst=0;lastSwallow=-10000;
   }
   function prepare(kind,s) {
@@ -186,7 +187,7 @@ export function createStage() {
     const dive=leaving?ease(age,escape?520:150,escape?1900:1690):0;
     const open=rising?ease(age,0,500)*(1-ease(age,1030,1640)):leaving?ease(age,0,400)*(1-ease(age,1310,2000)):0;
     const impacts=m.hits.map(hit=>t-(hit+delta)/1000).filter(hit=>t-hit<5);
-    const since=t-(impacts.at(-1)??-10);
+    const since=t-(impacts.at(-1)??-10)-.26;
     const flinch=(bell(since,0,.39)+bell(since,.32,.9)*.47)*.91;
     const alarm=escape?(1-dive):impacts.length*.18;
     const eating=jump && m.targets.every(valid);
@@ -210,26 +211,28 @@ export function createStage() {
     for (const c of m.samples||[]) if (valid(c) && !m.missing.some(d=>d.x===c.x&&d.y===c.y) &&
         !(lifted&&m.targets.some(d=>d.x===c.x&&d.y===c.y))) mapInk(back,s,c,0,tip,kind,t);
     if (lifted) for (const c of m.targets) mapInk(front,s,c,u,tip,kind,t);
-    if (hitFrom) pulse(front,place(s,hitFrom),tip,(now-hitAt)/1000);
-    pops=pops.filter(p=>now-p.at<1160);
-    for(const p of pops){
-      const base=place(s,p.anchor),scale=s.zoom/p.zoom;
-      popHeart(front,base.x+scale*p.dx,base.y+scale*p.dy,(now-p.at)/1000,s.size.width,s.reduced);
+    if (hitFrom) {
+      const age=(now-hitAt)/1000;
+      if (age>.63) hitFrom=null;
+      else pulse(front,hitFrom.button || place(s,hitFrom),tip,age,s.reduced);
     }
     root.hidden=false;
     const visible=up>.15 && dive<.92 && tip.x>0 && tip.y>0 && tip.x<s.size.width && tip.y<s.size.height;
-    anchor=m.to;
     body=visible && !leaving && up>.54?projectBody(mouth,x,y,k):[];
     return {visible,lifted,tip,close:jump && e>=.72};
   }
-  return {hide,prepare,paint,pick,pop,
+  return {hide,prepare,paint,pick,
     outline:()=>body,
     swallow(c,s){stamp=glyph(c,s)||'';lastSwallow=performance.now();burst=10;},
     hit(m,s){
+      if (m.age>600) return;
       burst=13;
-      if(m.tapped){
-        if(!m.own && body.length)pop({...body[0],anchor},s);
-      }else{hitAt=performance.now();hitFrom=m.source;}
+      hitAt=performance.now()-m.age;
+      if (m.fromButton) {
+        const button=document.getElementById('action').getBoundingClientRect();
+        const origin=s.canvas.getBoundingClientRect();
+        hitFrom={button:{x:button.left+button.width/2-origin.left,y:button.top+button.height/2-origin.top}};
+      } else hitFrom=m.source;
     }
   };
 }

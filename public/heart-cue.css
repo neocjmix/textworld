@@ -1,0 +1,22 @@
+/* Keep the hit area and its neighbours still. Only the ink beats. */
+button[data-heart-cue] {
+  color: #e12248;
+  background: #fff3f4;
+  border-color: #f4b6c0;
+}
+button[data-heart-cue] svg {
+  fill: currentColor;
+  transform-origin: 50% 50%;
+  transform: scale(1.28);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button[data-heart-cue]:not([aria-expanded="true"]) svg {
+    animation: call-heart 1.28s ease-in-out infinite;
+  }
+  @keyframes call-heart {
+    0%, 58%, 100% { color: #b8415b; fill: #fff1f4; transform: scale(1.08); }
+    13% { color: #f41645; fill: #f41645; transform: scale(1.79); }
+    24% { color: #d72951; fill: #ff8194; transform: scale(1.23); }
+    36% { color: #ed1137; fill: #ed1137; transform: scale(1.58); }
+  }
+}

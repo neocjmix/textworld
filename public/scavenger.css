@@ -1,3 +1,5 @@
+@import "./heart-cue.css";
+
 :root{color-scheme:light;--paper:#fbfaf7;--ink:#272622;--red:#e04453;font-family:"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;color:var(--ink)}
 *{box-sizing:border-box}
 body{margin:0;height:100vh;height:100dvh;display:flex;flex-flow:column;background:var(--paper);overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}

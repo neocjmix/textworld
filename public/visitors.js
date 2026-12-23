@@ -9,7 +9,7 @@ const practice=options.get('burrow')==='inkafterdark';
 const pinned=practice?options.get('cast'):null;
 const once=practice && options.get('take')==='one';
 const keyOf=c=>cellKey(c.x,c.y);
-export function createVisitors({send,read,invalidate}) {
+export function createVisitors({send,read,invalidate,offerHeart}) {
   let reported='',lastReport=0,lastSeen=0,stage,loading,id,scene,check,frame,seen=false,shut=false;
   let spent=false,pauseUntil=0;
   let hidden=new Map(),taken=[],eating=[];
@@ -21,6 +21,7 @@ export function createVisitors({send,read,invalidate}) {
   }
   function stop() {
     if (frame) cancelAnimationFrame(frame);
+    if (id) offerHeart();
     if (once && seen) spent=true;
     id=scene=frame=check=null;seen=false;taken=[];eating=[];
     stage?.hide();mask();
@@ -139,6 +140,7 @@ export function createVisitors({send,read,invalidate}) {
       return;
     }
     if (msg.missing) taken=msg.missing;
+    if (msg.phase==='leave'||msg.phase==='escape') offerHeart();
     if (msg.phase==='shock'||msg.phase==='escape') stage.hit(msg,s);
     scene={...msg,received:performance.now()};
     check=null;eating=[];mask();
@@ -155,13 +157,11 @@ export function createVisitors({send,read,invalidate}) {
       const s=read();
       if(!s.ready || document.hidden)return null;
       const r=s.canvas.getBoundingClientRect();
-      const contact=stage.pick(event.clientX-r.left,event.clientY-r.top);
-      return contact && {id,contact};
+      return stage.pick(event.clientX-r.left,event.clientY-r.top) ? id : null;
     },
-    tap(touch,sendHeart) {
-      if(!seen || touch.id!==id || !scene || ['escape','leave'].includes(scene.phase))return;
-      const s=read();
-      if(s.ready && !document.hidden && sendHeart(id))stage.pop(touch.contact,s);
+    tap(touch) {
+      if(!seen || touch!==id || !scene || ['escape','leave'].includes(scene.phase))return;
+      if(read().ready && !document.hidden)offerHeart(id);
     },
     revealBeforeEdit(operation) {
       if (!practice || !operation || !hidden.size) return false;

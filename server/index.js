@@ -675,8 +675,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
             viewRevision: hub.nextTick(), epoch: world.epoch, ...(placement ? {placement} : {}), cursor: { x: peer.x, y: peer.y } }), true);
         } else if (message.type === 'jump') { jump(actor); }
         else if (message.type === 'heart') {
-          // Both gestures share a cooldown. Tapping a visitor interrupts just
-          // that encounter and never spreads care around an unrelated cursor.
+          // A guided shot uses the same cooldown as a regular heart, but
+          // doesn't spread care around an unrelated cursor.
           policy.acceptCare();
           if (message.epoch===world.epoch) scavengers?.heart(actor,message.visitor);
           if (actor.rehearsal || message.visitor!==undefined) {
