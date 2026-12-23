@@ -157,7 +157,7 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
     if (msg.phase==='ate') {
       if (msg.step!==scene?.step) return;
       taken.push(...msg.targets);mask();
-      stage.swallow(msg.targets[0],s);
+      stage.swallow(msg.targets[0],s,msg.step);
       return;
     }
     if (msg.missing) taken=msg.missing;

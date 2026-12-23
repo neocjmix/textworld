@@ -1,6 +1,7 @@
 // A moving patch of refraction. All distances use paper units.
 // A single inverse displacement samples both the printed grid and the text.
 import * as T from 'three';
+import { intakePose } from './lens-intake.js';
 
 const fragmentShader=`
 varying vec2 page;
@@ -12,6 +13,8 @@ uniform sampler2D veins;
 uniform sampler2D chair, tie;
 uniform vec4 seat, silkTile; // position, projected diameter and depth
 uniform vec2 center, axis, food[4];
+uniform vec4 flight[3], stretch[3];
+uniform float fold;
 uniform sampler2D type, neighbors;
 uniform int count;
 uniform bool live;
@@ -46,6 +49,11 @@ float glyph(int i,vec2 point){
   if(max(abs(uv.x-.5),abs(uv.y-.5))>.499)return 0.;
   return texture2D(type,vec2((float(i)+uv.x)*.25,1.-uv.y)).a;
 }
+vec4 printAt(int i,vec2 point){
+  vec2 uv=point/64.+.5;
+  if(max(abs(uv.x-.5),abs(uv.y-.5))>.495)return vec4(0.);
+  return texture2D(type,vec2((float(i)+uv.x)*.25,1.-uv.y));
+}
 void main(){
   vec2 p=page, d=p-center;
   float r=length(d);
@@ -70,6 +78,15 @@ void main(){
   vec2 throat=d-axis*(range*(.81-.49*pull));
   float sip=exp(-dot(throat,throat)/5400.)*reach;
   drift+=axis*(sip*45.);
+  if(live){
+    // A narrow, travelling contraction draws neighbouring lines inward.
+    // The wave only rebounds once the server confirms the swallow.
+    vec2 side=vec2(-axis.y,axis.x);
+    float crosswise=dot(d,side);
+    float flow=gauss(crosswise/76.)*gauss((dot(d,axis)-64.)/120.);
+    drift+=fold*flow*(axis*18.+side*crosswise*.38);
+    drift+=n*gulp*gauss((r-(1.-gulp)*176.)/44.)*39.;
+  }
   drift*=1.045;
   vec2 bent=p+drift;
   vec2 split=drift*(.0112+.007*rim)*dispersion;
@@ -167,8 +184,41 @@ void main(){
     color=mix(color,vec3(.19,.72,.94),fleck);
     alpha=max(alpha,fleck);
   }
-  // Leave adjacent graphemes legible. Only the touched stroke catches light.
-  for(int i=0;i<4;i++){
+  if(live && count>0){
+    // The fold belongs to the refraction itself, with no permanent outline.
+    vec2 along=axis,across=vec2(-axis.y,axis.x);
+    float a=dot(d,along),b=dot(d,across);
+    float pinch=gauss(b/35.)*fold;
+    float seam=a-.007*b*b+2.8*sin(.07*b+pressure.w*9.);
+    color=mix(color,vec3(.31,.81,.99),pinch*.62*gauss((seam+5.)/8.));
+    color=mix(color,vec3(.035,.10,.19),pinch*gauss(seam/(2.+6.*pinch)));
+    for(int i=0;i<3;i++){
+      if(i>=count)break;
+      vec4 g=flight[i], k=stretch[i];
+      vec2 dir=food[i]-center;
+      dir/=max(.01,length(dir));
+      vec2 tangent=vec2(-dir.y,dir.x);
+      vec2 delta=p-g.xy+drift*(1.-g.z);
+      vec2 local=vec2(dot(delta,dir),dot(delta,tangent));
+      // Bend and narrow the leading end before the rest of the ink.
+      local.y+=g.w*.003*local.x*local.x;
+      local.x-=g.w*.017*local.y*local.y;
+      local/=max(k.xy,vec2(.001));
+      local.y/=max(.46,1.+.018*g.w*local.x);
+      vec2 pt=dir*local.x+tangent*local.y;
+      if(max(abs(pt.x),abs(pt.y))>38.)continue;
+      vec2 chroma=mix(split,dir*2.+tangent*2.6,g.z)*(.65+.35*g.w);
+      vec4 mainInk=printAt(i,pt);
+      float rInk=printAt(i,pt-chroma).a;
+      float bInk=printAt(i,pt+chroma).a;
+      float width=max(mainInk.a,max(rInk,bInk));
+      vec3 tone=mix(mainInk.rgb,vec3(.03,.085,.16),g.z*.8);
+      vec3 fringe=mix(vec3(1.,.47,.18),vec3(.04,.8,1.),step(bInk,rInk));
+      color=mix(color,fringe,k.z*width*.84);
+      color=mix(color,tone,k.z*mainInk.a);
+      alpha=max(alpha,k.z*width);
+    }
+  } else if(!live) for(int i=0;i<4;i++){
     if(i>=count)break;
     vec2 delta=p-food[i];
     if(i==0){
@@ -601,7 +651,8 @@ export function makeLens(renderer,project){
   neighbors.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   const positions=Array.from({length:4},()=>new T.Vector2());
   const u={};
-  for(const key of ['reveal','reach','pull','gulp','shock','echo','count','dispersion'])u[key]={value:0};
+  for(const key of ['reveal','reach','pull','gulp','shock','echo','count','dispersion','fold'])u[key]={value:0};
+  for(const key of ['flight','stretch'])u[key]={value:Array.from({length:3},()=>new T.Vector4())};
   u.neighbors={value:neighbors};u.live={value:false};
   u.center={value:new T.Vector2()};u.axis={value:new T.Vector2()};
   u.wake={value:new T.Vector2()};u.ripple={value:new T.Vector2()};
@@ -624,7 +675,7 @@ export function makeLens(renderer,project){
   const trail=new T.Vector2();
   let last;
   return ({t,dt=0,up,dive,mealTime:e,swallow,motion,flinch,impacts,field})=>{
-    const {food,remaining,first,map}=field;
+    const {food,remaining,first,map,plate,close=0}=field;
     u.dispersion.value=map?5:1;
     u.live.value=!!field.paper;
     if(field.paper){
@@ -634,14 +685,24 @@ export function makeLens(renderer,project){
       neighbors.needsUpdate=true;
       positions[0].set(food[0].x,food[0].y);
     }
-    const key=field.paper?last:JSON.stringify([map,first,remaining]);
+    const key=plate ? JSON.stringify([plate.step,plate.size,plate.letters.map(g=>[g.text,g.color])]) :
+      field.paper?last:JSON.stringify([map,first,remaining]);
     if(key!==last){
       pen.clearRect(0,0,512,128);pen.textAlign='center';pen.textBaseline='middle';
-      pen.font='600 '+(map?80:84)+'px "AppleMyungjo","Nanum Myeongjo",serif';
-      for(let i=0;i<4;i++){
-        const g=food[(first+i)%4];
-        positions[i].set(g.x,g.y);
-        if(i<remaining.length)pen.fillText(remaining[i],64+i*128,64,100);
+      if(plate){
+        pen.font=plate.size*2+'px '+plate.font;
+        for(const [i,g] of plate.letters.entries()){
+          pen.fillStyle=g.color;
+          pen.fillText(g.text,64+i*128,64,118);
+        }
+      } else {
+        pen.font='600 '+(map?80:84)+'px "AppleMyungjo","Nanum Myeongjo",serif';
+        pen.fillStyle='black';
+        for(let i=0;i<4;i++){
+          const g=food[(first+i)%4];
+          positions[i].set(g.x,g.y);
+          if(i<remaining.length)pen.fillText(remaining[i],64+i*128,64,100);
+        }
       }
       texture.needsUpdate=true;last=key;
     }
@@ -668,7 +729,18 @@ export function makeLens(renderer,project){
     u.reveal.value=up*(1-dive);
     u.shock.value=flinch;u.echo.value=Math.min(1,t-(impacts.at(-1)??-10));
     u.gulp.value=swallow*ease(1-Math.sqrt(swallow),0,.14);u.reach.value=reach;u.pull.value=pull;
-    u.count.value=remaining.length;
+    u.count.value=plate?.letters.length??remaining.length;
+    u.fold.value=0;
+    if(plate){
+      const time=plate.closing?1.13:e;
+      u.fold.value=ease(time,.1,.7)*(1-ease(close,.06,1));
+      for(const [i,g] of plate.letters.entries()){
+        positions[i].set(g.x,g.y);
+        const f=intakePose(g,center,g.order,plate.letters.length,time,close,field.reduced);
+        u.flight.value[i].set(f.x,f.y,f.freed,f.bend);
+        u.stretch.value[i].set(f.along,f.across,f.opacity,0);
+      }
+    }
     advanceMotes(t,dt,reset);
     if(up>0&&(dt||reset)){
       veins.paint(t);

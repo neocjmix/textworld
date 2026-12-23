@@ -17,12 +17,13 @@ const glyph=(c,s)=>c.sample || s.cells.get(cellKey(c.x,c.y))?.text;
 
 // A small texture, in the same local coordinates as the refraction shader.
 // No screenshots, pixel reads or full-screen map uploads.
-function paperPatch(paper,s,x,y,w,h) {
+function paperPatch(paper,s,x,y,w,h,samples) {
   const dpr=devicePixelRatio||1,ctx=paper.getContext('2d');
   ctx.setTransform(1,0,0,1,0,0);
   ctx.fillStyle='white';ctx.fillRect(0,0,paper.width,paper.height);
   ctx.setTransform(paper.width/w,0,0,paper.height/h,-x*paper.width/w,-y*paper.height/h);
   ctx.drawImage(s.canvas,0,0,s.canvas.width/dpr,s.canvas.height/dpr);
+  for (const c of samples) mapInk(ctx,s,c,0,place(s,c),null,0);
   const things=document.getElementById('things');
   if (things.width && things.style.width) {
     const matrix=new DOMMatrix(things.style.transform || undefined);
@@ -101,7 +102,7 @@ export function createStage() {
   const nose=yaw=>model.projectFood({x:.78*(245*cos(yaw)+148*sin(yaw)),z:.78*(148*cos(yaw)-245*sin(yaw))});
   const left=nose(-1.94),right=nose(-.03);
   let px,py,last,phase,lastSwallow=-10000,stamp='',burst=0,side=1,oldSide=1;
-  let atHit,prevShift;
+  let atHit,prevShift,settle,hover=0,plate;
   let body=[],shots=[];
   function pick(x,y) { return containsBody(body,x,y); }
   function fit(s) {
@@ -121,7 +122,7 @@ export function createStage() {
   }
   function hide() {
     root.hidden=true;delete root.dataset.phase;delete root.dataset.kind;
-    last=phase=atHit=prevShift=undefined;
+    last=phase=atHit=prevShift=settle=plate=undefined;
     body=[];shots=[];
     stamp='';burst=0;lastSwallow=-10000;
   }
@@ -136,7 +137,7 @@ export function createStage() {
       motion:{x:0,z:0,lift:0,yaw:0,lean:0,squash:0},field:{map:true,paper,food:[target],remaining:[],first:0}});
   }
   function shift(kind,sign) {
-    if (kind==='lens') return {x:470,y:325};
+    if (kind==='lens') return {x:400+sign*70,y:325};
     if (kind==='bloom') return {x:400+sign*130,y:326};
     return sign===1?right:left;
   }
@@ -159,6 +160,12 @@ export function createStage() {
       phase=m.step;
       root.dataset.kind=kind;root.dataset.phase=m.phase;
       if (struck) atHit=prevShift;
+      if (lens) {
+        // Leave a visible stretch of paper between the line and the fold.
+        // Pick the open side once, so panning never flips a meal midair.
+        hover=m.phase==='seek'?(to.y<s.size.height*.42?1:-1)*(s.reduced?98:156):0;
+        settle=jump || m.phase==='rest' || m.phase==='leave'?prevShift:null;
+      }
     }
     const k=356/800*max(.73,min(1.36,s.zoom));
     const w=k*800,h=k*600;
@@ -170,7 +177,8 @@ export function createStage() {
     const jumpY=mix(from.y-k*a.y,to.y-k*b.y,progress);
     const recoil=struck&&atHit?1-ease(age,0,420):0;
     const x=jumpX+(atHit?.x||0)*recoil;
-    const y=jumpY+(atHit?.y||0)*recoil;
+    const driftY=lens?mix(settle?.y||0,hover*k,jump?progress:ease(age,150,1050)):0;
+    const y=jumpY+(atHit?.y||0)*recoil+driftY;
     prevShift={x:x-to.x+k*b.x,y:y-to.y+k*b.y};
     const yaw=mix(oldSide===1?-.03:-1.94,side===1?-.03:-1.94,progress);
     const zoomed=flatKind?sin(q*3*PI)**2:arc;
@@ -195,9 +203,32 @@ export function createStage() {
     const bite=ease(e,.31,.73)*(1-ease(e,1,1.13));
     const swallow=(1-clamp((now-lastSwallow)/1000))**2;
     const target={x:(to.x-x)/k,y:(to.y-y)/k};
-    if (lens) paperPatch(paper,s,x,y,w,h);
+    const u=flatKind?ease(e,.72,.91):clamp((e-.51)/.59);
+    const lifted=eating && (lens?e>.025:u>0);
+    const samples=(m.samples||[]).filter(c=>valid(c) && !m.missing.some(d=>d.x===c.x&&d.y===c.y) &&
+        !(lifted&&m.targets.some(d=>d.x===c.x&&d.y===c.y)));
+    let field=null;
+    if (lens) {
+      paperPatch(paper,s,x,y,w,h,samples);
+      // Capture only the validated glyphs under this bite. On a successful
+      // commit the cell update can arrive before the final few frames.
+      if(lifted && !plate?.closing) {
+        const letters=m.targets.map(c=>{
+          const pos=place(s,c),cell=s.cells.get(cellKey(c.x,c.y));
+          return {x:(pos.x-x)/k,y:(pos.y+1-y)/k,text:glyph(c,s),
+            color:c.sample?'#6c5645':s.inkColor(cell),opacity:c.sample?1:s.inkOpacity(cell)};
+        });
+        // The server chooses its best target first. Fan the letters out in
+        // screen order instead, even for a word spanning the torus seam.
+        const ordered=letters.slice().sort((a,b)=>a.x-b.x || a.y-b.y);
+        for(const letter of letters)letter.order=ordered.indexOf(letter);
+        plate={letters,step:m.step,font:s.mapFont,size:18*s.zoom/k};
+      } else if(!plate?.closing || now-lastSwallow>=300)plate=null;
+      field={food:[target],paper,map:true,remaining:[],first:0,plate,
+        close:plate?.closing?clamp((now-lastSwallow)/300):0,reduced:s.reduced};
+    }
     const mouth=model.render({kind,dt:min(.08,dt),t,mealTime:e,target,up,dive,open,alarm,flinch,sniff,bite,
-      impacts,leaving,field:lens?{food:[target],paper,map:true,remaining:[],first:0}:null,
+      impacts,leaving,field,
       swallow,glyph:stamp,motion,burst});
     burst=0;
     const tip={x:x+k*mouth.x,y:y+k*mouth.y};
@@ -205,11 +236,8 @@ export function createStage() {
     box.style.transform='translate3d('+x+'px,'+y+'px,0)';
     back.clearRect(0,0,s.size.width+1,s.size.height+1);
     front.clearRect(0,0,s.size.width+1,s.size.height+1);
-    const u=flatKind?ease(e,.72,.91):lens?ease(e,.54,1.04):clamp((e-.51)/.59);
-    const lifted=eating && u>0;
-    for (const c of m.samples||[]) if (valid(c) && !m.missing.some(d=>d.x===c.x&&d.y===c.y) &&
-        !(lifted&&m.targets.some(d=>d.x===c.x&&d.y===c.y))) mapInk(back,s,c,0,tip,kind,t);
-    if (lifted) for (const c of m.targets) mapInk(front,s,c,u,tip,kind,t);
+    for (const c of samples) mapInk(back,s,c,0,tip,kind,t);
+    if (lifted && !lens) for (const c of m.targets) mapInk(front,s,c,u,tip,kind,t);
     if (shots.length) {
       shots=shots.filter(shot=>t-shot.start<.63);
       const center=mouth.body?.[0];
@@ -224,7 +252,10 @@ export function createStage() {
   }
   return {hide,prepare,paint,pick,
     outline:()=>body,
-    swallow(c,s){stamp=glyph(c,s)||'';lastSwallow=performance.now();burst=10;},
+    swallow(c,s,step){
+      if(plate?.step===step)plate.closing=true;
+      stamp=glyph(c,s)||'';lastSwallow=performance.now();burst=10;
+    },
     hit(m,s){
       if (m.age>600) return;
       const shot={start:(m.elapsed-m.age)/1000,source:m.source};
