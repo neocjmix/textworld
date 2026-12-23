@@ -71,10 +71,14 @@ function movement(){
   const anticip=bell(s,0,.19), land=bell(after,-.025,.14);
   const bounce=clamp((after-.08)/.19);
   if(kind==='lens'){
-    const glide=ease(s,.035,flight+.435);
-    const drift=sin(PI*glide);
-    return {x:mix(at.x,to.x,glide)+drift*35*cos(to.yaw),z:mix(at.z,to.z,glide),
-      yaw:mix(at.yaw,to.yaw,ease(s,0,.58)),lift:49*drift,squash:0,lean:drift};
+    // The patch coasts past the midpoint differently on each crossing.
+    // A fixed launch instant keeps its course stable when paused or resized.
+    const departure=t-s;
+    const glide=ease(s,.015,flight+.49);
+    const swell=4*glide*(1-glide);
+    const bow=29*sin(departure*1.25)+16*sin(departure*.61);
+    const lift=swell*(16+31*sin(departure*.84)+22*(glide-.5));
+    return {x:mix(at.x,to.x,glide)+swell*bow,z:mix(at.z,to.z,glide),lift};
   }
   if(kind==='fold'){
     const glide=ease(s,.04,flight+.30);
