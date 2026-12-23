@@ -157,6 +157,9 @@ function advance(dt){
   stress=mix(stress,fleeing?1:impacts.length*.18,1-Math.exp(-dt*6));
   held=max(0,held-dt);
   const canEat=held===0&&!heartWaiting;
+  // A heart interrupts the current inhale. Let the glyph fall back before
+  // the snout can try again, even when it was nearly through the teeth.
+  if(phase==='eat' && held>0)age=max(0,age-dt*3);
   if(!trip && (!['watch','eat','rest'].includes(phase)||canEat))age+=dt;
   glint=max(0,glint-dt);
   switch(phase){
@@ -200,31 +203,37 @@ function paintHearts(){
     }
   }
 }
-function lettering(suck){
+function lettering(suck,wind){
   ink.clearRect(0,0,800,600);
-  const draw=(text,x,y,pt,a=1,angle=0,color='#544d46')=>{
-    if(!text||a<=0||pt<.5)return;
-    ink.save();ink.translate(x,y);ink.rotate(angle);ink.globalAlpha=clamp(a);
-    ink.font='600 '+pt+'px "AppleMyungjo","Nanum Myeongjo",serif';
-    ink.textAlign='center';ink.textBaseline='middle';ink.fillStyle=color;
-    ink.fillText(text,0,0,pt*1.13);ink.restore();
-  };
   const font=map?40:42;
+  ink.textAlign='center';ink.textBaseline='middle';
+  ink.font='600 '+font+'px "AppleMyungjo","Nanum Myeongjo",serif';
   for(let i=remaining.length-1;i>=0;i--){
-    const u=i===0?suck:0;
-    const glyph=food[(destination()+i)%food.length],base=glyph.x;
-    const dx=mix(base,mouth.x,u)+sin(u*PI)*14,dy=mix(glyph.y,mouth.y,u)-sin(u*PI)*17;
-    const height=font*(1-u**2);
-    draw(remaining[i],dx,dy,height,1-u**5,-.41*u);
-    if(i===0 && u>0){
-      ink.fillStyle='#655238';
-      for(let j=0;j<24;j++){
-        const q=(u+j*.618)%1, r=sin(PI*u)*(.85+j%4*.66);
-        const x=mix(base,mouth.x,q)+sin(j*217+q*4)*21*(1-q);
-        const y=mix(glyph.y,mouth.y,q)-sin(PI*q)*22+cos(j*47+u*4)*12*(1-q);
-        ink.fillRect(x,y,r,r);
+    const glyph=food[(destination()+i)%food.length];
+    const force=i===0?wind:0,u=i===0?suck:0;
+    const vx=mouth.x-glyph.x,vy=mouth.y-glyph.y;
+    const angle=Math.atan2(vy,vx);
+    const length=Math.hypot(vx,vy);
+    ink.save();ink.translate(glyph.x,glyph.y);ink.rotate(angle);
+    if(force>0){
+      // Loose flecks lift off the paper first. The vortex narrows toward
+      // the bell, then pulls the stretched glyph through in one snap.
+      ink.lineCap='round';
+      for(let j=0;j<19;j++){
+        const q=(t*(2.31+j%4*.42)+j*.618)%1;
+        const y=(1-q)*(26+j%6*6)*sin(j*23+q*3.6);
+        const x=mix(-26,length,q*q);
+        ink.beginPath();ink.moveTo(x,y);ink.quadraticCurveTo(x+6,y,x+4+q*14,y*(1-q*.41));
+        ink.lineWidth=.7+(j%4)*.64;
+        ink.strokeStyle='rgba(66,49,38,'+force*sin(q*PI)*.83+')';
+        ink.stroke();
       }
     }
+    ink.translate(u*length+force*(sin(t*63)*3-7)*(1-u),sin(PI*u)*7+force*3*cos(t*51));
+    ink.scale((1+.84*sin(PI*u))*(1-u**5),1-u**1.45);
+    ink.rotate(-angle+force*.095*sin(t*44)+.67*u);
+    ink.globalAlpha=1-u**6;
+    ink.fillStyle='#544d46';ink.fillText(remaining[i],0,0,font*1.13);ink.restore();
   }
 }
 function paint(dt=0){
@@ -237,12 +246,12 @@ function paint(dt=0){
   const flinch=impacts.length?(bell(delay,0,.39)+bell(delay,.32,.58)*.47)*.91:0;
   const alarm=escaping?mix(exitStart,1,ease(age,0,.3))*(1-dive):stress;
   const sniff=(.25+.22*sin(t*2.6))*(1-alarm)+(eat ? .47*bell(age,0,1.11) : 0);
-  const bite=eat?bell(age,.19,1.1):0;
-  const sucking=eat?ease(age,.27,.84):0;
-  mouth=model.render({dt,t,up,dive,open,alarm,flinch,sniff,bite,impact:delay,
+  const bite=eat?ease(age,.31,.42)*(1-ease(age,1,.13)):0;
+  const sucking=eat?clamp((age-.77)/.34)**2:0;
+  mouth=model.render({dt,t,up,dive,open,alarm,flinch,sniff,bite,impacts,leaving,
     swallow:glint*glint,glyph:swallow,motion:movement(),burst});
   burst=0;
-  lettering(sucking);paintHearts();
+  lettering(sucking,bite);paintHearts();
   if(frame.dataset.swallowed!==swallow)frame.dataset.swallowed=swallow;
   status(paused?'일시 정지':escaping?'깜짝 놀라 도망가는 중':phase==='under'?'땅속에 숨은 먹실':
     held>0?'하트에 깜짝 놀란 먹실':rising?'땅을 뚫고 나오는 중':trip?'글자를 향해 폴짝':eat?'글자를 먹는 중':
