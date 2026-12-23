@@ -200,8 +200,7 @@ export function placeLayout(atlas,state,people,holes,previous=[],
     // Ink and roofs can mute an illustration, but cannot move or resize it.
     const fade=prior.get(p.point)?.room?.dim?5:0;
     p.room.dim=!clearPaper(center,rx+fade,ry+fade,paper) || blocked(center,sceneryBoxes,rx+fade,ry+fade);
-    p.pin=clearPaper(p,6,6,paper) && !blocked(p,sceneryBoxes,5,5);
-    boxes.push(p.room.box,footprint(p,9,9));
+    boxes.push(p.room.box);
   }
   const reserved=[...holes,...(state.labels||[]),...people.map(p=>p.box || footprint(p,Math.max(28,p.rx || 0),rimY))];
   const edge=[], maxEdges=size.height<470 || people.length>=3?1:2;
@@ -252,7 +251,7 @@ export function createPlaces(host) {
           node = document.createElement('div'); node.className = 'place';
           const label = document.createElement('span'), name = document.createElement('small');
           label.append(placeDrawing(p.art), name);
-          node.append(document.createElement('i'), label);
+          node.append(label);
           active.set(key, node); host.prepend(node);
         }
         node.style.transform = 'translate3d(' + p.x.toFixed(2) + 'px,' + p.y.toFixed(2) + 'px,0)';
@@ -262,7 +261,6 @@ export function createPlaces(host) {
         node.classList.toggle('muted', !!p.room?.dim);
         node.classList.toggle('detail', !!p.room?.large);
         if (p.room?.large) node.style.setProperty('--place-size',state.zoom);
-        node.firstChild.hidden = !p.pin;
         node.lastChild.style.transform = 'translate(-50%,-50%) translateY(' + p.room.dy + 'px)';
       }
       for (const [key, node] of active) if (!used.has(key)) { node.remove(); active.delete(key); }

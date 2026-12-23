@@ -10,6 +10,8 @@ async function see(p,label,image) {
   await p.waitForFunction(label=>window.textworld.inspect().discovery.places.some(q=>q.inside && q.mode==='drawing' && q.label===label),label,{timeout:4000});
   const tag=p.locator('.place:not(.rim) small').filter({hasText:label}).first();
   await tag.waitFor({state:'visible'});
+  const parts=await tag.evaluate(s=>[...s.closest('.place').querySelectorAll('i, svg, small')].map(el=>el.localName));
+  assert.deepEqual(parts,['svg','small'],label);
   const hit=await tag.evaluate(s=>{
     const b=s.getBoundingClientRect();
     return [b.width,document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.id];

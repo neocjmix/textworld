@@ -29,7 +29,7 @@ test('hands cross a stationary city, while words and roofs soften it and bearing
   const points = atlas(base);
   const markers = placeLayout(points, state, [], []);
   const own = markers.find(p => p.label === '서울');
-  assert.ok(own.pin && !own.room.dim);
+  assert.ok(!own.room.dim);
   assert.equal(own.room.dx,0);
   assert.ok(markers.filter(p => !p.inside).length <= 2);
   const other = {x:seoul.x,y:seoul.y,id:'other',name:'옆사람'};
@@ -40,13 +40,11 @@ test('hands cross a stationary city, while words and roofs soften it and bearing
     const labels=[{left:139,right:255,top:300,bottom:390}];
     const q=here({cursor,labels});
     assert.deepEqual(q.room,own.room);
-    assert.ok(q.pin);
   }
   const edge = markers.find(p => !p.inside);
   assert.ok(!placeLayout(points,state,[edge],[]).some(p => p.label === edge.label));
   const cells = new Map();
   for (let i = -11; i <= 11; i++) for (let j = -6; j <= 6; j++) cells.set(cellKey(seoul.x+i, seoul.y+j),{text:'가'});
-  assert.equal(here({cells}).pin,false);
   assert.deepEqual(here({cells}).room,{...own.room,dim:true});
   const roof = {x:(seoul.x+.5)*9,y:seoul.y*26,kind:'house'};
   assert.deepEqual(here({scenery:[roof]}).room,{...own.room,dim:true});

@@ -387,11 +387,8 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   @keyframes bearing-in { from { opacity: 0; } }
 }
 
-/* An empty diamond is a fixed geographic point. Ink and hands stay on top. */
+/* Place drawings and captions stay anchored beneath ink and cursors. */
 .place:not(.rim) { position: absolute; left: 0; top: 0; color: #506368; mix-blend-mode: multiply; }
-.place:not(.rim) i { position: absolute; }
-.place:not(.rim) i::after { content: ""; position: absolute; display: block; transform: rotate(45deg);
-  width: 7px; height: 7px; top: -4px; left: -4px; border: 1px solid; opacity: .45; background: none; }
 .place span { position: absolute; width: max-content; text-align: center; }
 .place.muted span { opacity: .24; }
 .place svg { display: block; width: 54px; height: 50px; margin: 0 auto; stroke-width: .72; opacity: .68; }
