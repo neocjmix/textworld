@@ -55,7 +55,7 @@ try {
   await reader.waitForFunction(()=>window.textworld.inspect().discovery.traces.some(t=>t.resident && !t.paired),null,{timeout:15000});
   const delay=performance.now()-start;
   assert.equal(story().length,1);
-  assert.ok(await reader.locator('#connection').isHidden());
+  assert.ok(await reader.locator('#notice').isHidden());
   await snap(reader,'07-invitation');
   const at=await reader.evaluate(()=>window.textworld.inspect().cursor);
   assert.ok(!app.world.getCell(at.x,at.y)?.text);

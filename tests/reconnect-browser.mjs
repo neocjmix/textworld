@@ -34,9 +34,10 @@ try {
   await page.locator('#input').focus();
   await page.keyboard.insertText('가'); await settled(page);
   const session = (await inspect(page)).selfId;
-  assert.equal(await page.locator('#update').isHidden(), true, 'no update banner on a current page');
+  assert.equal(await page.locator('#update-button').isHidden(), true, 'no update banner on a current page');
   assert.ok(session);
-  const status = page.locator('#connection');
+  assert.equal(await page.locator('#connection').count(),0);
+  const status = page.locator('#notice');
   assert.ok(await status.isHidden());
   const tools = await page.locator('.map-actions').boundingBox();
 
@@ -48,7 +49,6 @@ try {
   assert.ok(await status.isHidden(), 'brief disconnect stays quiet');
   await settled(page);
   assert.ok(await status.isHidden());
-  assert.ok(await page.locator('#notice').isHidden());
   const resumedAfter = Date.now() - broke;
   assert.equal((await inspect(page)).selfId, session, 'the same participant continues');
   assert.ok(resumedAfter < 1500, `a broken link reconnects at once (${resumedAfter}ms)`);
@@ -69,13 +69,13 @@ try {
   await status.waitFor({state:'visible',timeout:3000});
   assert.equal(await status.textContent(),'재연결 중');
   assert.deepEqual(await page.locator('.map-actions').boundingBox(),tools);
-  assert.ok(await page.locator('#notice').isHidden(), 'no duplicate reconnect toast');
+  const toast = await status.boundingBox(), action = await page.locator('#action').boundingBox();
+  assert.ok(Math.abs(toast.y + toast.height / 2 - action.y - action.height / 2) < 0.1);
   app = boot(); await app.listen(port, '127.0.0.1');
   const listening = Date.now();
   await settled(page);
   const restartedAfter = Date.now() - listening;
   assert.ok(await status.isHidden());
-  assert.ok(await page.locator('#notice').isHidden());
   assert.deepEqual(await page.locator('.map-actions').boundingBox(),tools);
   assert.ok(restartedAfter < 2500, `the browser returns soon after the new process listens (${restartedAfter}ms)`);
   await page.waitForFunction(() => window.textworld.inspect().cells.filter(c => c.y === 32 && c.text).length >= 4, null, { timeout: 5000 });

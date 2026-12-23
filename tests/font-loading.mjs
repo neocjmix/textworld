@@ -145,7 +145,7 @@ try {
         await new Promise(resolve => setTimeout(resolve, 100)); await route.continue();
       });
       await failedPage.goto(origin, { waitUntil: 'domcontentloaded' });
-      await failedPage.waitForFunction(() => document.getElementById('connection').textContent === '글꼴 로드 실패');
+      await failedPage.waitForFunction(() => document.getElementById('notice').textContent.includes('지도 글꼴을 불러오지 못했습니다'));
       assert.equal(await failedPage.evaluate(() => window.textworld.inspect().connected), false);
       await failedCSS.close();
       console.log(`${engine}: an early stylesheet failure reports an error instead of waiting forever`);

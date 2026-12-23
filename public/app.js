@@ -159,15 +159,7 @@ const clientUpdate = createClientUpdate({
     }
     location.replace(url.href);
   },
-  onState: state => {
-    const box = $('update');
-    if (state === 'none' || state === 'available') { box.hidden = true; return; }
-    $('update-text').textContent = state === 'stuck'
-      ? '새 버전이 있습니다. 앱을 완전히 닫았다가 다시 열어 주세요.'
-      : '새 버전으로 업데이트해야 계속 쓸 수 있습니다.';
-    $('update-button').textContent = state === 'stuck' ? '다시 시도' : '업데이트';
-    box.hidden = false;
-  },
+  onState: renderNotice,
 });
 const checkForUpdate = () => fetch('/version', { cache: 'no-store' })
   .then(response => response.ok ? response.json() : null).then(info => info && clientUpdate.observe(info)).catch(() => {});
@@ -251,12 +243,32 @@ const visible = () => {
   return { cols: size.width / d.width, rows: size.height / d.height };
 };
 const usesFinePointer = () => matchMedia('(pointer: fine)').matches;
+// A timed message can temporarily replace an ongoing status. A required
+// update keeps its action visible even when the socket closes.
+let temporaryNotice = '', ongoingNotice = '';
+function renderNotice() {
+  const state = clientUpdate.state;
+  const update = state === 'required' || state === 'stuck';
+  const message = update
+    ? state === 'stuck' ? '앱을 닫고 다시 열어 주세요.' : '새 버전이 필요합니다.'
+    : temporaryNotice || ongoingNotice;
+  const button = $('update-button');
+  button.hidden = !update;
+  button.textContent = update ? state === 'stuck' ? '다시 시도' : '업데이트' : '';
+  $('notice-text').textContent = message;
+  $('notice').hidden = !message;
+}
+function clearNotice() {
+  clearTimeout(noticeTimer);
+  temporaryNotice = '';
+  renderNotice();
+}
 function notice(message) {
   inputTrace?.note('notice', { text: message });
   clearTimeout(noticeTimer);
-  $('notice').textContent = message;
-  $('notice').hidden = false;
-  noticeTimer = setTimeout(() => { $('notice').hidden = true; }, 5500);
+  temporaryNotice = message;
+  renderNotice();
+  noticeTimer = setTimeout(clearNotice, 5500);
 }
 let inputTrace = null;
 function send(message) {
@@ -1215,7 +1227,7 @@ function locate(initial = false, legacy = null) {
   function finish() {
     clearTimeout(timer);
     if (initial) opening.ready();
-    if (request === gpsRequest && $('notice').textContent === waiting) $('notice').hidden = true;
+    if (request === gpsRequest && temporaryNotice === waiting) clearNotice();
     return current();
   }
   function unavailable() {
@@ -1279,7 +1291,6 @@ profileButton.onclick = () => {
   $('profile-name').value = peers.get(selfId)?.name || profilePreference?.name || '';
   const palette = profilePreference?.palette ?? PROFILE_COLORS.findIndex(color => color.ink === peers.get(selfId)?.color);
   for (const radio of document.querySelectorAll('input[name="profile-color"]')) radio.checked = Number(radio.value) === palette;
-  $('profile-error').textContent = '';
   profilePanel.hidden = false;
   profileButton.setAttribute('aria-expanded', 'true');
   $('profile-title').focus({ preventScroll: true });
@@ -1306,18 +1317,19 @@ for (const [index, color] of PROFILE_COLORS.entries()) {
 }
 $('profile-form').onsubmit = event => {
   event.preventDefault();
-  if (!connected || profilePending) { $('profile-error').textContent = '연결을 확인해 주세요.'; return; }
+  if (profilePending) return;
+  if (!connected) return notice('연결을 확인해 주세요.');
   const name = $('profile-name').value.trim();
-  if (!name) { $('profile-error').textContent = '이름을 입력해 주세요.'; return; }
+  if (!name) return notice('이름을 입력해 주세요.');
   const selected = document.querySelector('input[name="profile-color"]:checked');
   const palette = selected ? Number(selected.value) : undefined;
   const requestId = `profile-${Date.now()}`;
   profilePending = { id: requestId, name, palette };
-  $('profile-error').textContent = '저장 중';
+  if (temporaryNotice) clearNotice();
   $('profile-form').querySelector('[type="submit"]').disabled = true;
   if (!send({ type: 'profile', id: requestId, name, ...(palette === undefined ? {} : { palette }) })) {
     profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false;
-    $('profile-error').textContent = '연결을 확인해 주세요.';
+    notice('프로필을 저장하지 못했습니다.');
   }
 };
 $('gps').onclick = event => { locate(); restorePointerTyping(event); };
@@ -1361,10 +1373,13 @@ function connection(value) {
   connected = value;
   if (value) {
     clearTimeout(connectionTimer);
-    $('connection').textContent = '';
+    if (ongoingNotice) { ongoingNotice = ''; renderNotice(); }
   } else if (reconnectAttempts === 0) {
     // One delay per outage, even if several retries fail in the first second.
-    connectionTimer = setTimeout(() => { $('connection').textContent = '재연결 중'; }, 1000);
+    connectionTimer = setTimeout(() => {
+      ongoingNotice = '재연결 중';
+      clearNotice();
+    }, 1000);
   }
   const editable = value ? 'true' : 'false';
   if (input.contentEditable !== editable) input.contentEditable = editable;
@@ -1607,7 +1622,7 @@ function connect() {
       if (message.requestType === 'profile') {
         profilePending = null;
         $('profile-form').querySelector('[type="submit"]').disabled = false;
-        $('profile-error').textContent = message.message;
+        notice(message.message);
         return;
       }
       pending.delete(message.id);
@@ -1636,7 +1651,7 @@ function connect() {
     }
   };
   socket.onclose = () => {
-    if (profilePending) { profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false; $('profile-error').textContent = '연결을 확인해 주세요.'; }
+    if (profilePending) { profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false; notice('프로필을 저장하지 못했습니다.'); }
     browserMeasurements.reset();
     clearTimeout(viewTimer); clearTimeout(recoveryTimer);
     cancelMove(); connection(false); resetComposition(); schedule();
@@ -1679,8 +1694,8 @@ fontStylesheetReady().then(() => document.fonts.load(`18px ${mapFont}`, 'iWM')).
   fontReady = true;
   connect();
 }).catch(() => {
-  $('connection').textContent = '글꼴 로드 실패';
-  notice('지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
+  ongoingNotice = '지도 글꼴을 불러오지 못했습니다. 페이지를 새로고침해 주세요.';
+  renderNotice();
 });
 // Leaving the app is the best moment to take a waiting update; coming back
 // (including an iOS home-screen app restored from memory) checks for one.

@@ -30,6 +30,8 @@ try {
  await first.locator('#share').tap();
  await first.locator('#notice').waitFor();
  const toast = await first.locator('#notice').boundingBox();
+ const action = await first.locator('#action').boundingBox();
+ assert.ok(Math.abs(toast.y+toast.height/2-action.y-action.height/2)<.1);
  assert.ok(Math.abs(toast.x + toast.width / 2 - before.width / 2) < 1 && before.height - toast.y - toast.height <= 32);
  await first.locator('#profile-open').tap();
  if (process.env.SHOTS) await first.screenshot({path:process.env.SHOTS + '/textworld-profile-panel.png'});

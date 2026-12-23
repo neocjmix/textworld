@@ -47,7 +47,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .gate-tagline, .gate-lede, .gate-qr p, .gate-links { background: var(--paper); box-shadow: 0 0 0 6px var(--paper); }
 .gate-tagline { margin: 22px 0 0; font-size: clamp(22px, 2.3vw, 28px); letter-spacing: -.01em; color: var(--ink); }
 .gate-lede { margin: 12px 0 0; font-size: 16px; line-height: 1.65; color: var(--muted); word-break: keep-all; }
-/* Live company: a HUD pill like the map's connection status, with the
+/* Live company: a small status display with the
    wordmark's cursor dot breathing. Shown only from three people up. */
 .gate-live { margin-top: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .gate-live[hidden] { display: none; }
@@ -180,20 +180,10 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   right: max(var(--edge), env(safe-area-inset-right));
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-end;
   pointer-events: none;
 }
-#connection:empty { display: none; }
-#connection {
-  margin-block-start: 7px;
-  padding: 6px 11px;
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 16px;
-}
 .map-actions {
-  margin-inline-start: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -216,14 +206,26 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   .hud-button:hover { filter: brightness(.96); }
 }
 .keyboard-trace-button { pointer-events: auto; padding: 6px; border-radius: 8px; font-size: 12px; text-decoration: none; }
-.action-dock {
+/* One row keeps the action and toast on the same centre line. Reserve
+   space for three lines so wrapping a message doesn't move the button. */
+.bottom-controls {
   position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-height: calc(var(--hud-size) + 2 * max(var(--edge), env(safe-area-inset-bottom)));
+  padding-block: 3px;
+  pointer-events: none;
+}
+.action-dock {
+  grid-area: 1 / 1;
+  justify-self: start;
+  position: relative;
   z-index: 3;
-  left: max(var(--edge), env(safe-area-inset-left));
-  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  margin-left: max(var(--edge), env(safe-area-inset-left));
   width: var(--hud-size);
   height: var(--hud-size);
-  pointer-events: none;
 }
 .action-button { touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .action-button[aria-expanded="true"] { background: #ececec; }
@@ -284,45 +286,13 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   .action-item { animation: none; }
   .heart-float { animation-name: heart-fade; }
 }
-#update {
-  position: absolute;
-  z-index: 4;
-  left: 50%;
-  top: max(10px, env(safe-area-inset-top));
-  transform: translateX(-50%);
+#notice {
+  grid-area: 1 / 1;
+  justify-self: center;
+  z-index: 6;
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  padding: 6px 6px 6px 14px;
-  border: var(--hud-border);
-  border-radius: 18px;
-  background: rgb(250 250 250 / 97%);
-  color: #3d3d3d;
-  box-shadow: var(--hud-shadow);
-  font-size: 13px;
-  line-height: 18px;
-  word-break: keep-all;
-}
-#update[hidden] { display: none; }
-#update button {
-  flex: none;
-  min-height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 14px;
-  background: #222;
-  color: #fff;
-  font: inherit;
-  font-weight: 600;
-}
-#notice {
-  position: absolute;
-  z-index: 3;
-  left: 50%;
-  bottom: max(8px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  gap: 8px;
   width: max-content;
   max-width: min(380px, calc(100% - 2 * (var(--hud-size) + max(var(--edge), env(safe-area-inset-left), env(safe-area-inset-right)) + 6px)));
   padding: 6px 12px;
@@ -337,6 +307,19 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
   word-break: keep-all;
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+#notice-text { min-width: 0; }
+#notice:has(#update-button:not([hidden])) { padding: 5px 5px 5px 12px; }
+#update-button {
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: #222;
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  pointer-events: auto;
 }
 @media (prefers-reduced-motion: no-preference) {
   #notice { animation: notice-in 140ms ease-out; }
@@ -374,8 +357,7 @@ svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width:
 .profile-swatch span { display: grid; place-items: center; width: min(32px, 100%); aspect-ratio: 1; border-radius: 50%; background: var(--swatch-cursor); color: var(--swatch-ink); font-size: 15px; font-weight: 600; }
 .profile-swatch input:checked + span { outline: 2px solid var(--swatch-ink); outline-offset: 2px; }
 .profile-swatch:has(input:focus-visible) { outline: 2px solid #202020; border-radius: 8px; }
-.profile-hint { font-size: 12px; line-height: 1.5; color: #666; margin: 14px 0 0; }
-#profile-error { font-size: 12px; color: #a02929; margin: 8px 0; }
+.profile-hint { font-size: 12px; line-height: 1.5; color: #666; margin: 14px 0 12px; }
 .profile-save { width: 100%; padding: 12px; border-radius: 9px; background: #252525; color: white; font-size: 14px; font-weight: 700; }
 .profile-save:hover:not(:disabled) { background: #404040; }
 .profile-options { margin-top: 18px; padding-top: 14px; border-top: 1px solid #eee; }

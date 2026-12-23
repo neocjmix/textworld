@@ -48,7 +48,7 @@ try {
   assert.equal(app.world.width, 4096, 'use production geometry for this fixture');
   const reader = await at('모래', 6, 3492, 399);
   assert.equal(await reader.locator('#population').count(),0);
-  assert.ok(await reader.locator('#connection').isHidden());
+  assert.ok(await reader.locator('#notice').isHidden());
   const tools = await reader.locator('.map-actions').boundingBox();
   assert.ok(tools.x>320 && tools.x+tools.width<=390);
   const [a,b,c] = await Promise.all([at('잔물결', 7, 3560, 399), at('여울', 5, 3566, 400), at('달', 10, 3492, 367)]);
@@ -124,7 +124,7 @@ try {
   }
   for (const p of [a,b,reader]) await p.waitForFunction(() => window.textworld.inspect().discovery.traces.some(t => t.paired), null, {timeout:4500});
   await reader.waitForFunction(()=>['잔물결','여울'].every(name=>window.textworld.inspect().peers.some(p=>p.name===name)));
-  assert.ok(await reader.locator('#connection').isHidden());
+  assert.ok(await reader.locator('#notice').isHidden());
   await take(reader, '02c-answer');
   assert.equal(app.world.getCell(3560,399).text,'지');
   assert.equal(app.world.getCell(3560,400).text,'바');
