@@ -8,7 +8,7 @@ uniform float reveal, reach, pull, gulp, shock, echo;
 uniform vec4 pressure, strand;
 uniform vec2 wake, ripple;
 uniform vec4 motes[4]; // local position, radius and optical depth
-uniform vec2 tips[2];
+uniform vec3 tips[3]; // projected length vector and bend
 uniform vec2 center, axis, food[4];
 uniform sampler2D type, neighbors;
 uniform int count;
@@ -69,17 +69,19 @@ void main(){
       vec2 q=(d+m.w*drift)/size-m.xy;
       if(dot(q,q)>2500.)continue;
       float root=0.;
-      if(i<2){
-        vec2 tail=tips[i];
+      if(i<3){
+        vec2 tail=tips[i].xy;
         float lengthSq=max(.001,dot(tail,tail));
         float h=sat(dot(q,tail)/lengthSq);
         float across=dot(q,vec2(-tail.y,tail.x))/sqrt(lengthSq);
-        float curve=sin(5.8*h)*(.12*tail.y+1.7);
-        float twig=across-curve;
-        float taper=1.-smoothstep(.18,1.,h);
-        float branch=twig-8.*smoothstep(.32,.97,h);
-        root=(gauss(twig/1.04)+.68*gauss(branch/.82)*smoothstep(.32,.54,h))
-          *taper*smoothstep(0.,.12,h);
+        float twig=across-sin(6.1*h)*tips[i].z;
+        float taper=1.-smoothstep(.36,1.,h);
+        float fork=twig-(12.+tips[i].z)*smoothstep(.24,.85,h);
+        float spur=twig+(8.-tips[i].z)*smoothstep(.45,.92,h);
+        root=(gauss(twig/(.65+.57*taper))
+          +.82*gauss(fork/.95)*smoothstep(.24,.39,h)
+          +.73*gauss(spur/.89)*smoothstep(.45,.6,h))
+          *taper*smoothstep(.02,.16,h);
       }
       vec2 drop=q/m.z;
       float radius=length(drop);
@@ -87,10 +89,10 @@ void main(){
       float rim=gauss((radius-.78)/.26);
       float spec=gauss(length(drop+vec2(.32,.34))/.31);
       float glint=gauss((radius-.68)/.21)*sat(drop.y+drop.x);
-      vec3 dye=i==1||i==3?vec3(.92,.51,.20):vec3(.72,.13,.25);
-      vec3 tint=mix(dye,vec3(1.,.76,.54),.48*body+.24*glint);
+      vec3 dye=i==1||i==3?vec3(.91,.43,.14):vec3(.72,.11,.23);
+      vec3 tint=mix(dye,vec3(1.,.76,.54),.35*body+.24*glint);
       tint=mix(tint,vec3(1.,.99,.85),sat(spec*1.7+glint));
-      float opacity=light*sat(.18*body+.42*rim+.4*spec+.34*root+.085*gauss(radius/1.9));
+      float opacity=light*sat(.25*body+.53*rim+.48*spec+.48*root+.105*gauss(radius/1.9));
       float next=alpha+(1.-alpha)*opacity;
       color=mix(color,tint,opacity/max(next,.0001));
       alpha=next;
@@ -165,27 +167,21 @@ function drift(time){
 }
 
 // Four suspended droplets. A damped spring models the surrounding fluid
-// drawing each one back after a turn. Two fine branches trail behind.
+// drawing each one back into its current. Only the inclusions turn.
 function inclusions(u){
-  const home=[[-48,-10,4.1,.49],[36,28,3.6,.36],[13,-51,2.8,.52],[-20,38,2.4,.32]];
+  const home=[[-48,-10,4.9,.49],[36,28,4.3,.36],[13,-51,3.4,.52],[-20,38,3,.32]];
   const motes=home.map(v=>new T.Vector4(...v));
   const velocity=home.map(()=>new T.Vector2());
-  const rest=[new T.Vector2(-25,11),new T.Vector2(23,-13)];
-  const tips=rest.map(v=>v.clone());
+  const spin=[[2.7,.93],[4.2,-.76],[2.55,1.13]];
+  const tips=spin.map(()=>new T.Vector3());
   const previous=new T.Vector2();
   u.motes={value:motes};u.tips={value:tips};
   return (t,dt,reset)=>{
     const center=u.center.value,axis=u.axis.value;
-    if(reset){
-      previous.copy(center);
-      motes.forEach((p,i)=>{p.set(...home[i]);velocity[i].set(0,0);});
-      tips.forEach((tip,i)=>tip.copy(rest[i]));
-      return;
-    }
-    if(!dt)return;
+    if(!dt&&!reset)return;
     // Retain a fraction of world-space motion. Integrate in short steps
     // so a slow frame does not launch a drop through the edge.
-    const steps=Math.ceil(dt*90),h=dt/steps;
+    const steps=Math.max(1,Math.ceil(dt*90)),h=dt/steps;
     const dx=(center.x-previous.x)/steps,dy=(center.y-previous.y)/steps;
     previous.copy(center);
     for(let i=0;i<motes.length;i++){
@@ -194,18 +190,30 @@ function inclusions(u){
       const impulse=1+.27*u.shock.value-.17*u.gulp.value;
       const draw=16*u.reach.value*(1-1.8*u.pull.value);
       const phase=t*.69+i*7.83;
-      const tx=x*impulse+axis.x*draw+20*drift(phase);
-      const ty=y*impulse+axis.y*draw+18*drift(phase+3.4);
+      const flow=t*.52+.34*drift(phase*.52);
+      const c=Math.cos(flow),s=Math.sin(flow);
+      const tx=(x*c-y*s)*impulse+axis.x*draw+15*drift(phase);
+      const ty=(x*s+y*c)*impulse+axis.y*draw+14*drift(phase+3.4);
       const stiffness=36-i*4,drag=Math.exp(-(7+i*.4)*h);
-      for(let j=0;j<steps;j++){
+      if(reset){
+        p.x=tx;p.y=ty;v.set(0,0);
+      }
+      for(let j=0;!reset&&j<steps;j++){
         v.x=(v.x+(tx-p.x)*stiffness*h)*drag;
         v.y=(v.y+(ty-p.y)*stiffness*h)*drag;
         p.x+=v.x*h-dx*inertia;p.y+=v.y*h-dy*inertia;
       }
-      if(i<2){
-        const tip=tips[i],lag=1-Math.exp(-dt*6);
-        tip.x+=(rest[i].x-v.x*.10-tip.x)*lag;
-        tip.y+=(rest[i].y-v.y*.16+10*drift(phase-1.2)-tip.y)*lag;
+      if(i<tips.length){
+        // Each tuft rolls separately. Viscous drag bends the ends behind
+        // the bead without turning the refraction field or central thread.
+        const [angle,speed]=spin[i];
+        const turn=angle+t*speed+.42*drift(phase-.54);
+        const length=35-4*i+3*drift(phase+.4);
+        const tip=tips[i],lag=reset?1:1-Math.exp(-dt*5);
+        const trailing=Math.min(.12,8/Math.max(1,v.length()));
+        tip.x+=(length*Math.cos(turn)-v.x*trailing-tip.x)*lag;
+        tip.y+=(length*Math.sin(turn)-v.y*trailing-tip.y)*lag;
+        tip.z+=(2.4*drift(phase-1.2)+1.4*speed-tip.z)*lag;
       }
     }
   };
