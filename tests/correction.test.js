@@ -113,3 +113,15 @@ test('native pasted newline is traversable without abandoning preceding overwrit
   f.put('M'); f.edit(0,0,'A\nB'); f.edit(2,3,''); f.edit(1,2,''); f.edit(0,1,'');
   assert.equal(f.cell().text,'M');
 });
+
+test('forward Delete ends restoration but Backspace still removes my preceding input',t=>{
+  const f=setup(t);
+  f.put('AB'); f.type('X'); f.run({kind:'delete'}); f.back();
+  assert.equal(f.cell().text,''); assert.equal(f.cell(11).text,'');
+});
+
+test('losing the ledger never authorizes erasing another person on the old path',t=>{
+  const f=setup(t);
+  f.type('X'); f.run({kind:'delete'}); f.put('Y',10,'third'); f.back();
+  assert.equal(f.cell().text,'Y');
+});

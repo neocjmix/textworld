@@ -56,7 +56,12 @@ export class CorrectionTrail {
       const ours = slot && slot.expected === current;
       // The current glyph can be wider than the one we typed. A backward
       // range must never clear even one column of somebody else's replacement.
-      if (backward && !ours) continue;
+      if (backward && !ours) {
+        // Delete or a remap can drop recovery while leaving the native
+        // caret trail intact. Plain deletion of our own ink still works.
+        if (current?.author === context.author) edits.set(k,cell);
+        continue;
+      }
       edits.set(k,cell);
       let original = ours ? slot.original : captures.get(k);
       if (!ours && !original && occupiedCell(current)) {
