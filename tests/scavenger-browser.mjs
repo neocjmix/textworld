@@ -1,17 +1,20 @@
 // Only the page under test is opened. Fail if a map socket or API call leaks in.
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit, devices } from 'playwright';
 import { buildAssets } from '../scripts/build-assets.mjs';
 import { readAssetRelease } from '../server/asset-release.js';
 import { createTextworld } from '../server/index.js';
 
-let app, browser, url=process.env.SCAVENGER_URL;
+let labDir, app, browser, url=process.env.SCAVENGER_URL;
 const errors=[];
 try {
   if(!url){
     const root=fileURLToPath(new URL('..',import.meta.url));
-    const labDir=fileURLToPath(new URL('../.build-labs/scavenger-browser/',import.meta.url));
+    labDir=await mkdtemp(join(tmpdir(),'literally-study-'));
     await buildAssets(root,labDir,{labs:true});
     app=createTextworld({storagePath:':memory:',staticRelease:await readAssetRelease(root,labDir)});
     const {port}=await app.listen(0,'127.0.0.1');
@@ -88,4 +91,8 @@ try {
   assert.ok(await page.isVisible('#model'));
   assert.deepEqual(errors,[]);
   console.log('PASS three finalists, three archived links, size, pause, two jumps, custom text, cleared paper, heart recoil, retreat, return');
-} finally { await browser?.close();await app?.close(); }
+} finally {
+  await browser?.close();
+  await app?.close();
+  if (labDir) await rm(labDir,{recursive:true,force:true});
+}

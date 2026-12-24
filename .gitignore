@@ -6,7 +6,6 @@ artifacts/
 .env
 test-results/
 .shots/
-.build-labs/
 .env.*
 !.env.example
 *.sqlite
