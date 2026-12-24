@@ -58,6 +58,7 @@ export function scavengerPanel(request,refresh){
     const s=state.state;
     live=['waiting','preparing','active','leaving'].includes(s);
     form.hidden=live || s==='off';
+    $('practice-panel').hidden=form.hidden;
     $('call-status').hidden=s==='idle';
     $('call-status').dataset.state=s;
     const title=[names[state.kind],labels[s]].filter(Boolean).join(' · ');
@@ -110,6 +111,21 @@ export function scavengerPanel(request,refresh){
     }
     if(!target){$('message').textContent='위치를 확인해 주세요.';return;}
     command('summon',{place:target,kind:form.elements.kind.value,feed:feed.checked});
+  };
+  $('practice').onclick=async()=>{
+    const tab=window.open('about:blank','_blank');
+    if (!tab) { $('message').textContent='새 탭을 열 수 있게 허용해 주세요.';return; }
+    tab.opener=null;
+    $('practice').disabled=true;
+    const pinned=form.elements.kind.value;
+    try {
+      const {ticket}=await request('practice');
+      tab.sessionStorage.setItem('literally-practice',JSON.stringify({ticket,pinned}));
+      tab.location.replace('/');
+    } catch(error) {
+      tab.close();
+      $('message').textContent=error.message;
+    } finally { $('practice').disabled=false; }
   };
   $('dismiss').onclick=()=>{if(live)command('dismiss',{id:current.id});};
   return {

@@ -22,7 +22,10 @@ function setup(t,{preview=false,empty=false}={}) {
   const actor=()=>({peer:{...peer},source:'public_ws',horizon:true,socket:{readyState:1},observer:{view:{cols:64,rows:32}}});
   const a=actor();
   const rect={x:111,y:4,cols:36,rows:20};
-  const sight=(who=a,extra={})=>v.receive(who,{type:'sight',rect,practice:preview,epoch:world.epoch,...extra});
+  const sight=(who=a,extra={})=>{
+    const ticket=(extra.practice??preview) && who.rehearsal===undefined ? v.issuePractice() : undefined;
+    v.receive(who,{type:'sight',rect,practice:preview,epoch:world.epoch,ticket,...extra});
+  };
   const tick=(ms=0,actors=[a])=>{now+=ms;for (const e of actors) sight(e);v.tick();};
   const trip=()=>[...v.trips][0];
   const reply=(data,who=a)=>v.receive(who,{type:'witness',epoch:world.epoch,id:trip().id,...data});
@@ -583,4 +586,26 @@ test('insufficient food or a depleted daily allowance still permits a harmless w
     assert.equal(trip.left,0);
     assert.equal(trip.row,undefined);
   }
+});
+
+test('practice requires a fresh GM pass, is single-use and ends after ten minutes',t=>{
+  const f=setup(t),v=f.v;
+  const enter=(actor,ticket)=>v.receive(actor,{type:'sight',rect:f.rect,epoch:f.world.epoch,practice:true,ticket});
+  enter(f.a);
+  assert.equal(v.eyes.size,0);
+  const ticket=v.issuePractice();
+  enter(f.a,ticket);
+  assert.equal(v.eyes.get(f.a).preview,true);
+  enter(f.actor(),ticket);
+  assert.equal(v.eyes.size,1);
+  const expired=v.issuePractice();
+  f.tick(61000,[]);
+  enter(f.actor(),expired);
+  assert.equal(v.eyes.size,0);
+  enter(f.a);
+  assert.equal(v.eyes.size,1);
+  f.tick(540000,[]);
+  enter(f.a);
+  assert.equal(v.eyes.size,0);
+  assert.ok(f.events.some(m=>m.type==='practice-ended' && m.socket===f.a.socket));
 });

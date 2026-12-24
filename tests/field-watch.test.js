@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { randomBytes,createHash } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { createTextworld } from '../server/index.js';
-import { fieldWatch } from '../server/field-watch.js';
+import { fieldWatch } from './fixtures/field-watch.js';
 
 const key=()=>randomBytes(32).toString('hex');
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -16,7 +16,7 @@ test('field connection is off by default, and closed to expired or ambiguous rol
 test('observation has no map presence, accepts one publisher and expires frames on close',async t=>{
   const writer=key(),reader=key();
   const app=createTextworld({storagePath:':memory:',gmToken:'',metricsEnabled:false,
-    watchConfig:[Date.now()+60000,digest(writer),digest(reader)].join('.')});
+    observationFixture:fieldWatch([Date.now()+60000,digest(writer),digest(reader)].join('.'))});
   t.after(()=>app.close());
   const {port}=await app.listen(0,'127.0.0.1');
   const address='ws://127.0.0.1:'+port+'/field-watch';

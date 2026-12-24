@@ -20,7 +20,7 @@
 | 찾는 주제 | 문서 |
 | --- | --- |
 | 장소와 입력 | [지역별 팽창·수축과 투영](REGIONAL_CHART.md) · [UI 명칭 사전](UI_GLOSSARY.md) · [입력 모델](INPUT_DESIGN.md) · [크기 변경 중 입력 연속성](CURSOR_CONTINUITY.md) |
-| 구현과 안전성 | [텍스트 처리](TEXT_SECURITY.md) · [전송 형식](WIRE_ENCODING.md) · [클라이언트 갱신과 복제 설계](HA_REPLICA_AND_CLIENT_UPDATE.md) |
+| 구현과 안전성 | [저장소 방어 점검](REPOSITORY_REVIEW.md) · [텍스트 처리](TEXT_SECURITY.md) · [전송 형식](WIRE_ENCODING.md) · [클라이언트 갱신과 복제 설계](HA_REPLICA_AND_CLIENT_UPDATE.md) |
 | 운영과 측정 | [배포](DEPLOYMENT.md) · [CDN](CDN.md) · [계측](MEASUREMENTS.md) · [이용 패턴](USAGE_PATTERNS.md) · [원가 모델](OPERATING_COST_MODEL.md) |
 | 자동 참여 | [상주 봇과 스캐빈저 호출](GM_BOT.md) · [ChatGPT 운영](GM_CHATGPT.md) · [Claude Code 운영](GM_CLAUDE_CODE.md) · [체험 실행](PLAYTEST_RUNNER.md) |
 | 참여 인터페이스 | [에이전트 API](AGENT_API.md) · [MCP 연결](MCP.md) |

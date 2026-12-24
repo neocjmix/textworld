@@ -11,8 +11,9 @@ const errors=[];
 try {
   if(!url){
     const root=fileURLToPath(new URL('..',import.meta.url));
-    await buildAssets(root);
-    app=createTextworld({storagePath:':memory:',staticRelease:await readAssetRelease(root)});
+    const labDir=fileURLToPath(new URL('../.build-labs/scavenger-browser/',import.meta.url));
+    await buildAssets(root,labDir,{labs:true});
+    app=createTextworld({storagePath:':memory:',staticRelease:await readAssetRelease(root,labDir)});
     const {port}=await app.listen(0,'127.0.0.1');
     url='http://127.0.0.1:'+port+'/scavenger.html';
   }

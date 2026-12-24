@@ -6,7 +6,6 @@ import { resolve, dirname } from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { sampleResources } from '../experiments/playtest/cost.mjs';
 import { Scavengers } from './scavengers.js';
-import { fieldWatch } from './field-watch.js';
 import { World, WorldError } from './world.js';
 import { gpsToCell } from '../shared/world.js';
 import { VIEW_LIMITS } from '../shared/participant-rules.js';
@@ -79,7 +78,7 @@ export function networkKey(req, trustProxy = false) {
 }
 
 export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || resolve(root, 'data/world.sqlite'),
-  staticRelease = null, compression = false, compressionThreshold = 1024, resetWorld = false,
+  staticRelease = null, compression = false, compressionThreshold = 1024,
   now = Date.now, policyNow = () => performance.now(), maxParticipants = 2000,
   actionRate = 240, actionBurst = 192, resumeGraceMs = 20_000,
   metricsPath, metricsToken = process.env.TEXTWORLD_METRICS_TOKEN || '', metricsEnabled = true,
@@ -87,13 +86,13 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   identifyNetwork = req => networkKey(req, trustProxy),
   agentTestToken = process.env.TEXTWORLD_AGENT_TEST_TOKEN || '',
   playtestToken = process.env.TEXTWORLD_PLAYTEST_TOKEN || '', playtestDirectory = resolve(dirname(storagePath), 'playtests'),
-  watchConfig = process.env.TEXTWORLD_OBSERVATION,
+  observationFixture = null,
   gmIssuer = 'https://' + (process.env.RAILWAY_PUBLIC_DOMAIN || 'textworld-production-987c.up.railway.app'),
   gmToken = process.env.TEXTWORLD_GM_TOKEN || '', gmRandom, visitorRandom, visitorsEnabled = process.env.TEXTWORLD_VISITORS !== 'off', weathering: weathering_config } = {}) {
   if (!Number.isSafeInteger(maxParticipants) || maxParticipants < 1) throw new RangeError('Invalid participant capacity');
   if (!Number.isSafeInteger(compressionThreshold) || compressionThreshold < 1024) throw new RangeError('Invalid compression threshold');
   if (!Number.isSafeInteger(actionRate) || actionRate < 1 || !Number.isSafeInteger(actionBurst) || actionBurst < 1) throw new RangeError('Invalid world action budget');
-  const world = new World({ storagePath, now, resetWorld,
+  const world = new World({ storagePath, now,
     // A brand-new world starts at the floor instead of growing into it.
     width: Math.max(128, DENSITY.minWidth), height: Math.max(64, DENSITY.minHeight) });
   const serveStatic = createStaticAssets(root, { release: staticRelease });
@@ -416,6 +415,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   } });
   const gm = gmToken ? createGMBot({ token: gmToken, random: gmRandom, world, runner, publish, territory: KOREA,
     peers: actor => spatial.peersFor(actor), removeActor, presence, summons:scavengers?.summons,
+    issuePractice:scavengers && (()=>scavengers.issuePractice()),
     visitors: () => [...clients.values()].filter(a=>a.horizon && !a.detached && !a.closed && !a.draining),
     onInvitation: () => measurements.record('activity.invitation'),
     createActor: (name, position) => { const actor = createActor({ headers: {}, socket: { remoteAddress: '127.0.0.1' } },
@@ -433,6 +433,8 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     socketOrigin + "; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
   const server = http.createServer(async (req, res) => {
     res.setHeader('Content-Security-Policy',pagePolicy);
+    res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(self)');
+    res.setHeader('Referrer-Policy','same-origin');
     res.setHeader('Cross-Origin-Opener-Policy','same-origin');
     res.setHeader('X-Content-Type-Options','nosniff');
     const started=performance.now(),route=measurementRoute(req.url.split('?')[0]);let bytes=0;
@@ -522,7 +524,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
     perMessageDeflate: compression ? { serverNoContextTakeover: true, clientNoContextTakeover: true,
       serverMaxWindowBits: 11, concurrencyLimit: 4, threshold: compressionThreshold,
       zlibDeflateOptions: { level: 1, memLevel: 4 } } : false });
-  const field=fieldWatch(watchConfig);
+  const field=observationFixture;
   server.on('upgrade', (req, socket, head) => {
     let actor;
     try {
@@ -740,7 +742,7 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
   const measurementTimer=metricsEnabled?setInterval(()=>{sampleMeasurements();measurements.flush();},60000):null;
   measurementTimer?.unref();
   const encounters = scavengers && setInterval(() => {
-    if (closing || !scavengers.eyes.size && !scavengers.trips.size) return;
+    if (closing || !scavengers.eyes.size && !scavengers.trips.size && !scavengers.passes.size) return;
     try { scavengers.tick(); }
     catch (error) {
       for (const trip of scavengers.trips) scavengers.finish(trip,now());
@@ -857,8 +859,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const storagePath = process.env.TEXTWORLD_DB || resolve(root, 'data/world.sqlite');
-  const staticRelease = await retainAssetRelease(await readAssetRelease(root), resolve(dirname(storagePath), 'static-assets'));
-  const app = createTextworld({ storagePath, staticRelease, resetWorld: true });
+  const release = await readAssetRelease(root);
+  if (release.labs) throw new Error('Lab builds are for isolated local fixtures only');
+  const staticRelease = await retainAssetRelease(release, resolve(dirname(storagePath), 'static-assets'));
+  const app = createTextworld({ storagePath, staticRelease });
   const address = await app.listen(Number(process.env.PORT || 3000));
   console.log(`Textworld listening on http://localhost:${address.port}`);
   let closing = false;

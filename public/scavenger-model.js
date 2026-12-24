@@ -2,10 +2,7 @@
 // +Y is up, the page is y=0, the viewer looks slightly down from +Z.
 import * as T from 'three';
 import { makeLens } from './scavenger-lens.js';
-import { makeFold } from './scavenger-fold.js';
 import { makeBloom } from './scavenger-bloom.js';
-import { makeSom } from './scavenger-som.js';
-import { makeEclipse } from './scavenger-eclipse.js';
 
 const V = T.Vector3;
 const { sin, cos, PI, pow, max, min, abs } = Math;
@@ -331,7 +328,7 @@ function paper(parent,kind){
   parent.add(m);return m;
 }
 
-export function makeScavenger(canvas,illustration){
+export function makeScavenger(canvas,illustration,createStudies){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'low-power'});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(18,4/3,300,3600);
   const distance=1860, tilt=.39;
@@ -400,8 +397,8 @@ export function makeScavenger(canvas,illustration){
     return {x:(1+point.x)*400,y:(1-point.y)*300};
   }
   const tip=new V(),anchor=new V(),trail=new V();
-  const eclipse=makeEclipse(illustration,project);
-  let som,fold,bloom,lens;
+  const studies=createStudies?.({renderer,camera,project,paper,illustration});
+  let bloom,lens;
   return {
     resize(width,height){
       renderer.setSize(width,height,false);
@@ -413,19 +410,11 @@ export function makeScavenger(canvas,illustration){
         lens??=makeLens(renderer,project);
         return lens(state);
       }
-      if(state.kind==='fold'){
-        fold??=makeFold(renderer,camera,project,paper);
-        return fold(state);
-      }
       if(state.kind==='bloom'){
         bloom??=makeBloom(illustration,project);
         return bloom(state);
       }
-      if(state.kind==='eclipse')return eclipse(state);
-      if(state.kind==='som'){
-        som??=makeSom(renderer,camera,project,paper);
-        return som(state);
-      }
+      if (studies?.has(state.kind)) return studies.get(state.kind)(state);
       const {dt,t,up,dive,alarm,flinch,sniff,bite,swallow,open,impacts,leaving,glyph,motion,burst}=state;
       if(glyph!==stamped){
         stamped=glyph;

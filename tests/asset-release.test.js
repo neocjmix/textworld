@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildAssets } from '../scripts/build-assets.mjs';
@@ -110,4 +110,33 @@ test('a damaged build or reused immutable URL is rejected before replacing exist
   const altered = { ...a, files: { ...a.files, [url]: { sha256: createHash('sha256').update('changed content').digest('hex') } } };
   await assert.rejects(retainAssetRelease(altered, f.archive), /Immutable URL changed contents/);
   assert.match(await readFile(join(f.archive, url), 'utf8'), /version A/);
+});
+
+test('release publishes only approved pages and built entries, leaving local studies out', async t=>{
+  const f=await fixture(t);
+  await writeFile(join(f.root,'public/study.html'),'<head></head>');
+  await writeFile(join(f.root,'public/watch.js'),'document.title="study"');
+  const release=await f.release('public-release',1_000_000);
+  assert.deepEqual(release.pages,['/cost.html','/index.html']);
+  assert.equal(release.urls['/watch.js'],undefined);
+  const request=await f.serve(release);
+  for(const path of ['/study.html','/watch.js','/app.js','/shared/dep.js']) {
+    assert.equal((await request(path)).status,404);
+  }
+});
+
+test('archive cleanup only removes stale release scratch files and retired assets',async t=>{
+  const f=await fixture(t),now=Date.now();
+  const a=await f.release('A',now);
+  const stale=['active.json.tmp-234','assets/old.js.tmp-234'];
+  const keep=['active.json.tmp-235','assets/notes.txt'];
+  for (const name of [...stale,...keep]) {
+    const file=join(f.archive,name);
+    await writeFile(file,'saved');
+    if (name!==keep[0]) await utimes(file,1,1);
+  }
+  await f.release('B',now+1000);
+  for (const name of stale) await assert.rejects(readFile(join(f.archive,name)),{code:'ENOENT'});
+  for (const name of keep) assert.equal(await readFile(join(f.archive,name),'utf8'),'saved');
+  assert.equal(JSON.parse(await readFile(join(f.archive,'active.json'))).id,a.id);
 });

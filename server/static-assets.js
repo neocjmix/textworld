@@ -64,6 +64,12 @@ export function createStaticAssets(root, { maxBytes = 8 * 1024 * 1024, release =
     const builtPage = release?.pages.includes(page);
     const immutable = release && /^\/(assets|fonts)\/[A-Za-z0-9._-]+\.(js|css|woff2)$/.test(decoded)
       && (release.archive || release.files[decoded]);
+    // Only the manifest and map artwork are public outside a release bundle.
+    // Raw modules and study material remain available in local fixtures.
+    if (release && !release.labs && !immutable && !builtPage &&
+        !/^\/(?:favicon\.(?:ico|svg)|manifest\.webmanifest|images\/(?:gate-map|og-image)\.png|icons\/(?:apple-touch-icon|icon-192|icon-512|maskable-512)\.png)$/.test(decoded)) {
+      res.writeHead(404); res.end(); return;
+    }
     const base = builtPage ? resolve(release.directory, 'pages') : immutable ?
       (release.archive || (decoded.startsWith('/fonts/') ? resolve(root, 'public') : release.directory)) :
       resolve(root, decoded.startsWith('/shared/') ? 'shared' : 'public');

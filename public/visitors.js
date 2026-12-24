@@ -4,10 +4,15 @@ import { cellKey, wrap } from '../shared/world.js';
 import { touchesHiddenInk } from './local-world.js';
 
 const LAST='literally-last-visit';
-const options=new URLSearchParams(location.search);
-const practice=options.get('burrow')==='inkafterdark';
-const pinned=practice?options.get('cast'):null;
-const once=practice && options.get('take')==='one';
+// Consume the GM launch once in this tab. Nothing travels in a shared link.
+let access;
+try {
+  access=JSON.parse(sessionStorage.getItem('literally-practice'));
+  sessionStorage.removeItem('literally-practice');
+} catch { access=null; }
+const practice=typeof access?.ticket==='string';
+const pinned=practice?access.pinned:null;
+const once=practice && access.once===true;
 const keyOf=c=>cellKey(c.x,c.y);
 const inRect=(c,rect,world)=>wrap(c.x-rect.x,world.width)+(c.width||1)<=rect.cols &&
   wrap(c.y-rect.y,world.height)<rect.rows;
@@ -67,7 +72,7 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
     const now=performance.now();
     if (!force && reported && now-lastReport<(signature===reported?2400:180)) return;
     try { lastSeen=Math.max(lastSeen,Number(localStorage.getItem(LAST))||0); } catch {}
-    if (send({type:'sight',epoch:s.world.epoch,rect,practice,pinned,once,writing:s.writing,
+    if (send({type:'sight',epoch:s.world.epoch,rect,practice,pinned,once,ticket:access?.ticket,writing:s.writing,
       ...(lastSeen?{since:Math.max(0,Date.now()-lastSeen)}:{})})) {
       reported=signature;lastReport=now;
     }
@@ -174,6 +179,7 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
   document.addEventListener('visibilitychange',()=>report(true));
   addEventListener('pagehide',()=>{if (reported) send({type:'sight',epoch:read().world.epoch,rect:null});reported='';stop();clearBearings();});
   return {
+    endPractice(){shut=true;stop();clearBearings();},
     receive,report,reset(){reported='';stop();clearBearings();},
     bearings() {
       let points=nearby;

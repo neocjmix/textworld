@@ -26,7 +26,7 @@ export class WorldError extends Error {
  * crash can lose at most one interval of public text (constitution §9).
  */
 export class World {
-  constructor({ width = 128, height = 64, storagePath = ':memory:', now = Date.now, resetWorld = false, flushMs = 50 } = {}) {
+  constructor({ width = 128, height = 64, storagePath = ':memory:', now = Date.now, flushMs = 50 } = {}) {
     if (storagePath !== ':memory:') mkdirSync(dirname(storagePath), { recursive: true });
     this.journal = [];
     this.pendingOperations = new Map();
@@ -48,23 +48,6 @@ export class World {
       CREATE INDEX IF NOT EXISTS history_cell ON history(x,y);
       CREATE INDEX IF NOT EXISTS history_group ON history(author,groupId);
       CREATE INDEX IF NOT EXISTS cells_group ON cells(author,groupId);`);
-    // Owner-authorized one-time reset. The marker and all deletions commit
-    // together, so restarts never erase subsequent writing.
-    if (resetWorld && !this.db.prepare("SELECT 1 FROM meta WHERE key='palette_world_reset_v1'").get()) {
-      this.db.exec('BEGIN IMMEDIATE');
-      try {
-        this.db.exec(`DELETE FROM cells; DELETE FROM history; DELETE FROM operations;
-          DELETE FROM author_color_changes; DELETE FROM author_colors;
-          DROP TABLE author_colors;
-          CREATE TABLE author_colors (author TEXT PRIMARY KEY, color INTEGER NOT NULL);
-          DELETE FROM meta WHERE key='world';`);
-        for (const table of ['change_times', 'topology_events', 'scavenger_meals']) {
-          if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table)) this.db.exec(`DELETE FROM ${table}`);
-        }
-        this.db.prepare("INSERT INTO meta(key,value) VALUES ('palette_world_reset_v1','done')").run();
-        this.db.exec('COMMIT');
-      } catch (error) { this.db.exec('ROLLBACK'); this.db.close(); throw error; }
-    }
     // Existing cells retain their exact addresses and one-column footprint.
     // Retyping upgrades their width; migration never overwrites a neighbour.
     const saved = this.db.prepare("SELECT value FROM meta WHERE key='world'").get();

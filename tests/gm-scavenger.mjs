@@ -103,6 +103,14 @@ try {
   await waitState('cancelled');
   assert.ok(!await control('feed').isChecked());
   assert.ok(!await gm.evaluate(key=>[JSON.stringify(localStorage),JSON.stringify(sessionStorage),location.href].some(v=>v.includes(key)),gmToken));
+  await gm.locator('[name=kind][value=bloom]').tap();
+  const [practice]=await Promise.all([context.waitForEvent('page'),control('practice').tap()]);
+  await practice.waitForFunction(()=>window.textworld?.inspect().visitor.length);
+  assert.equal(events.filter(e=>e.phase==='rise').at(-1).preview,true);
+  assert.equal(events.filter(e=>e.phase==='rise').at(-1).kind,'bloom');
+  assert.equal(new URL(practice.url()).search,'');
+  assert.ok(await practice.evaluate(()=>!window.opener && !sessionStorage.getItem('literally-practice')));
+  await practice.close();
   assert.deepEqual(errors,[]);
   console.log(webkitMode?'WebKit':'Chrome','GM summon, public sighting, return, bookmark and pending cancellation passed');
 } finally {

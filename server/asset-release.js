@@ -50,13 +50,23 @@ export async function retainAssetRelease(release, archive, { now = Date.now(), r
   const temporary = activeFile + `.tmp-${process.pid}`;
   await writeFile(temporary, JSON.stringify({ id: release.id, files: Object.keys(release.files) }));
   await rename(temporary, activeFile);
+  // A killed deployment can leave a scratch manifest in the archive root.
+  // Never sweep unrelated files, backups, or the active release.
+  for (const name of await readdir(archive)) {
+    if (!/^active\.json\.tmp-\d+$/.test(name)) continue;
+    const file=resolve(archive,name);
+    const info=await stat(file);
+    if (info.isFile() && info.mtimeMs<now-86400_000) await rm(file);
+  }
   // Deduplicated content, seven days after retirement; never evict current files.
   let bytes = 0, retained = 0, removed = 0;
   for (const group of ['assets', 'fonts']) {
     for (const name of await readdir(resolve(archive, group))) {
       const path = resolve(archive, group, name), url = `/${group}/${name}`, info = await stat(path);
       if (!info.isFile()) continue;
-      if (!release.files[url] && info.mtimeMs < now - retentionMs) { await rm(path); removed++; }
+      const scratch=assetPath.test(url.replace(/\.tmp-\d+$/,'')) && /\.tmp-\d+$/.test(name);
+      if (!scratch && !assetPath.test(url)) continue;
+      if (!release.files[url] && info.mtimeMs < now - (scratch ? 86400_000 : retentionMs)) { await rm(path); removed++; }
       else { bytes += info.size; retained++; }
     }
   }

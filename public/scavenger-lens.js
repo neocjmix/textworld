@@ -511,7 +511,7 @@ function miniature(renderer,scene,camera,texture,resolution){
 function makeChair(renderer,u){
   const seat=new T.Vector4(0,0,0,0);
   u.seat={value:seat};u.chair={value:null};
-  if(new URLSearchParams(location.search).get('chair')==='0')return ()=>{};
+  if((typeof __TEXTWORLD_LABS__ === 'undefined' || __TEXTWORLD_LABS__) && new URLSearchParams(location.search).get('chair')==='0')return ()=>{};
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(30,1,.1,20);
   const paint=miniature(renderer,scene,camera,u.chair,96);
   camera.position.z=6;
@@ -565,7 +565,7 @@ function makeChair(renderer,u){
 function makeTie(renderer,u){
   const pose=new T.Vector4(0,0,0,0);
   u.silkTile={value:pose};u.tie={value:null};
-  if(new URLSearchParams(location.search).get('tie')==='0')return ()=>{};
+  if((typeof __TEXTWORLD_LABS__ === 'undefined' || __TEXTWORLD_LABS__) && new URLSearchParams(location.search).get('tie')==='0')return ()=>{};
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-22,22,22,-22,.1,90);
   camera.position.z=44;
   const paint=miniature(renderer,scene,camera,u.tie,192);

@@ -635,8 +635,7 @@ function paintText(text, x, y, d, columns, fonts) {
 }
 // Keyword things are rebuilt from the cells at most every 120 ms; drawing them
 // is a blit of cached sprites, so camera frames stay cheap.
-// ?grid=none|half|lot compares how roads and streams sit on the ground lattice.
-const thingGrid = new URLSearchParams(location.search).get('grid') || undefined;
+const thingGrid = typeof __TEXTWORLD_LABS__ === 'undefined' || __TEXTWORLD_LABS__ ? new URLSearchParams(location.search).get('grid') || undefined : undefined;
 function drawThings(d, dpr) {
   const now = performance.now();
   if (thingsDirty && now - thingsBuilt >= 120) {
@@ -963,7 +962,7 @@ function unsupportedInput(type) {
 // and remember it across script DOM resets (docs/DECISIONS.md).
 const replacementKeyboard = /iPhone|iPad|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  || new URLSearchParams(location.search).get('keyboard') === 'replacement';
+  || ((typeof __TEXTWORLD_LABS__ === 'undefined' || __TEXTWORLD_LABS__) && new URLSearchParams(location.search).get('keyboard') === 'replacement');
 function resetComposition() {
   nativeInput?.reset();
   composing = false; preedit = ''; preeditRange = null;
@@ -1548,6 +1547,10 @@ function connect() {
     }
     const message = value;
     inputTrace?.received(message);
+    if (message.type === 'practice-ended') {
+      visitors.endPractice();
+      return notice('연습이 끝났습니다. 조종실에서 다시 열어 주세요.');
+    }
     if (message.type === 'visit' || message.type === 'visitor-bearings') return visitors.receive(message);
     if (message.type === 'snapshot') {
       reconnectAttempts = 0;
@@ -1767,12 +1770,12 @@ setInterval(() => { if (!document.hidden) checkForUpdate(); }, UPDATE_CHECK_MS);
 $('update-button').addEventListener('click', () => clientUpdate.attempt({ force: true }));
 // Browser diagnostics. Repaint only invalidates pixels; it cannot change world state.
 window.textworld = { repaint: () => { paintDamage.invalidate(); schedule(); }, inspect: () => ({ selfId, update: clientUpdate.state, regionClock: regions?.serverNow(), regionTick: regions?.tick, world, cursor: { ...cursor }, camera: { ...camera }, viewport: visible(), observedView, viewRevision, freshnessMarks: [...freshnessMarks], freshness: freshnessBands, peers: structuredClone([...peers.values()]), cells: [...cells.values()], localCells: [...localCells.values()], connected, pending: pending.size, zoom, composing, preedit, lineStartX: writing.lineStartX, motionActive: motion.active, cameraActive: cameraMotion.active, cursorActive: cursorMotion.active, viewportSettling: viewportFrame !== null, keyboardVisible, keyboardPlacement, paint: lastPaint, things: thingCount, thingSprites: (things.rendered ?? 0) + (things.restored ?? 0), thingsRestored: things.restored ?? 0, cursorVerticalFraction: cursorVerticalFraction(), fontReady, discovery: wayfinding.inspect(), overview: overview.inspect(), visitor: visitors.outline() }) };
-if (new URLSearchParams(location.search).get('input-trace') === '1') {
+if ((typeof __TEXTWORLD_LABS__ === 'undefined' || __TEXTWORLD_LABS__) && new URLSearchParams(location.search).get('input-trace') === '1') {
   import('./input-trace.js').then(({ enableInputTrace }) => {
     inputTrace = enableInputTrace({ input, notice, state: () => ({ cursor, composing, pending: pending.size, nativeContext, lead: nativeInput.lead }) });
   }).catch(() => notice('입력 기록 도구를 열 수 없습니다.'));
 }
-if (new URLSearchParams(location.search).get('keyboard-trace') === '1') {
+if ((typeof __TEXTWORLD_LABS__ === 'undefined' || __TEXTWORLD_LABS__) && new URLSearchParams(location.search).get('keyboard-trace') === '1') {
   import('./keyboard-trace.js').then(({ enableKeyboardTrace }) => {
     enableKeyboardTrace({ input, field: canvas, cursor: $('cursor'), layout: app,
       getAnchor: cursorAnchorY, getPlacement: () => keyboardPlacement, notice });

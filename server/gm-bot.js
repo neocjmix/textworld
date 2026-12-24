@@ -14,7 +14,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const problem = (message, status = 400) => Object.assign(new Error(message), { status });
 const shortest = (delta, size) => ((delta % size) + size + size / 2) % size - size / 2;
 
-export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null, visitors, onInvitation, summons }) {
+export function createGMBot({ token, createActor, removeActor, runner, world, publish, presence, peers, random = Math.random, territory = null, visitors, onInvitation, summons, issuePractice }) {
   const spacing = !!territory && process.env.TEXTWORLD_AMBIENT_SPACE !== 'off';
   const invitations = visitors && territory && process.env.TEXTWORLD_INVITATIONS !== 'off' ? new Invitations(world,random) : null;
   const store = createGMConfigStore(world.db);
@@ -461,6 +461,10 @@ export function createGMBot({ token, createActor, removeActor, runner, world, pu
       if (origin && origin !== `https://${req.headers.host}` && origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'Origin rejected' });
       try {
         const body = await readBody(req);
+        if (body?.command==='practice') {
+          if (closed || !issuePractice) throw problem('스캐빈저 활동이 꺼져 있습니다.',503);
+          return json(res,200,{ticket:issuePractice()});
+        }
         return json(res, 200, await executeCommand(body));
       } catch (error) {
         return json(res, error.status || 500, { error: error.message });

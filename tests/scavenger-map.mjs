@@ -17,10 +17,10 @@ const errors=[];
 try {
   const build=join(dir,'build');
   await buildAssets(root,build);
-  app=createTextworld({storagePath:':memory:',gmToken:'',visitorRandom:()=>.25,
+  app=createTextworld({storagePath:':memory:',gmToken:'local-test-only',visitorRandom:()=>.25,
     staticRelease:await readAssetRelease(root,build)});
   const {port}=await app.listen(0,'127.0.0.1');
-  const base='http://127.0.0.1:'+port+'/?burrow=inkafterdark&cast=bloom#x=';
+  const base='http://127.0.0.1:'+port+'/#x=';
   browser=process.env.ENGINE==='webkit'?await webkit.launch():await chromium.launch({
     ...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{channel:'chrome'}),
     args:['--enable-unsafe-swiftshader']});
@@ -41,10 +41,16 @@ try {
         if(m.type==='error')errors.push(m.code);
       });
     });
-    await page.addInitScript(pinned=>{
+    const res=await fetch('http://127.0.0.1:'+port+'/api/gm',{method:'POST',
+      headers:{Authorization:'Bearer local-test-only','Content-Type':'application/json'},
+      body:JSON.stringify({command:'practice'})});
+    assert.equal(res.status,200);
+    const {ticket}=await res.json();
+    await page.addInitScript(({ticket,pinned})=>{
+      sessionStorage.setItem('literally-practice',JSON.stringify({ticket,pinned:'bloom'}));
       sessionStorage.setItem('textworld-intro-seen','1');
       if(pinned)localStorage.setItem('textworld-action','heart');
-    },pinned);
+    },{ticket,pinned});
     await page.goto(base+x+'&y=197');
     return {page,scenes,sent,pinned};
   }

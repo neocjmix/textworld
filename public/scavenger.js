@@ -3,6 +3,19 @@ import { makeScavenger } from './scavenger-model.js';
 import { containsBody, projectBody, impactRays } from './visitor-touch.js';
 import { drawSprig } from './shared-margin.js';
 
+import { makeFold } from './scavenger-fold.js';
+import { makeSom } from './scavenger-som.js';
+import { makeEclipse } from './scavenger-eclipse.js';
+
+function createStudies({renderer,camera,project,paper,illustration}) {
+  let fold,som;
+  return new Map([
+    ['eclipse',makeEclipse(illustration,project)],
+    ['fold',state=>(fold??=makeFold(renderer,camera,project,paper))(state)],
+    ['som',state=>(som??=makeSom(renderer,camera,project,paper))(state)]
+  ]);
+}
+
 const $=id=>document.getElementById(id);
 const frame=$('frame'), ink=$('ink').getContext('2d'), air=$('air').getContext('2d');
 const word=$('word'), pause=$('pause');
@@ -19,7 +32,7 @@ const heartPath=new Path2D('M0 10C-19 -3 -7 -14 0 -6C7 -14 19 -3 0 10Z');
 drawSprig($('stem'),{colors:['#34528e','#246936','#903620','#656614','#8b4718'],h:104,scale:1,flower:true});
 const choices=[...document.querySelectorAll('#cast a')];
 let model,kind,name;
-try { model=makeScavenger($('model'),$('illustration')); }
+try { model=makeScavenger($('model'),$('illustration'),createStudies); }
 catch(e){ $('failed').hidden=false; document.querySelector('footer').hidden=true; throw e; }
 let map=false,rect,scale=1,contact;
 function size(){

@@ -9,8 +9,9 @@ import { readAssetRelease } from '../server/asset-release.js';
 import { createTextworld } from '../server/index.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-await buildAssets(root);
-const app = createTextworld({ storagePath: ':memory:', staticRelease: await readAssetRelease(root) });
+const labDir=fileURLToPath(new URL('../.build-labs/things-lab-browser/',import.meta.url));
+    await buildAssets(root,labDir,{labs:true});
+const app = createTextworld({ storagePath: ':memory:', staticRelease: await readAssetRelease(root,labDir) });
 const { port } = await app.listen(0, '127.0.0.1');
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [];

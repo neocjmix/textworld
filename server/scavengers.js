@@ -31,9 +31,22 @@ export class Scavengers {
     this.random=random;
     this.grounds=new FeedingGrounds(world);
     this.eyes=new Map();
+    this.passes=new Map();
     this.trips=new Set();
     this.summons=new ScavengerSummons(this);
     this.next=0;
+  }
+  // Issued by the authenticated GM HTTP handler only. No key in a map URL.
+  prunePasses(now) {
+    for (const [key,end] of this.passes) if (end<=now) this.passes.delete(key);
+  }
+  issuePractice() {
+    const now=this.world.now();
+    this.prunePasses(now);
+    if (this.passes.size>=16) this.passes.delete(this.passes.keys().next().value);
+    const ticket=randomUUID();
+    this.passes.set(ticket,now+60000);
+    return ticket;
   }
   drop(actor) {
     const eye=this.eyes.get(actor);
@@ -94,7 +107,18 @@ export class Scavengers {
       if (!eye) {
         // An optical rehearsal has its own audience. It cannot be promoted
         // into an ordinary session by replaying a packet.
+        if (actor.rehearsal===undefined && msg.practice===true) {
+          const end=this.passes.get(msg.ticket);
+          if (!end || end<=now) {
+            if (!actor.practiceDenied) this.send(actor.socket,{type:'practice-ended'});
+            actor.practiceDenied=true;
+            return;
+          }
+          this.passes.delete(msg.ticket);
+          actor.practiceUntil=now+600000;
+        }
         const preview=(actor.rehearsal??=msg.practice===true);
+        if (preview && now>=actor.practiceUntil) return;
         const once=preview && msg.once===true;
         eye={actor,preview,once,pinned:preview && KINDS.includes(msg.pinned)?msg.pinned:null};
         this.eyes.set(actor,eye);
@@ -367,6 +391,11 @@ export class Scavengers {
     const now=this.world.now(),eyes=[],writers=[];
     for (const eye of this.eyes.values()) {
       const a=eye.actor;
+      if (eye.preview && now>=a.practiceUntil) {
+        this.drop(a);
+        if (live(a)) this.send(a.socket,{type:'practice-ended'});
+        continue;
+      }
       if (!live(a) || now>=eye.until || eye.epoch!==this.world.epoch) { this.drop(a);continue; }
       eyes.push(eye);
       if (eye.writing || now-a.lastInkAt<3500) writers.push(a.peer);
@@ -398,6 +427,7 @@ export class Scavengers {
     this.summons.tick(eyes,now,writers);
     if (now>=this.next) {
       this.next=now+1000;
+      if (this.passes.size) this.prunePasses(now);
       if (eyes.length && !this.world.resizeJob) this.hunt(eyes,now,writers);
     }
   }
