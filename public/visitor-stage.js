@@ -243,7 +243,7 @@ export function createStage() {
       const center=mouth.body?.[0];
       const contact=center?{x:x+k*center.x,y:y+k*center.y}:tip;
       for (const shot of shots)
-        pulse(front,shot.button || place(s,shot.source),contact,t-shot.start,s.reduced);
+        pulse(front,place(s,shot.source),contact,t-shot.start,s.reduced);
     }
     root.hidden=false;
     const visible=up>.15 && dive<.92 && tip.x>0 && tip.y>0 && tip.x<s.size.width && tip.y<s.size.height;
@@ -256,15 +256,9 @@ export function createStage() {
       if(plate?.step===step)plate.closing=true;
       stamp=glyph(c,s)||'';lastSwallow=performance.now();burst=10;
     },
-    hit(m,s){
-      if (m.age>600) return;
-      const shot={start:(m.elapsed-m.age)/1000,source:m.source};
-      if (m.fromButton) {
-        const button=document.getElementById('action').getBoundingClientRect();
-        const origin=s.canvas.getBoundingClientRect();
-        shot.button={x:button.left+button.width/2-origin.left,y:button.top+button.height/2-origin.top};
-      }
-      if (shot.button || shot.source) shots.push(shot);
+    hit(m){
+      if (m.age>600 || !m.source) return;
+      shots.push({start:(m.elapsed-m.age)/1000,source:m.source});
     }
   };
 }

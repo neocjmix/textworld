@@ -116,7 +116,7 @@ test('two people share one visit and a second independent heart drives it underg
   f.tick(2400);assert.equal(f.v.trips.size,0);assert.equal(f.world.ink,ink);
 });
 
-test('a guided button shot interrupts only the selected scene with a local launch point',t=>{
+test('a guided button shot interrupts only the selected scene from the sender cursor for both viewers',t=>{
   const f=setup(t),b=f.actor(),trip=f.start([f.a,b]),ink=f.world.ink;
   f.reply({check:trip.check});
   for(const id of [null,'',{},'other']) f.v.heart(f.a,id);
@@ -125,7 +125,9 @@ test('a guided button shot interrupts only the selected scene with a local launc
   f.v.heart(f.a,trip.id);
   const reactions=f.events.filter(e=>e.phase==='shock');
   assert.equal(reactions.length,2);
-  assert.equal(reactions.find(e=>e.socket===f.a.socket).fromButton,true);
+  const own=reactions.find(e=>e.socket===f.a.socket);
+  assert.equal(own.fromButton,undefined);
+  assert.deepEqual(own.source,{...f.a.peer,width:1});
   const other=reactions.find(e=>e.socket===b.socket);
   assert.equal(other.fromButton,undefined);
   assert.deepEqual(other.source,{...f.a.peer,width:1});

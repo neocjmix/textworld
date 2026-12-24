@@ -162,7 +162,7 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
     }
     if (msg.missing) taken=msg.missing;
     if (msg.phase==='leave'||msg.phase==='escape') offerHeart();
-    if (msg.phase==='shock'||msg.phase==='escape') stage.hit(msg,s);
+    if (msg.phase==='shock'||msg.phase==='escape') stage.hit(msg);
     scene={...msg,received:performance.now()};
     check=null;eating=[];mask();
     if (!frame) frame=requestAnimationFrame(draw);

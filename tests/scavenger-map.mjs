@@ -94,7 +94,10 @@ try {
     await page.waitForSelector('#map-visitor[data-phase="escape"]');
     assert.deepEqual(sent.map(m=>m.visitor),[id]);
     assert.deepEqual(scenes.filter(m=>['shock','escape'].includes(m.phase)).map(m=>m.phase),['shock','escape']);
-    assert.equal(scenes.filter(m=>m.fromButton).length,1);
+    for(const m of scenes.filter(m=>['shock','escape'].includes(m.phase))) {
+      assert.equal(m.fromButton,undefined);
+      assert.deepEqual(m.source,{x:161,y:197,width:1});
+    }
     assert.equal(await page.getAttribute('#action','data-action'),pinned?'heart':'jump');
     assert.equal(await page.locator('[data-heart-cue]').count(),0);
   }
