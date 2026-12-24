@@ -110,7 +110,7 @@ test('two people share one visit and a second independent heart drives it underg
   const f=setup(t),b=f.actor(),trip=f.start([f.a,b]),ink=f.world.ink;
   assert.equal(f.v.trips.size,1);assert.equal(trip.viewers.size,2);
   f.reply({check:trip.check},b);
-  f.v.heart(f.a);assert.equal(trip.phase,'shock');
+  assert.equal(f.v.heart(f.a),true);assert.equal(trip.phase,'shock');
   f.tick(300,[f.a,b]);assert.equal(f.world.ink,ink);
   f.v.heart(b);assert.equal(trip.phase,'escape');
   f.tick(2400);assert.equal(f.v.trips.size,0);assert.equal(f.world.ink,ink);

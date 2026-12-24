@@ -76,6 +76,12 @@ try {
   for(const viewer of [a,b]){
     const {page,scenes,pinned}=viewer;
     assert.equal(scenes.at(-1).id,id);
+    // The second player fires a pinned heart without touching the body.
+    if (pinned) {
+      assert.equal(await page.getAttribute('#action','data-action'),'heart');
+      assert.equal(await page.locator('[data-heart-cue]').count(),0);
+      continue;
+    }
     const body=await page.evaluate(()=>window.textworld.inspect().visitor[0]);
     await page.touchscreen.tap(body.x,body.y);
     await page.waitForSelector('#action[data-action="heart"][data-heart-cue]');
@@ -103,7 +109,7 @@ try {
   }
   assert.equal(app.world.seq,seq);
   assert.deepEqual(errors,[]);
-  console.log('PASS off-screen, protected rim, return, local invitation, reduced motion, shared retreat and restored pins');
+  console.log('PASS off-screen, protected rim, return, local invitation, untouched pinned heart, reduced motion, shared retreat and restored pins');
 } finally {
   await browser?.close();await app?.close();
   await rm(dir,{recursive:true,force:true});

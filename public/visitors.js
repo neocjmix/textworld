@@ -83,6 +83,13 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
     return clear(tip) && targets.every(c=>clear(s.project(c.x,c.y)) &&
       (c.width!==2 || clear(s.project(c.x+1,c.y))));
   }
+  function markSeen() {
+    seen=witness({seen:true});
+    if (!practice && seen) {
+      lastSeen=Date.now();
+      try { localStorage.setItem(LAST,String(lastSeen)); } catch {}
+    }
+  }
   function draw(now) {
     frame=null;
     const s=read(),rect=glass(s);
@@ -100,13 +107,9 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
       const dt=Math.max(0,now-scene.received);
       const result=stage.paint(scene,s,dt,valid);
       if (result.lifted!==!!eating.length) {eating=result.lifted?scene.targets:[];mask();}
-      const shown=result.visible && inside(scene.to);
+      const shown=scene.shown=result.visible && inside(scene.to);
       if (!seen && shown && scene.elapsed+dt>=680 && scene.phase!=='leave' && scene.phase!=='escape') {
-        seen=witness({seen:true});
-        if (!practice && seen) {
-          lastSeen=Date.now();
-          try { localStorage.setItem(LAST,String(lastSeen)); } catch {}
-        }
+        markSeen();
       }
       const visible=shown && scene.targets.every(c=>inside(c)&&valid(c));
       if (check || scene.sent) {
@@ -186,6 +189,17 @@ export function createVisitors({send,read,invalidate,offerHeart,repaint}) {
       // a new sight rectangle has reached the director.
       if (!seen || !scene || ['leave','escape'].includes(scene.phase)) return points;
       return [...points,direction(scene.to)];
+    },
+    heartTarget() {
+      if (!scene || scene.phase==='leave' || scene.phase==='escape') return;
+      // Refresh the server's rectangle before a shot during a pan.
+      report(true);
+      if (!scene) return;
+      const s=read(),rect=glass(s);
+      if (!rect || !inRect(scene.to,rect,s.world)) return;
+      // An early shot at a visible emerging visitor is itself a sighting.
+      if (!seen && scene.shown) markSeen();
+      return seen ? id : undefined;
     },
     outline(){return seen && stage?stage.outline():[];},
     touch(event) {

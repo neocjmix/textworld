@@ -176,6 +176,7 @@ export class Scavengers {
     if (!t.preview) this.record(flee?'visitor.flee':'visitor.hit');
     // Discard the interrupted instruction and its outstanding challenge.
     this.phase(t,flee?'escape':'shock',now,flee?2350:1130);
+    return true;
   }
   attempt(group,now,writers,call) {
     const first=group[0],{preview}=first;

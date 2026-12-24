@@ -1047,11 +1047,12 @@ function jump() {
   cursorElement.setAttribute('data-jumping','');
   animateJump(now);
 }
-// Heart: radiates around the cursor; the server touches glyphs within HEART_REACH.
+// A visible visitor takes the entire heart, including a pinned or menu heart.
 let lastHeart = -Infinity, heartRequest = 0;
-function heart(visitor) {
+function heart() {
   const now = performance.now();
   if (!connected || now - lastHeart < HEART_COOLDOWN_MS) return;
+  const visitor = visitors.heartTarget();
   if (!send({ type: 'heart', id: `heart-${++heartRequest}`, epoch: world?.epoch, visitor })) return;
   lastHeart = now;
   if (!visitor) hearts.burst(cursor.x, cursor.y);

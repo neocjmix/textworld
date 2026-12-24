@@ -680,11 +680,10 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
             viewRevision: hub.nextTick(), epoch: world.epoch, ...(placement ? {placement} : {}), cursor: { x: peer.x, y: peer.y } }), true);
         } else if (message.type === 'jump') { jump(actor); }
         else if (message.type === 'heart') {
-          // A guided shot uses the same cooldown as a regular heart, but
-          // doesn't spread care around an unrelated cursor.
+          // A hit consumes the heart even if an older client omitted the target.
           policy.acceptCare();
-          if (message.epoch===world.epoch) scavengers?.heart(actor,message.visitor);
-          if (actor.rehearsal || message.visitor!==undefined) {
+          const hit=message.epoch===world.epoch && scavengers?.heart(actor,message.visitor);
+          if (hit || actor.rehearsal || message.visitor!==undefined) {
             send(socket, { type:'heart',id:message.id,hearted:0,glyphs:0 });
             return;
           }
