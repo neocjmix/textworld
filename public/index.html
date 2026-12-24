@@ -85,10 +85,12 @@
         <div class="profile-heading"><h2 id="profile-title" tabindex="-1">내 프로필</h2><button id="profile-close" type="button" aria-label="프로필 닫기">×</button></div>
         <form id="profile-form" novalidate>
           <label for="profile-name">표시 이름</label>
-          <input id="profile-name" maxlength="24" autocomplete="nickname" required>
+          <div class="profile-naming">
+            <input id="profile-name" maxlength="24" autocomplete="nickname" required>
+            <button class="profile-save" type="submit" hidden>이름 저장</button>
+          </div>
           <fieldset><legend>커서와 글씨 색</legend><div id="profile-colors" class="profile-colors"></div></fieldset>
-          <p class="profile-hint">색을 바꾼 다음에 쓰는 글부터 새 색이 적용됩니다.</p>
-          <button class="profile-save" type="submit">저장</button>
+          <p class="profile-hint">선택한 색은 커서와 새로 쓰는 글에 바로 적용됩니다.</p>
         </form>
         <div class="profile-options">
           <label class="profile-toggle"><span><b>바닥 격자 안내선</b><small>길·물·블록 근처에서 커서 둘레에 아이소메트릭 격자를 보여 줍니다. 바로 적용되며 이 기기에만 저장됩니다.</small></span><input id="option-lattice" type="checkbox" role="switch"></label>

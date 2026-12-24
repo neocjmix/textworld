@@ -146,7 +146,7 @@ const clientUpdate = createClientUpdate({
   build: document.querySelector('meta[name="textworld-assets"]')?.content || null, wire: WIRE_VERSION,
   storage: (() => { try { return sessionStorage; } catch { return null; } })(),
   // Never interrupt composition, unconfirmed input, a gesture or the profile form.
-  isSafe: () => !composing && !pending.size && !actions.size && !drag && !pinch && !profilePending && !sharing
+  isSafe: () => !composing && !pending.size && !actions.size && !drag && !pinch && !profilePending.size && !sharing
     && !profilePanel.contains(document.activeElement),
   isIdle: () => performance.now() - lastActivity > 60_000,
   hidden: () => document.hidden,
@@ -170,7 +170,8 @@ let composing = false, preedit = '', nativeInput, applyingNativeEdit = false;
 let preeditRange = null;
 let panRemainder = { x: 0, y: 0 };
 const pointers = new Map();
-let profilePreference = null, profilePending = null;
+let profilePreference = null, profileSequence = 0;
+const profilePending = new Map();
 try {
   const saved = JSON.parse(localStorage.getItem('textworld-profile') || 'null');
   if (saved && typeof saved.name === 'string' && saved.name.trim() && saved.name.length <= 24 && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(saved.name) &&
@@ -1296,12 +1297,13 @@ function locate(initial = false, legacy = null) {
 function syncSelfAppearance() {
   const me = peers.get(selfId);
   if (!me) return;
-  const fill = cursorFill(me.color);
-  opening.color(me.color);
+  const color = profileColor(pendingPalette())?.ink || me.color;
+  const fill = cursorFill(color);
+  opening.color(color);
   $('cursor').style.setProperty('--cursor-fill', fill);
   $('profile-open').style.setProperty('--avatar-fill', fill);
-  $('profile-open').style.setProperty('--avatar-ink', me.color);
-  input.style.setProperty('--author-color', me.color || ink);
+  $('profile-open').style.setProperty('--avatar-ink', color);
+  input.style.setProperty('--author-color', color || ink);
 }
 // The lattice guide is a viewing option of this device, off unless turned on.
 const LATTICE_KEY = 'textworld-lattice-guide';
@@ -1321,9 +1323,10 @@ function closeProfile(returnFocus = false) {
 }
 profileButton.onclick = () => {
   stopPan();
-  $('profile-name').value = peers.get(selfId)?.name || profilePreference?.name || '';
-  const palette = profilePreference?.palette ?? PROFILE_COLORS.findIndex(color => color.ink === peers.get(selfId)?.color);
-  for (const radio of document.querySelectorAll('input[name="profile-color"]')) radio.checked = Number(radio.value) === palette;
+  nameField.value = profilePreference?.name || peers.get(selfId)?.name || '';
+  nameField.defaultValue = nameField.value;
+  saveName.hidden = true;
+  syncPalette();
   profilePanel.hidden = false;
   profileButton.setAttribute('aria-expanded', 'true');
   $('profile-title').focus({ preventScroll: true });
@@ -1348,22 +1351,35 @@ for (const [index, color] of PROFILE_COLORS.entries()) {
   const swatch = document.createElement('span'); swatch.textContent = '가';
   label.append(radio, swatch); $('profile-colors').append(label);
 }
+const nameField = $('profile-name'), saveName = document.querySelector('.profile-save');
+function pendingPalette() {
+  let palette;
+  for (const request of profilePending.values()) if (request.palette !== undefined) palette = request.palette;
+  return palette;
+}
+function syncPalette() {
+  const palette = pendingPalette() ?? profilePreference?.palette ?? PROFILE_COLORS.findIndex(c => c.ink === peers.get(selfId)?.color);
+  for (const radio of $('profile-colors').querySelectorAll('input')) radio.checked = Number(radio.value) === palette;
+}
+function applyProfile(change) {
+  const id = 'profile-' + (++profileSequence);
+  if (!connected || !send({ type: 'profile', id, ...change })) {
+    syncPalette();
+    return notice('연결을 확인해 주세요.');
+  }
+  profilePending.set(id, change);
+  if (temporaryNotice) clearNotice();
+  if (change.name !== undefined) saveName.disabled = true;
+  else syncSelfAppearance();
+}
+$('profile-colors').onchange = event => applyProfile({ palette: Number(event.target.value) });
+nameField.oninput = () => { saveName.hidden = nameField.value.trim() === nameField.defaultValue; };
 $('profile-form').onsubmit = event => {
   event.preventDefault();
-  if (profilePending) return;
-  if (!connected) return notice('연결을 확인해 주세요.');
-  const name = $('profile-name').value.trim();
+  if (saveName.disabled || saveName.hidden) return;
+  const name = nameField.value.trim();
   if (!name) return notice('이름을 입력해 주세요.');
-  const selected = document.querySelector('input[name="profile-color"]:checked');
-  const palette = selected ? Number(selected.value) : undefined;
-  const requestId = `profile-${Date.now()}`;
-  profilePending = { id: requestId, name, palette };
-  if (temporaryNotice) clearNotice();
-  $('profile-form').querySelector('[type="submit"]').disabled = true;
-  if (!send({ type: 'profile', id: requestId, name, ...(palette === undefined ? {} : { palette }) })) {
-    profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false;
-    notice('프로필을 저장하지 못했습니다.');
-  }
+  applyProfile({ name });
 };
 $('gps').onclick = event => { locate(); restorePointerTyping(event); };
 $('overview-toggle').onclick = () => overview.toggle();
@@ -1604,12 +1620,15 @@ function connect() {
       restart = { inputSequence: message.inputSequence, cursor: message.cursor };
       for (const [sequence, action] of actions) if (sequence <= message.inputSequence) actions.delete(sequence);
     } else if (message.type === 'profile-ack') {
-      if (profilePending?.id === message.id) {
+      const request = profilePending.get(message.id);
+      if (request) {
         profilePreference = { name: message.name, palette: message.palette };
         try { localStorage.setItem('textworld-profile', JSON.stringify(profilePreference)); } catch { /* Continue for this session. */ }
-        profilePending = null;
-        $('profile-form').querySelector('[type="submit"]').disabled = false;
-        closeProfile(profilePanel.contains(document.activeElement));
+        profilePending.delete(message.id);
+        if (request.name !== undefined) {
+          saveName.disabled = false;
+          closeProfile(profilePanel.contains(document.activeElement));
+        }
       }
     } else if (message.type === 'ack') {
       browserMeasurements.ack(message.id);
@@ -1656,8 +1675,11 @@ function connect() {
       // A heart is a gesture too: a cooldown refusal stays silent.
       if (['heart','sight','witness'].includes(message.requestType)) return;
       if (message.requestType === 'profile') {
-        profilePending = null;
-        $('profile-form').querySelector('[type="submit"]').disabled = false;
+        const request = profilePending.get(message.id);
+        profilePending.delete(message.id);
+        if (request?.name !== undefined) saveName.disabled = false;
+        syncPalette();
+        syncSelfAppearance();
         notice(message.message);
         return;
       }
@@ -1687,7 +1709,7 @@ function connect() {
     }
   };
   socket.onclose = () => {
-    if (profilePending) { profilePending = null; $('profile-form').querySelector('[type="submit"]').disabled = false; notice('프로필을 저장하지 못했습니다.'); }
+    if (profilePending.size) { profilePending.clear(); saveName.disabled = false; syncPalette(); syncSelfAppearance(); notice('프로필을 저장하지 못했습니다.'); }
     visitors.reset();
     browserMeasurements.reset();
     clearTimeout(viewTimer); clearTimeout(recoveryTimer);

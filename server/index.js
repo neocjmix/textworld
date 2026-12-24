@@ -616,7 +616,11 @@ export function createTextworld({ storagePath = process.env.TEXTWORLD_DB || reso
           presence(actor);
         } else if (message.type === 'profile') {
           if (typeof message.id !== 'string' || message.id.length > 64 || !message.id || Object.keys(message).some(key => !['type', 'id', 'name', 'palette'].includes(key))) throw new PolicyError('BAD_PROFILE', '프로필 입력을 확인해 주세요.');
-          updateProfile(actor, message);
+          // Swatches share the movement budget, not the one-second rename cooldown.
+          if (message.name === undefined && message.palette !== undefined) {
+            setProfile(actor, { name: peer.name, palette: message.palette });
+            presence(actor);
+          } else updateProfile(actor, message);
           send(socket, { type: 'profile-ack', id: message.id, name: peer.name, palette: actor.palette ?? null });
         } else if (message.type === 'sight' || message.type === 'witness') {
           scavengers?.receive(actor,message);

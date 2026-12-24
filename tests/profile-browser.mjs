@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { chromium, devices } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 import { createTextworld } from '../server/index.js';
 import { PROFILE_COLORS } from '../shared/profile-colors.js';
 
 const app = createTextworld({ storagePath: ':memory:' });
 const { port } = await app.listen(0, '127.0.0.1');
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args:['--no-sandbox'] });
+const browser = process.env.WEBKIT ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args:['--no-sandbox'] });
 const contexts = await Promise.all([0,1].map(() => browser.newContext({ ...devices['iPhone 13'] })));
 const [first, second] = await Promise.all(contexts.map(context => context.newPage()));
 try {
@@ -42,8 +42,14 @@ try {
  assert.ok(panelBox.y >= 0 && panelBox.y + panelBox.height <= 400, 'profile stays inside reduced viewport');
  await first.setViewportSize(originalViewport);
  await first.waitForTimeout(350);
+ assert.equal(await first.locator('.profile-save').isVisible(),false);
+ const originalName=await first.locator('#profile-name').inputValue();
  await first.locator('#profile-name').fill('구름 여행자');
- await first.locator('input[name="profile-color"][value="7"]').check({force:true});
+ for(const n of [3,5,7]) await first.locator('.profile-swatch').nth(n).tap();
+ await first.waitForFunction(()=>JSON.parse(localStorage.getItem('textworld-profile'))?.palette===7);
+ assert.equal(await first.evaluate(()=>JSON.parse(localStorage.getItem('textworld-profile')).name),originalName);
+ assert.equal(await first.locator('#profile-name').inputValue(),'구름 여행자');
+ await second.waitForFunction(({color,name})=>window.textworld.inspect().peers.some(p=>p.name===name&&p.color===color),{color:PROFILE_COLORS[7].ink,name:originalName});
  await first.locator('.profile-save').tap();
  await first.locator('#profile-panel').waitFor({state:'hidden'});
  await second.waitForFunction(({color})=>window.textworld.inspect().peers.some(p=>p.name==='구름 여행자'&&p.color===color), {color:PROFILE_COLORS[7].ink});
@@ -61,5 +67,10 @@ try {
  await first.locator('#profile-open').tap();
  assert.equal(await first.locator('#profile-name').inputValue(),'구름 여행자');
  assert.equal(await first.locator('input[name="profile-color"][value="7"]').isChecked(),true);
+ await first.locator('.profile-swatch').nth(1).tap();
+ await first.locator('#profile-close').tap();
+ await first.waitForFunction(()=>JSON.parse(localStorage.getItem('textworld-profile'))?.palette===1);
+ await first.reload();
+ await first.waitForFunction(color=>window.textworld?.inspect().peers.some(p=>p.name==='구름 여행자'&&p.color===color),PROFILE_COLORS[1].ink);
  console.log('HUD positions, toast, avatar, name, palette, old and new ink colors, remote propagation, viewport and reload passed');
 } finally { await browser.close(); await app.close(); }
