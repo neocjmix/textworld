@@ -1,4 +1,14 @@
-# 관측의 공유 인코딩과 화면 그리기
+# 지도 전송과 화면 그리기
+
+## 현재 브라우저 전송
+
+지도는 32열 × 16행의 구역을 구독한다. 최초 진입과 재진입 시 해당 구역의 상태를 받고, 이후에는 변경된 구역의 프레임을 여러 구독자가 공유한다. 기본 전송 주기는 50ms다. 프레임은 그 시점의 상태를 전달한다. 같은 프레임을 다시 받더라도 쓰기를 한 번 더 실행하지 않는다.
+
+[구역 인코딩과 수신](../shared/regions.js) · [서버 구독과 분배](../server/regions.js) · [구역 검증](../tests/regions.test.js) · [세션 복구](ENGINEERING.md#세션-복구)
+
+## 이전 관측 인코딩과 화면 그리기 실험
+
+아래는 구역 전송 도입 전의 설계다. 서버 구현 링크는 당시 소스에 고정했다.
 
 단일 Node 서버·SQLite·WebSocket을 유지한다. 새 브라우저는 `hello`에서 `batchVersion:1, wireVersion:1`을 보낸다. 최초 스냅샷은 기존 JSON이고, 협상 뒤 관측과 복구 스냅샷만 고정 필드 배열 JSON을 사용한다. ACK·오류·입력·HTTP·MCP는 그대로다. 이전 탭과 배포 롤백에도 연결을 이어갈 수 있다. 새 연결은 별도 사전 상태를 복구할 필요가 없다.
 
@@ -16,4 +26,4 @@
 
 브라우저는 모든 관측을 적용한 뒤 애니메이션 프레임에서 바뀐 잉크·이름표 영역만 복원한다. 카메라·화면·배율·세계 버전·관측 사각형·글꼴이 바뀌거나 손상이 넓으면 전체를 다시 그린다. 커서와 글자의 토러스 반복도 손상 영역에 포함한다. 네이티브 입력 표면과 입력 예측의 정합성 규칙은 유지한다. `window.textworld.inspect().paint`는 마지막 그리기 통계이며 `repaint()`는 진단용 전체 재그리기다. 세계 입력이나 관측 권한은 바꾸지 않는다.
 
-구현: [서버 인코더](../server/encode-view.js), [디코더](../shared/wire.js), [묶음 전달](../server/view-delivery.js), [화면 손상 계산](../public/paint-damage.js). 왕복·프레임 크기·구버전 혼합·실제 압축 바이트·CJK/풍화/토러스 픽셀 대조를 시험한다.
+구현: [서버 인코더](https://github.com/neocjmix/textworld/blob/2edb00a274e09d84ea1083c714934a6620d364f3/server/encode-view.js), [디코더](../shared/wire.js), [묶음 전달](https://github.com/neocjmix/textworld/blob/2edb00a274e09d84ea1083c714934a6620d364f3/server/view-delivery.js), [화면 손상 계산](../public/paint-damage.js). 왕복·프레임 크기·구버전 혼합·실제 압축 바이트·CJK/풍화/토러스 픽셀 대조를 시험한다.

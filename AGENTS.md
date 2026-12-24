@@ -1,6 +1,6 @@
 # Agent operating contract
 
-Read README.md, docs/PRODUCT_CONSTITUTION.md, docs/DESIGN_SPACE.md, and docs/ENGINEERING.md before acting.
+Read README.md, docs/PRODUCT_CONSTITUTION.md, docs/DESIGN_SPACE.md, and docs/ENGINEERING.md before acting. Consult docs/WORLD_RULES.md, docs/INTERACTION_DESIGN.md and docs/OPERATIONS.md for the relevant current behavior. Use docs/README.md to distinguish current guides from experiments and historical reports.
 
 ## Authority
 Product constitution is immutable without explicit owner approval. All other design and implementation choices are delegated to you. Do not elevate conversational examples, provisional suggestions, or implementation shortcuts into product requirements.

@@ -1,20 +1,99 @@
-# Product Constitution
+# Literally 제품 헌법
 
-These are product-level invariants, not implementation prescriptions.
+2026년 12월 24일 개정 · [개정 기록](DECISIONS.md#constitution-2026-12) · [문서 안내](../README.md#문서-안내)
 
-1. Multiple users inhabit the same live, spatial, two-dimensional character field.
-2. Text input overwrites addressed cells; it never inserts cells or shifts existing text. Deletion must not collapse surrounding content.
-3. The default public world's topology is toroidal.
-4. Public space can expand and contract in response to density. The metric and algorithm are deliberately unspecified.
-5. Each user's cursor points to exactly one character cell and represents their presence and input position.
-6. Other users' cursors are visible in real time. Exposure is the default, including approximate reading location through cursor position.
-7. Viewport navigation and cursor position are coupled: the cursor need not be centered, but scrolling brings it within the visible viewport. Zoom is bounded.
-8. Geographic position informs initial placement; users can return to the world location corresponding to their current GPS location.
-9. Public-world character permanence is not guaranteed. Characters may fragment, be overwritten or disappear.
-10. A separate scavenger program may remove aged or damaged text; the core must retain sufficient evidence for its decisions, without embedding scavenger policy.
-11. Future private/collaboration worlds may configure different topology, persistence, scavenger activity, and deterministic expansion rules.
-12. Mobile interaction is a first-class design concern. The aim is spatial co-presence through cursors and text, not a simulated 3D office.
+## 전문
 
-Do not silently reinterpret the world as a document with lines that reflow, a timeline of messages, or a set of owned posts.
+사람들은 하나의 살아 있는 문자 세계에 함께 존재한다.
 
-Not constitutionally fixed: Enter/Backspace behavior, cursor styling, coordinate encoding, resize algorithms, GPS projection, transport, conflict arbitration, persistence technology, rendering, UI framework, hosting, and implementation milestones.
+각자가 남긴 글은 장소의 일부가 되고, 다른 사람의 행동과 만나 예상하지 못한 의미를 만들어낸다.
+
+세계는 성장하고 변화하며 잊어버린다. 누구도 그 일부를 영원히 소유하지 않는다.
+
+사람들은 이곳을 탐색하고, 규칙을 발견하고, 서로의 존재를 느끼며, 자신이 떠난 뒤에도 변화하는 세계로 돌아온다.
+
+## 공간과 글쓰기
+
+### 제1조 공유 세계
+
+여러 사람이 같은 실시간 2차원 문자 공간에 함께 존재한다. 글은 세계의 특정 자리에 놓인다. 줄이 자동으로 재배치되는 문서, 시간순 메시지 목록, 개인에게 귀속된 게시물 모음으로 이 공간의 성격을 바꾸지 않는다.
+
+### 제2조 덮어쓰기
+
+입력은 지정한 칸을 덮어쓴다. 입력으로 칸을 끼워 넣거나 주변 글을 밀지 않는다. 삭제한 자리는 비워 두며 주변 글을 당겨 붙이지 않는다.
+
+### 제3조 세계의 연결
+
+기본 공개 세계는 가로와 세로가 각각 이어지는 토러스 구조를 갖는다.
+
+### 제4조 성장과 수축
+
+세계는 활동과 콘텐츠의 분포에 따라 전체 또는 지역 단위로 팽창하고 수축할 수 있다. 공간이 변화하더라도 장소와 그 안의 관계가 가능한 한 연속적으로 인식되도록 한다.
+
+## 존재와 이동
+
+### 제5조 커서
+
+각 사용자의 커서는 정확히 한 칸을 가리킨다. 그 칸은 사용자가 세계에 존재하는 자리이자 입력 위치다.
+
+### 제6조 서로의 존재
+
+같은 공간에 있는 사람들은 서로의 커서를 실시간으로 볼 수 있다. 커서로 대략 어디를 읽는지 드러나는 것이 기본이다. 짧은 연결 중단을 흡수할 수 있으나, 복귀를 위해 보관한 세션이 장시간 실제 접속으로 보이지 않도록 한다.
+
+### 제7조 이동과 조망
+
+일반 지도에서 화면을 움직이면 존재 위치도 함께 이동한다. 이동이 끝나면 커서는 보이는 영역 안에 있어야 하며, 중앙에 고정할 필요는 없다. 확대와 축소에는 한계가 있다. 별도의 조망 모드에서는 존재 위치와 입력 위치를 바꾸지 않고 세계를 살펴볼 수 있다.
+
+### 제8조 장소로의 복귀와 위치 보호
+
+사용자는 이전에 머무른 장소로 돌아올 수 있다. 실제 지리적 위치는 처음 도착할 장소를 정하거나 현재 GPS 위치에 대응하는 장소로 복귀하는 데 쓸 수 있다. 위치 권한 없이도 참여할 수 있어야 한다. 실제 위치의 수집과 노출은 필요한 범위로 제한한다.
+
+## 변화와 참여
+
+### 제9조 공개 글자의 비영속성
+
+공개 세계의 글자는 누구나 변화시킬 수 있다. 작성한 사람이 그 자리를 영구히 소유하지 않는다. 덮어쓰기, 훼손, 일부만 남는 일, 풍화와 소멸은 세계의 정상적인 순환 과정이다. 장애에 의한 데이터 유실을 이 조항으로 정당화하지 않는다.
+
+### 제10조 자연적 소멸
+
+글자는 시간과 세계에서 발생하는 사건에 따라 변화하고 소멸할 수 있다. 세계는 판단에 필요한 근거를 유지한다. 구체적인 소멸 정책은 핵심 문자 엔진과 분리한다.
+
+### 제11조 다른 세계의 가능성
+
+향후 비공개·협업 세계는 위상, 영속성, 스캐빈저의 활동, 결정론적 확장 규칙 등을 공개 세계와 다르게 정할 수 있다.
+
+### 제12조 모바일에서의 공존
+
+휴대폰과 태블릿에서 읽고 쓰고 이동하며 서로의 존재를 느끼는 경험을 우선한다. 커서와 문자가 그 경험의 중심이다. 입체적 표현을 쓰더라도 가상의 사무실을 재현하는 것이 목적은 아니다.
+
+### 제13조 세계의 자율적 사건
+
+사용자의 직접적인 명령 없이도 사건이 일어나거나 자율적 존재가 활동할 수 있다. 이들은 세계를 변화시키고 사용자와 상호작용할 수 있다. 사용자와의 조우를 목적으로 하는 파괴적 행동은 실제로 누군가가 목격할 수 있는 상황에서만 일어나야 한다.
+
+### 제14조 문자의 중심성
+
+문자는 세계를 구성하고 변화시키는 가장 기본적인 매체다. 시각적 표현과 자율적 존재는 문자 공간의 의미와 경험을 확장할 수 있다.
+
+### 제15조 우발적 상호작용
+
+서로 독립적으로 행동하는 사용자들의 흔적과 행동이 만나 새로운 의미와 경험을 만들어낼 수 있도록 한다.
+
+### 제16조 발견의 즐거움
+
+세계의 규칙과 가능성은 관찰과 실험으로 발견할 수 있어야 한다. 같은 조건에서 일관된 결과를 경험할 수 있도록 하되, 모든 가능성을 사전에 설명할 필요는 없다. 확률적으로 일어나는 사건에서도 사용자가 자신의 행동과 그 결과 사이의 관계를 발견할 수 있도록 한다.
+
+### 제17조 공간적 지역성
+
+장소에 따라 서로 다른 경험과 관계가 형성될 수 있어야 한다. 거리와 이동은 의미를 가진다. 세계 전체를 어디서나 똑같이 접근할 수 있는 정보 목록으로 환원하지 않는다.
+
+### 제18조 세계 상태의 무결성
+
+세계의 변화는 명시된 규칙과 유효한 상태에 근거해야 한다. 과거 상태를 근거로 시작한 자동화된 행동이 이후 사용자의 새로운 작업을 잘못 파괴해서는 안 된다.
+
+## 적용과 개정
+
+이 헌법은 제품의 불변 원칙이다. 개정에는 제품 소유자의 명시적 승인이 필요하다. 구현이 원칙과 어긋나면 차이를 기록하고 별도로 검토한다. 구현에 맞춰 원칙을 묵시적으로 바꾸지 않는다.
+
+수명, 출현 확률, 입력 키의 동작, 표시 방식, 좌표 부호화, 지도 투영과 크기 조절 알고리즘, 통신·저장·충돌 처리 방식, 호스팅과 개발 일정은 하위 문서에서 다룬다. 특정 기능이나 수치를 바꿀 때마다 헌법을 개정할 필요는 없다.
+
+[세계 규칙](WORLD_RULES.md) · [상호작용 설계](INTERACTION_DESIGN.md) · [기술 원칙](ENGINEERING.md) · [운영](OPERATIONS.md) · [결정 기록](DECISIONS.md)
