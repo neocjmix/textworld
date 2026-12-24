@@ -23,7 +23,7 @@ function scene(t) {
   return {w,write,read,advance:ms=>{now+=ms;}};
 }
 
-test('a short line leaves only a rough bearing after its author leaves',t=>{
+test('a lone line never draws a bearing from discovery metadata',t=>{
   const {w,write,read,advance}=scene(t);
   const a=write('안녕');
   const i=chunkOf(63,32,w.width),j=chunkOf(65,32,w.width);
@@ -38,7 +38,7 @@ test('a short line leaves only a rough bearing after its author leaves',t=>{
     regions:{versions:new Map(),chunks:new Map()},cells:w.cells,cursor:{x:57,y:31}};
   assert.deepEqual(traceMarks(state,local,[],[]),[]);
   state.camera.x=10;
-  assert.ok(traceMarks(state,local,[],[])[0].edge);
+  assert.deepEqual(traceMarks(state,local,[],[]),[]);
   advance(LINE_LIFE);
   assert.equal(read(),null);
 });

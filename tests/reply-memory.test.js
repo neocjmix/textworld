@@ -39,7 +39,7 @@ test('an unvisited pair can be discovered as two colours. No location inside the
   assert.deepEqual(index.sample()(viewer,new Set()),[[],[[trace.index,6,9]]]);
   index.changed(put('b',q.x-1,q.y,'!'));
   assert.equal(readTrace(w,q),null);
-  assert.equal(index.sample(),null,'overwriting the middle full stop removes the indexed ending');
+  assert.equal(index.sample()(viewer,new Set([trace.index]))[2][0][0].length,2,'the two starts survive');
   assert.equal(readTrace(w,put('a',2,2,'...').at(-1)),null);
 });
 

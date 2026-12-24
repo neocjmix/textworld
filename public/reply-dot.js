@@ -102,7 +102,7 @@ export function separateInitial({world,peers,selfId,cursor,agents},poem) {
 export function nextDot(state,data,memory,holes,find,color,previous) {
   const {world,cell,size,camera,cursor}=state;
   if(!data || !state.readyForReply || cell.height<20) return;
-  const [questions,,groups=[],,solo,others=[]]=data;
+  const [,,groups=[]]=data;
   const page=c=>project(c,world,camera,cell,size);
   const readable=c=>inkPoint(c,state,holes).inside;
   const hand=page(cursor);
@@ -141,28 +141,6 @@ export function nextDot(state,data,memory,holes,find,color,previous) {
     // An old line can scroll behind a control as the paper fills up.
     // Require the final exchange on glass, still validating every stamp.
     offer(run.at(-2),run.at(-1),run.some(c=>memory.writtenHere(c.version))?4:0);
-  }
-  for(const [start,end,answer,resident] of questions) {
-    const a=find(state,start),z=find(state,end);
-    if(!a || !z || !readable(z))continue;
-    const b=answer?find(state,answer):a;
-    if(answer && (!b || wrap(b.y-a.y,world.height)!==1))continue;
-    offer(a,b,answer && memory.writtenHere(z.version)?4:resident?-size.height/cell.height:0);
-  }
-  for (const entry of solo ? [solo,...others] : []) {
-    const [a,z]=[find(state,entry[0]),find(state,entry[1])];
-    // A live offer ends as soon as the writer's hand leaves the line,
-    // including the interval before the next neighbourhood update.
-    const [,,live,space]=entry;
-    if (!z || !readable(z)) continue;
-    let end=wrap(z.x+z.width,world.width);
-    if (space) {
-      const blank=state.cells.get(cellKey(end,z.y));
-      if (blank?.text!==' ' || blank.version!==space) continue;
-      end=wrap(end+1,world.width);
-    }
-    if(!live || [...state.peers.values()].some(p=>p.id!==state.selfId && p.y===z.y && p.x===end))
-      offer(a,a,live?1:0);
   }
   const poem=stanzaAt(state,data[6],find);
   // A neighbouring cursor's name may graze one of the other syllables.

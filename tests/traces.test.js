@@ -43,7 +43,7 @@ test('a resident ellipsis accepts an inline ending while automated chatter is no
   assert.equal(readTrace(w,write('b',4,7,'?')[0]),null);
 });
 
-test('outside a subscription only a bin and palette travel, inside only current cells, overwrite retracts the link', t => {
+test('outside a subscription only a bin and palette travel, inside only current cells, punctuation alone cannot retract a sprout', t => {
   const {w,index,write} = fixture(t);
   const q = write('a',64,35,'바람이 불까요?').at(-1);
   const actor = {peer:{x:5,y:35,id:'reader'}};
@@ -57,8 +57,10 @@ test('outside a subscription only a bin and palette travel, inside only current 
     cells:w.cells,cursor:{x:66,y:42}};
   assert.ok(traceMarks(state,traces,[],[])[0].paired);
   write('b',q.x,q.y,'!');
+  assert.equal(traceMarks(state,traces,[],[])[0].colors.length,2);
+  assert.equal(index.sample()(actor,new Set([key]))[2].length,1);
+  write('b',65,36,'    ');
   assert.equal(traceMarks(state,traces,[],[]).length,0);
-  assert.equal(index.sample(),null);
 });
 
 test('a reply invitation still has a bearing when only one end of the line is subscribed', t=>{
@@ -93,7 +95,7 @@ test('the last line of a long exchange stays reachable across subscriptions and 
       const last=paths.find(([run])=>run.at(-1)[1]===row);
       assert.ok(last,'lost row '+row+' after '+(i+1)+' lines');
       assert.equal(last[0].length,Math.min(i+1,6));
-      assert.ok(paths.length<=3);
+      assert.ok(paths.filter(p=>!p[3]).length<=3);
       const heads=paths.flatMap(([run])=>run.map(c=>c[2]));
       assert.equal(new Set(heads).size,heads.length);
     }
@@ -125,7 +127,9 @@ test('a busy chunk keeps the recent reply here, the latest exchange, and a pair 
   }
   const sample=index.sample();
   function read(x,y,id) {
-    const groups=sample({peer:{x,y,id},horizon:true},chunks)[2];
+    const paths=sample({peer:{x,y,id},horizon:true},chunks)[2];
+    assert.equal(paths.length,9);
+    const groups=paths.filter(p=>!p[3]);
     assert.equal(groups.length,3);
     return groups.map(([path])=>path[0].slice(0,2));
   }
@@ -147,7 +151,7 @@ test('a one-cell wobble between two nearby exchanges retains the same reply unti
   const reader={peer:{id:'a26',x:3,y:2},horizon:true};
   const local=x=>{
     reader.peer.x=x;
-    return index.sample()(reader,chunks)[2].map(([rows])=>rows[0][0]);
+    return index.sample()(reader,chunks)[2].filter(p=>!p[3]).map(([rows])=>rows[0][0]);
   };
   const first=local(3);
   assert.deepEqual(first,[4,26,3]);

@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert';
 import {mkdir} from 'node:fs/promises';
-import {app,arrive,context,trace,errors,close} from './meeting-fixture.mjs';
+import {app,arrive,context,write,trace,errors,close} from './meeting-fixture.mjs';
 const {world:w}=app;
 const state=p=>p.evaluate(()=>window.textworld.inspect());
 const shots=process.env.SHOTS;
@@ -28,15 +28,15 @@ const leave=p=>p.context().close();
 const read=async(name,palette,x,y)=>arrive(await context(name,palette),x,y);
 try {
   const cells=put(3491,434,'뭐 먹을까?').cells;
-  const first=await read('산',9,3496,434);
-  const a=await locate(first);
-  await snap(first,'40-first-dot');
-  const held=(await state(first)).cursor;
-  await first.touchscreen.tap(a.x+64,a.y);
-  await first.locator('#input:focus').waitFor({timeout:1200});
-  assert.deepEqual((await state(first)).cursor,held);
-  await first.keyboard.press('Escape');
-  await send(first,{x:a.x-19,y:a.y+5},'따뜻한 국수');
+  const first=await read('산',9,3491,435);
+  const quiet=async p=>{
+    await p.waitForTimeout(1400);
+    assert.deepEqual((await state(p)).discovery.traces,[]);
+    assert.equal(await p.locator('.reply-dot:not([hidden])').count(),0);
+  };
+  await quiet(first);
+  await snap(first,'40-first-line');
+  await write(first,'따뜻한 국수');
   assert.ok(cells.every(c=>w.getCell(c.x,c.y).version===c.version));
   assert.equal(w.getCell(3491,435).text,'따');
   await trace(first,{paired:true});
@@ -52,16 +52,18 @@ try {
   await leave(second);
   // A single unpunctuated start. Its following row crosses a torus seam.
   put(w.width-1,w.height-1,'파도');
-  const third=await read('새',6,7,2);
-  const c=await locate(third);
-  await send(third,c,'도시');
+  const third=await read('새',6,w.width-1,0);
+  await quiet(third);
+  await write(third,'도시');
   assert.equal(w.getCell(w.width-1,0).text,'도');
   assert.equal(w.getCell(0,0).width,0);
   await trace(third,{thread:true});
   await leave(third);
+  put(3631,477,'여보세요');
   // A readable question can have its first blank below the bottom dock.
   // The ring yields along the row but the answer still uses that first blank.
-  const original=put(3631,478,'누구 있어요?').cells;
+  const other=(x,y,text)=>w.applyWrite({x,y,text,epoch:w.epoch,author:'guest',id:'guest:input:'+(w.seq+1)});
+  const original=other(3631,478,'누구 있어요?').cells;
   const small=await context('해안',5,360);
   const pocket=await arrive(small,3646,465);
   await pocket.setViewportSize({width:360,height:720});
@@ -74,6 +76,7 @@ try {
   assert.ok(original.every(c=>w.getCell(c.x,c.y).version===c.version));
   await leave(pocket);
   // Check a new edit that arrives *between* pointerdown and release.
+  other(656,86,'안녕');
   put(656,87,'또 만날까?');
   const last=await read('돌',2,650,80);
   const d=await locate(last),start=(await state(last)).cursor;

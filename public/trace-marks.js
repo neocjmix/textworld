@@ -75,7 +75,7 @@ function approaching(chunk,state,onPage,palette,other) {
 
 export function traceMarks(state, data, people, holes, memory, offered, prepared) {
   const { world, size, cell, regions } = state;
-  const [visible, distant, groups=[], links=[], leftBehind] = data;
+  const [visible, distant, groups=[], links=[]] = data;
   const marks = [], bearings = [];
   function place(mark) {
     if (intersects(mark.box,size)) { marks.push(mark); return true; }
@@ -131,63 +131,46 @@ export function traceMarks(state, data, people, holes, memory, offered, prepared
   }
   for (const [start, end, answer, resident, origin] of visible) {
     const a = find(state,start), e = find(state,end), b = find(state,answer);
-    if (!a || !e || answer && !b) continue;
+    if (!a || !e || !b || a.y===b.y) continue;
     const opener=origin && find(state,origin);
     if (opener) memory?.together?.([opener.version]);
     // A punctuated pair has a brace, not a shared margin yet. Its second
     // writer can still come back after another hand adds a third line.
-    if (b) memory?.together?.([b.version]);
+    memory?.together?.([b.version]);
     // Once a second human joins, leave only their shared ink. The
     // resident neither joins the flower nor gets a second bracket.
-    if (resident && b && (linked.has(traceKey(b)) || visibleThreads.some(t=>t.next===b))) continue;
-    if (resident && b && !leftBehind?.[2] && find(state,leftBehind?.[0])===b &&
-        !replyInView(state,b,onPage)) continue;
+    if (resident && (linked.has(traceKey(b)) || visibleThreads.some(t=>t.next===b))) continue;
     const p = onPage(a), q = onPage(e);
     const own=memory?.own(e.version);
-    const unseen=!!b && memory?.waiting(e.version,b.version);
+    const unseen= memory?.waiting(e.version,b.version);
     const group=linked.get(traceKey(opener||a));
-    // A question can itself be the reply. Its open position survives
-    // below the pair without a second mark in the same margin.
-    if (group && !b) continue;
-    if (group && b && group===linked.get(traceKey(b))) {
+    if (group && group===linked.get(traceKey(b))) {
       if (unseen && !group.mine && q.inside && replyInView(state,b,onPage)) Object.assign(group,{unseen:true,note:[e.version,b.version]});
       continue;
     }
-    const guide=!b && !own || b && !resident && (unseen || !own && !memory?.own(b.version));
-    if (guide && !p.shows && !q.shows && !shows(a) && !(b && shows(b))) {
-      bearings.push({ ...p, color:color(e), second:b?color(b):null, unseen });
+    const guide=!resident && (unseen || !own && !memory?.own(b.version));
+    if (guide && !p.shows && !q.shows && !shows(a) && !shows(b)) {
+      bearings.push({ ...p, color:color(e), second:color(b), unseen });
     }
-    // A cut-off question already leads the eye. Its open brace should
-    // arrive with the question mark, never in place of the retired arrow.
-    if (!b && (!p.inside || !q.inside)) continue;
-    const r = b && onPage(b);
-    if (r && !r.inside && unseen && !shows(b)) {
+    const r = onPage(b);
+    if (!r.inside && unseen && !shows(b)) {
       bearings.push({...r,color:color(e),second:color(b),unseen});
       continue;
     }
-    if (r && Math.abs(r.y-p.y)>cell.height*2.1) continue;
+    if (Math.abs(r.y-p.y)>cell.height*2.1) continue;
     const readable=unseen && p.inside && q.inside && replyInView(state,b,onPage);
-    const lateral = b && a.y === b.y;
-    const margin = !lateral && r && r.x < p.x ? b : a;
+    const margin = r.x < p.x ? b : a;
     const offset = onPage(margin).x;
     const x = offset - cell.width * 1.18;
-    const h = lateral ? 0 : r ? r.y - p.y : cell.height;
+    const h = r.y - p.y;
     const box={left:x-6,right:x+5,top:p.y-6,bottom:p.y+Math.max(6,h+1)};
-    place({ box, key: traceKey(a) + (b ? '+' + traceKey(b) : ''), x, y:p.y, h, first:color(a),
-      second:b ? color(b) : null, resident:!!resident, paired:!!b,
+    place({ box, key: traceKey(a) + '+' + traceKey(b), x, y:p.y, h, first:color(a),
+      second:color(b), resident:!!resident, paired:true,
       ...(readable ? {unseen:true, note:[e.version,b.version]} : {}) });
-  }
-  // A fresh line in a deserted neighbourhood can lead someone to the
-  // paper. Once readable, let the words stand without a badge or brace.
-  if (leftBehind && !leftBehind[2] && !marks.length && !visibleThreads.length && !people.length) {
-    const [a,e]=leftBehind.map(c=>find(state,c));
-    if (a && e) {
-      const p=onPage(a),q=onPage(e);
-      if (!p.shows && !q.shows && !shows(a)) bearings.push({...p,color:color(a)});
-    }
   }
   const cols = chunkColumns(world.width);
   if (!marks.length && people.length < 3) for (const [index,palette,other] of distant) {
+    if (other==null) continue; // No bearings for a single voice.
     if (regions.chunks.has(index) && !approaching(regions.chunks.get?.(index),state,onPage,palette,other)) continue;
     const x = index % cols * REGION.cols, y = Math.floor(index / cols) * REGION.rows;
     const p = onPage({ x:x + (Math.min(REGION.cols,world.width-x)-1)/2, y:y + (Math.min(REGION.rows,world.height-y)-1)/2 });

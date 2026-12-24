@@ -26,7 +26,7 @@ test('alternating voices cross both seams, rooms bloom only with a third hand an
   const {write,index,sample,state}=setup(t);
   write('a',1023,510,'하나');
   write('b',0,511,'둘');
-  assert.equal(sample(),null);
+  assert.equal(sample()[2][0][0].length,2);
   write('a',1,0,'셋');
   const group=sample();
   assert.equal(group[2][0][0].length,3);
@@ -50,21 +50,21 @@ test('alternating voices cross both seams, rooms bloom only with a third hand an
   write('e',1020,510,'   ');
   write('b',0,511,'  ');
   assert.equal(traceMarks(state,bloomed,[],[]).length,0);
-  assert.equal(sample(),null);
+  assert.equal(sample()[2][0][1],0); // The bottom pair survives.
 });
 test('one hand, older ink, nonbrowser ink and distant alignments never leave a flower',t=>{
   const {write,sample}=setup(t);
   for (let y=0;y<6;y++) write('a',1,y,'이리');
   assert.equal(sample(),null);
   write('b',1,3,'저리');
-  assert.equal(sample(),null);
+  assert.equal(sample()[2][0][1],0);
   write('gm',1,4,'저기','invitation');
   write('c',1,5,'달빛');
-  assert.equal(sample(),null);
+  assert.equal(sample()[2][0][0].length,2);
   write('b',1,10,'종이');
   write('c',6,11,'날다');
   write('d',1,12,'슥');
-  assert.equal(sample(),null);
+  assert.equal(sample()[2][0][0].length,2);
 });
 test('a later layer supersedes the brace and preserves an unread response without sending a name',t=>{
   const {write,sample,state}=setup(t);
@@ -79,7 +79,7 @@ test('a later layer supersedes the brace and preserves an unread response withou
   assert.deepEqual(marks[0].note,[end.version,reply.version]);
 });
 
-test('a visible fragment across the seam replaces its bearing on either rim',t=>{
+test('a single question stays unmarked both on and off screen',t=>{
   const {write,sample,state}=setup(t);
   write('a',1018,0,'하늘은 무슨 색이야?');
   const packet=sample();
@@ -94,7 +94,7 @@ test('a visible fragment across the seam replaces its bearing on either rim',t=>
   assert.equal(edge(),false);
   state.size.width=390;
   state.camera.x=945;
-  assert.equal(edge(),true);
+  assert.equal(edge(),false);
 });
 
 test('two quiet lines can meet without punctuation, a third advances the same drawing',t=>{
@@ -102,7 +102,7 @@ test('two quiet lines can meet without punctuation, a third advances the same dr
   write('a',1023,511,'너는 바다에');
   assert.equal(sample(),null);
   write('b',0,0,'나');
-  assert.equal(sample(),null);
+  assert.equal(sample()[2][0][0].length,2);
   write('b',2,0,'는 모래에');
   const packet=sample();
   assert.equal(packet[2][0][0].length,2);
@@ -124,9 +124,9 @@ test('keep one margin when a pair already has a question or a third row is unrel
   const {write,sample,state}=setup(t);
   write('a',2,0,'너는 어디에?');
   write('b',2,1,'나는 여기에');
-  assert.equal(sample()[2],undefined);
+  assert.equal(sample()[2].length,1);
   const [answer]=traceMarks(state,sample(),[],[]);
-  assert.equal(answer.colors,undefined);
+  assert.equal(answer.colors.length,2);
   assert.equal(answer.paired,true);
 });
 
@@ -184,7 +184,7 @@ test('a distant bearing hands off to its newly observed ink without blinking or 
   state.camera.x=0;
   const chunk={seq:-1,cells:new Set()};
   state.regions.chunks=new Map([[k,chunk]]);
-  const edge=()=>traceMarks(state,[[],[[k,6]]],[],[]).some(p=>p.edge);
+  const edge=()=>traceMarks(state,[[],[[k,6,7]]],[],[]).some(p=>p.edge);
   assert.equal(edge(),true);
   chunk.seq=0;
   assert.equal(edge(),false);
@@ -227,7 +227,7 @@ test('a partial row needs no direction and cannot be read behind a control', t=>
     const out=y<10?-22:866;
     state.camera.y=.5-out/26;
     const beyond=traceMarks(state,packet,[],[]).find(p=>p.edge);
-    assert.equal(Math.sign(beyond.angle),Math.sign(out-422));
+    assert.equal(beyond,undefined);
   }
   state.camera.y=-11;
   assert.equal(traceMarks(state,packet,[],[]).length,0);
@@ -243,7 +243,8 @@ test('a partial row needs no direction and cannot be read behind a control', t=>
   assert.equal(traceMarks(state,visible,[],[],memo).some(m=>m.note || m.edge),false);
   state.camera.y=.5-830/26;
   const edge=traceMarks(state,visible,[],[],memo);
-  assert.ok(edge.some(m=>m.edge && m.unseen));
+  assert.ok(edge.some(m=>m.colors?.length===2));
+  assert.ok(!edge.some(m=>m.edge));
   assert.equal(edge.some(m=>m.note),false);
 });
 
@@ -269,17 +270,17 @@ test('a simultaneous pair can finish bottom first after an older opening in the 
   assert.deepEqual(traceMarks(state,data,[],[],asker)[0].note,[a.version,b.version]);
   now+=11000;
   write('e',0,1,'집 앞에서');
-  assert.equal(sample()[2],undefined,'a late replacement cannot borrow the earlier row');
+  assert.equal(sample()[2][0][1],1);
 });
 
-test('no simultaneous exception for diagonal rows, older foundations, or two writers',t=>{
+test('the same geometry works in any writing order, with a flower only for three authors',t=>{
   for(const kind of ['diagonal','older','same']) {
     const {write,sample}=setup(t);
     if(kind==='older')write('c',0,2,'먼저');
     write('a',0,0,'첫 줄');
     if(kind!=='older')write(kind==='same'?'a':'c',kind==='diagonal'?1:0,2,'다음');
     write('b',0,1,'중간');
-    assert.ok(!sample()?.[2]?.some(([rows])=>rows.length>2),kind);
+    assert.equal(sample()[2][0][1],kind==='same'?0:1,kind);
   }
 });
 
@@ -331,12 +332,12 @@ test('an aligned answer may be a question itself, or a single letter. Keep one m
     assert.equal(sample()[2][0][1],1);
   }
 });
-test('do not infer a short answer from an adjacent scribble, a drawing or an empty punctuation mark',t=>{
+test('one glyph, a number or punctuation can all start a second row',t=>{
   for(const [a,x,b] of [['먼지',1,'응'],['먼지',0,'?'],['먼지',0,'1'],['나무',0,'네'],['가',0,'네']]) {
     const {write,sample}=setup(t);
     write('a',0,0,a);
     write('b',x,1,b);
-    assert.ok(!sample()?.[2]?.length);
+    assert.equal(sample()[2][0][0].length,2);
   }
 });
 
@@ -392,9 +393,22 @@ test('human fragments need no directions even below a bot label',t=>{
     assert.ok(!dots([]).some(m=>m.edge || m.note));
   }
   state.camera.y=510.5+2;
-  assert.ok(dots([]).some(m=>m.edge),'all the ink is out of sight');
+  assert.ok(!dots([]).some(m=>m.edge));
   write('b',1,511,'산책 중이야');
   state.camera.x=-34;
   state.camera.y=511.5-850/26;
   assert.ok(!dots([]).some(m=>m.edge || m.note));
+});
+
+test('compare each start to its predecessor, not the first row',t=>{
+  const {write,sample}=setup(t);
+  write('a',1022,0,'?');
+  write('b',1,1,'!');
+  write('c',4,2,'1');
+  write('d',8,3,'2');
+  write('e',8,5,'3');
+  const paths=sample()[2];
+  assert.equal(paths.length,1);
+  assert.deepEqual(paths[0][0].map(c=>c[0]),[1022,1,4]);
+  assert.equal(paths[0][1],1);
 });

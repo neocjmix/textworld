@@ -1,6 +1,6 @@
 import { cellKey, wrap } from '../shared/world.js';
 import { readAcrostic, packAcrostic, missingPart, offeredTo, residentInitial } from './acrostic.js';
-import { isolatedEnd, shortLine } from '../shared/short-line.js';
+import { shortLine } from '../shared/short-line.js';
 import { wordChainReader } from './word-chain.js';
 import { chunkOf } from '../shared/regions.js';
 import { inkRange } from './ink-range.js';
@@ -21,7 +21,7 @@ export const ending = (c,world) => terminal(c) || c?.text==='.' && browserInk(c)
 const ink = c => c && (c.width === 0 || !!c.text?.trim());
 const packed = c => [c.x, c.y, c.version];
 const blooms = line => line.length >= 3 && new Set(line.map(c=>c.author)).size >= 3;
-const MAX_EXTRA_FLOWERS = 16;
+const MAX_EXTRA_DRAWINGS = 16;
 // At a boundary, give the previously selected drawing eight columns
 // (about three rows) of slack. Only compete among intact subscribed lines.
 const retained = (at,c) => at && at[0]===c.x && at[1]===c.y && at[2]===c.version ? 8 : 0;
@@ -65,33 +65,7 @@ export function readTrace(world, end) {
 function beginning(world,c) {
   return c?.width && browserInk(c) && ink(c) && !ink(world.getCell(c.x-1,c.y)) && !ink(world.getCell(c.x-2,c.y));
 }
-// A question at the start has its own brace. A question in response
-// can be *both* an answer and the next opening. Accept very short replies
-// only directly under an intact short line, never a neighbouring column.
-function plainPair(world,[a,b]) {
-  const above=world.getCell(a.x,a.y-1);
-  if ((ink(above) && !residentInk(above)) || ink(world.getCell(b.x,b.y+1))) return false;
-  for (const c of [a,b]) {
-    let letters=0,gap=0,asked=false;
-    for(let i=0;i<Math.min(44,world.width);i++) {
-      const g=world.getCell(c.x+i,c.y);
-      if (!ink(g)) { if (++gap>=2) break; continue; }
-      if (g.author!==c.author || !browserInk(g)) return false;
-      if (ending(g,world)) asked=true;
-      if (g.width && /[\p{L}\p{N}]/u.test(g.text)) letters++;
-      gap=0;
-    }
-    if (asked || letters<2) {
-      if (c!==b || b.x!==a.x || !letters || !/\p{L}/u.test(b.text) ||
-          !isolatedEnd(world,a,browserInk,true)) return false;
-    }
-  }
-  return true;
-}
-// A passing resident may have answered a greeting. The resident can
-// connect the hands above and below, never count as a third human hand.
-// Verify both original spans from surviving cells on every read. Even a
-// single missing letter or a later replacement turns it back into paper.
+// Validate a resident reply for the conversation history only.
 export function caller(world,bot) {
   if (!residentInk(bot) || bot.text!=='봇') return;
   const parts=/:invitation:reply:(\d{1,2}):(\d{1,2}):/.exec(bot.group);
@@ -112,44 +86,21 @@ function beginningOfReply(world,c) {
   return !ink(world.getCell(c.x-1,c.y)) && !ink(world.getCell(c.x-2,c.y));
 }
 
-// Two or three answers can start together and finish out of order. Accept
-// this only below an older opening, in the exact same column, with distinct
-// hands and within one step of the existing five-second ink clock. We never
-// store who tapped a dot or change the direction of a word-chain link.
-function atOnce(line,next,bridge) {
-  if(line.length<2 || next.x!==line.at(-1).x)return false;
-  for(let count=1;count<=2 && count<line.length;count++) {
-    const leader=line.at(-1-count);
-    const source=bridge && leader===line[0] ? bridge : leader;
-    if(source.x!==next.x || next.version<=source.version)continue;
-    const responses=[...line.slice(-count),next];
-    if(!responses.every(c=>c.x===next.x && c.version>source.version))continue;
-    if(new Set([leader,...responses].map(c=>c.author)).size!==responses.length+1)continue;
-    const times=responses.map(c=>c.updatedAt);
-    if(Math.max(...times)-Math.min(...times)<=5000)return true;
-  }
-  return false;
-}
-
+// Each step is local to the preceding row, including across either seam.
+// The surviving layout is authoritative even when writes arrive out of order.
 function gathering(world,head) {
   const line=[head];
-  const middle=world.getCell(head.x,head.y+1);
-  const bridge=!!middle && caller(world,middle)?.version===head.version;
-  // Stay in a single narrow lane. A column of a drawing left by one hand,
-  // an older line underneath, an empty row or an agent breaks the sequence.
-  for(let row=bridge?2:1;row<Math.min(world.height,6);row++) {
+  while(line.length<Math.min(world.height,6)) {
+    const last=line.at(-1);
     let next;
     for(const dx of [0,-1,1,-2,2,-3,3]) {
-      const c=world.getCell(head.x+dx,head.y+row);
-      if(beginning(world,c)) {next=c;break;}
+      const c=world.getCell(last.x+dx,last.y+1);
+      if(beginning(world,c) && c.author!==last.author) { next=c; break; }
     }
-    const last=line.at(-1);
-    if(!next || next.author===last.author || next.version<=head.version ||
-        bridge && next.version<=middle.version ||
-        next.version<=last.version && !atOnce(line,next,bridge && middle)) break;
+    if(!next) break;
     line.push(next);
   }
-  return line.length>=3 || line.length===2 && (bridge || plainPair(world,line)) ? line : null;
+  return line.length>=2 ? line : null;
 }
 
 // The first human line below an automatic prompt belongs to the reader
@@ -287,7 +238,6 @@ export class TraceIndex {
       if (!invitations.has(line)) {
         const recent=world.now()-Math.max(...line.map(c=>c.updatedAt))<45*60000;
         invitations.set(line,recent && (new Set(line.map(c=>c.author)).size>=3 ||
-          wrap(line[1].y-line[0].y,world.height)===2 ||
           !!chain.adjacent(line.at(-2),line.at(-1))));
       }
       return invitations.get(line);
@@ -541,14 +491,14 @@ export class TraceIndex {
             invitation(line) && !line.some(c=>c.author===id) ? 1 : 0]);
           if (paths.length===3) break;
         }
-        // A blossom belongs to the surviving rows, even as a different
+        // A sprig belongs to the surviving rows, even as a different
         // opening moves into reach. Extra drawings have no invitation or
         // tap target. Only send complete, already subscribed groups.
         if (shared.length>3) {
           for (const line of shared) {
-            if (selected.has(line) || !blooms(line)) continue;
-            paths.push([line.map(packed),1,0,1]);
-            if (paths.length===3+MAX_EXTRA_FLOWERS) break;
+            if (selected.has(line)) continue;
+            paths.push([line.map(packed),blooms(line) ? 1 : 0,0,1]);
+            if (paths.length===3+MAX_EXTRA_DRAWINGS) break;
           }
         }
         if (stanza) return [close,live.length ? [] : distant,paths,threads,live[0]||null,live.slice(1),stanza];
