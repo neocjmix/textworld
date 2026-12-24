@@ -1,19 +1,28 @@
 # 열린 설계 과제
 
-이 문서는 검토할 질문을 모은다. 채택한 동작은 [세계 규칙](WORLD_RULES.md)과 [상호작용 설계](INTERACTION_DESIGN.md)에 기록한다. [실험과 제안 색인](README.md#실험과-제안)
+이 문서는 검토할 질문을 모은다. 현재 동작은 [세계 규칙](WORLD_RULES.md)과 [상호작용 설계](INTERACTION_DESIGN.md)에서 확인한다. [실험과 제안 색인](README.md#실험과-제안)
 
-Investigate rather than assume:
+## 경험에서 확인할 질문
 
-- Spatial representation: sparse/dense grids, chunks, coordinate transforms, topology seams and cell identity under resizing.
-- Density adaptation: global/local metrics, hysteresis, insertion/removal, remapping, migration, user-perceived continuity.
-- GPS mapping: projection distortions, seams/poles, privacy and permission failure, placement stability.
-- Concurrent writes: deterministic ordering, overwrite semantics, stale edits, latency and offline behavior.
-- Presence: cursor movement from keyboard/touch/pan/scroll/zoom, visibility, transport throttling and reconnection.
-- Text semantics: Enter, wrapping, deletion, paste, Unicode grapheme clusters, IME composition, selection, accessibility.
-- Expiration: shared time markers, provenance, change groups, safe conditional deletion; policy belongs outside the engine.
-- World policy boundaries: public vs private topology, persistence, deterministic growth, permissions.
-- Rendering: efficient sparse viewport updates, mobile touch interaction, zoom bounds.
+- **발견과 공존** — 설명 없이도 서로 다른 사람이 이어 쓴 자리와 혼자 쓴 자리의 차이를 눈치채는가? 그림을 본 뒤 사람의 글을 찾아가거나 자기 말을 더하는가?
+- **비영속성과 실수** — 풍화와 섭식을 본 뒤 남의 글을 고치는 부담이 달라지는가? 방금 덮어쓴 글을 복구하는 법을 발견하는가?
+- **지역성** — 방향 표시와 조망이 탐색을 도우면서 장소마다 다른 만남을 남기는가? 지역이 늘고 줄어도 같은 동네로 인식하는가?
+- **존재** — 연결이 잠시 끊겼을 때 커서가 사라지는 불편과 떠난 사람이 남아 보이는 혼란을 어떻게 함께 줄일 수 있는가?
 
-For each major uncertainty, formulate falsifiable alternatives and the smallest meaningful experiment. Keep decisions in [the decision log](DECISIONS.md).
+## 구현에서 비교할 선택
 
-First experiential target: two or more independent clients can see each other's single-cell cursors, navigate the same field, and overwrite the same cells live. Do not confuse this experimental milestone with fulfillment of all constitution items.
+| 주제 | 비교할 내용 |
+| --- | --- |
+| 공간 표현 | 희소·밀집 격자, 구역 경계, 토러스의 이음새, 크기 변경 전후의 셀 대응 |
+| 밀도와 좌표 | 지역·전역 지표, 변화 지연, 재배치와 이관, GPS 왜곡과 극지·경계, 권한 거부와 위치 보호 |
+| 동시 입력 | 덮어쓰기 순서, 지연된 편집, 재접속, 오프라인 상태, 개인 입력 문맥의 복구 |
+| 문자와 접근성 | 줄바꿈·삭제·붙여넣기·선택, 유니코드 문자 묶음, IME 조합, 키보드와 보조 기술 |
+| 존재와 표시 | 터치·스크롤·확대 중 커서, 전송 빈도, 작은 화면의 시야와 배율, 희소 영역의 그리기 비용 |
+| 소멸과 정책 | 시각·출처·입력 묶음의 근거, 안전한 조건부 삭제, 엔진과 정책의 경계 |
+| 다른 세계 | 비공개·협업 공간의 권한, 영속성, 위상, 결정론적 성장 규칙 |
+
+## 실험과 결정
+
+초기 목표는 독립된 두 클라이언트가 한 칸짜리 커서를 서로 보고 같은 공간을 이동하며 같은 칸을 실시간으로 덮어쓸 수 있게 하는 것이었다. 이 장면의 성공만으로 헌법 전체를 충족했다고 판단하지 않는다.
+
+중요한 질문마다 반증할 수 있는 대안과 두 대안을 가를 가장 작은 실험을 정한다. 결과, 실패, 남은 불확실성을 [결정 기록](DECISIONS.md)에 남긴다. 실험 제안만으로 공개 지도에서 봇을 실행하지 않는다.
